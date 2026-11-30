@@ -13,7 +13,7 @@ manual reason.** This document defines what each id actually runs.
 | Layer | Harness | Why |
 |---|---|---|
 | Static (config, source, built artefact) | Plain Node scripts, no dependencies | Runs anywhere, no install step, easy to read in review |
-| Rust | `cargo test` integration tests under `src-tauri/tests/` | The existing 45 unit tests already live in-tree; integration tests get the public API |
+| Rust | `cargo test` — integration tests under `src-tauri/tests/`, plus a `#[cfg(test)]` module when the code path is private | The existing unit tests already live in-tree; integration tests get the public API, unit tests reach private seams |
 | Renderer | **Add vitest + `@vue/test-utils` + jsdom as devDependencies** | Component behaviour (timers, blur, clipboard) cannot be checked statically, and the alternative is permanent manual rows |
 
 The renderer decision is the only dependency change, and it is deliberate: F-10 and F-11 are
@@ -33,7 +33,7 @@ Additions to `package.json`:
 | Prefix | Lives in | Run with |
 |---|---|---|
 | `static:<slug>` | `scripts/compliance/<slug>.mjs`, aggregated by `run.mjs` | `yarn test:compliance` |
-| `rust:<slug>` | `src-tauri/tests/compliance_<area>.rs` | `cargo test` |
+| `rust:<slug>` | `src-tauri/tests/compliance_<area>.rs`, or a `#[cfg(test)]` module when the path is private | `cargo test` |
 | `renderer:<slug>` | `tests/compliance/<slug>.test.ts` | `yarn test` |
 | `manual:<reason>` | nowhere — a person inspects and records evidence | by hand |
 
@@ -114,7 +114,7 @@ test names its checklist id in a comment and asserts one control.
 | Id | Subject | Expected |
 |---|---|---|
 | `rust:secret-kind` | `get_item_secret` with a key illegal for the kind | rejected |
-| `rust:secret-surface` | `serde_json::to_value(SafeItem)` | no secret field names present |
+| `rust:secret-surface` | `serde_json::to_value(SafeItem)` and `SafeUser` | no secret field names, wrapped key or vault ACL present |
 | `rust:ownership` | every vault/item command with a vault not in `active_user.vault_ids` | rejected (after F-12) |
 | `rust:profile-switch-lock` | `login_user` for a second User | prior vaults locked (after F-13) |
 | `rust:session-termination` | `get_item_secret` after `logout` | `VaultLocked` |
@@ -136,9 +136,11 @@ test names its checklist id in a comment and asserts one control.
 
 **Implemented:** `tests/compliance_auth.rs` covers `rust:password-policy`, `rust:login-rate-limit`,
 `rust:auth-logging` and `rust:password-verbatim`. `rust:command-bounds` and `rust:error-messages` are
-covered by the `validation` and `error` unit tests; `rust:uuid-traversal` and `rust:crypto-attrs` by
-the `vault_manager` and `crypto` unit tests. The managers are not exposed to integration tests, so a
-unit test may pin an id when the path is private.
+covered by the `validation` and `error` unit tests; `rust:uuid-traversal` by the `commands` and
+`vault_manager` unit tests; `rust:crypto-attrs` by the `crypto` unit tests; and the user-view half of
+`rust:secret-surface` by `models::tests::test_safe_user_omits_the_encrypted_secret_key_and_vault_ids`.
+The managers are not exposed to integration tests, so a unit test may pin an id when the path is
+private.
 
 ## 5. Renderer suite
 

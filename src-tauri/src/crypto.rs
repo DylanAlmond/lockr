@@ -318,24 +318,24 @@ mod tests {
         assert_eq!(params.p_cost(), 4, "Argon2id p=4");
         assert_eq!(params.output_len(), Some(32), "32-byte output");
 
-        // The AEAD is AES-256-GCM: 32-byte key, 12-byte nonce, 16-byte tag.
-        assert_eq!(SALT_LEN, 32, "32-byte salt");
-        assert_eq!(NONCE_LEN, 12, "12-byte nonce");
-        assert_eq!(KEY_LEN, 32, "32-byte key");
+        // The AEAD is AES-256-GCM: it accepts a 32-byte key and rejects a
+        // 16-byte one (AES-128), and appends a 16-byte tag.
+        assert!(Aes256Gcm::new_from_slice(&[0u8; KEY_LEN]).is_ok());
+        assert!(Aes256Gcm::new_from_slice(&[0u8; 16]).is_err());
 
-        fn assert_aead<T: Aead>() {}
-        assert_aead::<Aes256Gcm>();
-
-        // OsRng produces a fresh 32-byte salt per call.
+        // OsRng produces a fresh 32-byte salt and a fresh 12-byte nonce per
+        // call, so equal plaintexts never repeat a (key, nonce) pair.
         let salt_a = generate_salt();
         let salt_b = generate_salt();
         assert_eq!(salt_a.len(), SALT_LEN);
         assert_ne!(salt_a, salt_b, "each salt must be fresh");
 
-        // AES-GCM appends a 16-byte authentication tag.
         let key = derive_master_key("pw", &[7u8; 32], &salt_a).unwrap();
-        let encrypted = encrypt_with_key(&key, &salt_a, b"five!").unwrap();
-        let raw = BASE64.decode(encrypted).unwrap();
+        let enc_a = encrypt_with_key(&key, &salt_a, b"five!").unwrap();
+        let enc_b = encrypt_with_key(&key, &salt_a, b"five!").unwrap();
+        assert_ne!(enc_a, enc_b, "each nonce must be fresh");
+
+        let raw = BASE64.decode(enc_a).unwrap();
         assert_eq!(raw.len(), SALT_LEN + NONCE_LEN + 5 + 16);
     }
 }

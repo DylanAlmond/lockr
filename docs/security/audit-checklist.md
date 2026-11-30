@@ -26,18 +26,19 @@ Definitions in `evidence-standard.md` §3. A deliberately retained deviation (th
 is marked ❌ with `accepted` named in Notes; there is no separate emoji.
 
 **Verification ids:** `static:<slug>` (scripts over config, source, or built artefact) ·
-`rust:<slug>` (`src-tauri/tests/`) · `renderer:<slug>` (vitest) · `manual:<reason>`.
+`rust:<slug>` (`src-tauri/tests/`, or a `#[cfg(test)]` module when the code path is private) ·
+`renderer:<slug>` (vitest) · `manual:<reason>`.
 The rule: every row has one, and `manual:` states why automation is not possible.
 
 ## 0. Run header
 
 | Field | Value |
 |---|---|
-| Commit | `a41cde1` app code (all groups; full `a41cde1cc794de4ab3cf6f52349a823ad9a90d52`) |
-| Date | 2026-11-28 |
+| Commit | `76bd962` (F-30 + the three verification tests) plus the review-fix commit that adds this row — automated checks re-run on this tree; manual rows carried from `11eaee7` |
+| Date | 2026-11-30 |
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
-| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 108 passed (104 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
+| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 109 passed (105 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
 | Release artefacts | Unsigned MSI + NSIS at `bdea025`; both `NotSigned` (`release-verification.md`). T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
 | Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 22/1/0/1/0 · g3 13/0/0/0/0 · g4 13/0/2/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 5/0/2/0/0 — **total ✅ 92 · ⚠️ 2 · ❌ 5 · ➖ 6 · ⬜ 0** |
@@ -62,7 +63,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | T-12 | Single-instance plugin first, `argv`/`cwd` treated as untrusted | `manual:not present in 1.2.0` | ➖ | No single-instance plugin; row stays for a future addition |
 | T-13 | Deep links statically configured; URL shape validated | `manual:not present in 1.2.0` | ➖ | No deep-link plugin |
 | T-14 | Updater artifacts signed, key pinned, HTTPS endpoints | `manual:not present in 1.2.0` | ➖ | No updater |
-| T-15 | Installers code-signed per platform | `manual:signtool/codesign on release artifact` | ❌ | **Deferred (2026-11-30):** no signing pipeline is part of this branch; the artefacts are unsigned. Recorded as a deviation, not an unchecked row, so the rung's "complete sweep" definition holds. A code-signing certificate and a signed build are required (`release-verification.md` §2) |
+| T-15 | Installers code-signed per platform | `manual:signtool/codesign on release artifact` | ❌ | **Deferred (2026-11-30):** no signing pipeline is part of this branch; the artefacts are unsigned. Recorded as a deviation, not an unchecked row, so the rung's "complete sweep" definition holds. A code-signing certificate and a signed build are required (`release-verification.md` §2); **revisit when a signing pipeline or an auto-update feed lands** |
 | T-16 | Headers supply nosniff and the supported security set | `static:headers` | ✅ | `nosniff`, CORP/COOP `same-origin`, device-denying `Permissions-Policy` (F-06, `bcce2f5`) |
 | T-17 | Opener scope narrower than `opener:default` | `static:capabilities-opener` | ✅ | No `opener:*`; Cargo and npm plugin removed (F-02, `bcce2f5`) |
 | 8.2.1 | Function-level access restricted to explicit permission | `static:capabilities` + `static:command-scope` | ✅ | App commands declared and granted one by one; a new command fails closed (F-04, F-05) |
@@ -111,14 +112,14 @@ The rule: every row has one, and `manual:` states why automation is not possible
 |---|---|---|---|---|
 | 2.1.1 | Input-validation rules documented per data item | `manual:document review (validation rules)` | ✅ | `ipc-validation.md` §2–3 lists command categories, field bounds and the ownership rule (F-16, `fbb309b`) |
 | 2.2.1 | All input validated against allowlists/patterns/ranges | `rust:command-bounds` | ✅ | UUID parsing, kind/field-key allowlists and per-field character bounds before mutation (F-17) |
-| 2.2.2 | Validation enforced at a trusted layer | `static:command-validation` | ✅ | All checks live in `commands.rs`/`vault_manager.rs`/`validation.rs`, never only in Vue |
+| 2.2.2 | Validation enforced at a trusted layer | `static:command-validation`, `rust:command-bounds` | ✅ | All checks live in `commands.rs`/`vault_manager.rs`/`validation.rs`, never only in Vue; `static:command-validation` forbids `serde_json::Value` arguments and `rust:command-bounds` pins the per-field limits |
 | 2.3.2 | Documented business-logic limits implemented | `manual:document review (auth-policy.md §2, ipc-validation.md §3) + rust:login-rate-limit` | ✅ | Login throttle and field bounds are documented and enforced in the core (F-15, F-16, F-17) |
 | 2.4.1 | Anti-automation controls on abusable functions | `rust:login-rate-limit` | ✅ | Five failures block for 5 min, doubling to a 15-min cap; persisted across restart (`test_login_backoff_grows_and_caps`, `test_login_throttle_survives_restart`) (F-15, `7e6b85e`) |
 | 8.1.1 | Function- and data-authorisation rules documented | `manual:document review (command→caller matrix)` | ✅ | `ipc-validation.md` §1–2 records `vault_ids` as the ACL and the command categories (F-16) |
 | 8.2.2 | Data-specific access requires explicit permission (IDOR/BOLA) | `rust:ownership` | ✅ | Every vault/item command calls `require_owned_vault`; scans are scoped by containing vault (`test_require_owned_vault_rejects_an_unowned_vault_id`, `test_get_all_items_excludes_vaults_the_active_user_does_not_own`) (F-12, F-14) |
 | 8.2.3 | Field-level read/write restricted (BOPLA) | `rust:secret-surface` | ✅ | `SafeItem`/`SafeVault` omit secrets; `get_item_secret` is the only egress and validates kind + field key (`test_get_item_secret_errors`, `test_secret_input_validation_per_kind`) |
 | 8.3.1 | Authorisation enforced at a trusted layer | `rust:ownership` | ✅ | Core checks ownership; renderer-supplied ids are untrusted (F-12) |
-| 15.3.1 | Only required fields returned from data objects | `rust:secret-surface` | ✅ | Safe-view pattern; note bodies and identity PII remain by product design (`asset-tiers.md`). F-30 closed the User-view gap: `get_users`/`get_user` now return `SafeUser` |
+| 15.3.1 | Only required fields returned from data objects | `rust:secret-surface` | ✅ | Safe-view pattern; note bodies and identity PII remain by product design (`asset-tiers.md`). F-30 closed the User-view gap: `get_users`/`get_user`/`get_user_by_id` return `SafeUser`, pinned by `test_safe_user_omits_the_encrypted_secret_key_and_vault_ids` |
 | 15.3.3 | Mass assignment prevented with per-action allowlists | `rust:update-allowlist` | ✅ | `update_item` takes named fields only; ids, timestamps and `vault_ids` are not caller-settable (`commands.rs:676`) |
 | P-01 | Renderer untrusted for authorisation (R1/R2) | `rust:ownership` | ✅ | Every command re-checks ownership and validates arguments in the core (F-12) |
 | P-02 | Switching the active User ends every prior session | `rust:profile-switch-lock` | ✅ | `login_user` and `register_user` call `end_session` first; prior vaults locked and credentials zeroized (`test_login_ends_the_previous_session`, `test_register_ends_the_previous_session`) (F-13) |
@@ -153,15 +154,15 @@ The rule: every row has one, and `manual:` states why automation is not possible
 |---|---|---|---|---|
 | 5.1.1 | Permitted file types, extensions and max sizes documented | `manual:document review (upload spec)` | ✅ | `uploads.md` §1 records PNG/JPEG/WebP/GIF, 8 MiB input, 128 × 128 PNG output (F-21, `9732f62`) |
 | 5.2.2 | Accepted files checked so content matches extension | `manual:source review (imageUpload.ts)` | ✅ | The file is decoded as an image, drawn to canvas and re-encoded PNG; a non-image polyglot fails to decode (`uploads.md` §2). No renderer test is implemented |
-| 5.3.2 | File paths built from trusted/internal data | `rust:uuid-traversal` | ✅ | Every id is parsed to `Uuid` before `vault_path()` formats it (`vault_manager.rs:74`); free text never reaches a path. Pinned by `rust_uuid_traversal_is_structurally_absent` |
+| 5.3.2 | File paths built from trusted/internal data | `rust:uuid-traversal` | ✅ | Every command parses ids through `commands::parse_id` before a `VaultId` exists, and `vault_path()` takes a `VaultId` (`vault_manager.rs:74`); free text never reaches a path. Pinned by `rust_uuid_traversal_is_rejected_before_any_path_use` (parse boundary) and `rust_uuid_traversal_path_is_built_only_from_a_uuid` (path shape) |
 | 5.4.1 | Download filenames validated or app-generated | `manual:no export/download feature in 1.2.0` | ➖ | Import/export are disabled "coming soon" in Settings |
 | 11.1.2 | Cryptographic inventory lists keys, algorithms, uses | `manual:document review (crypto inventory)` | ✅ | `crypto-inventory.md` lists primitives, parameters, key hierarchy, uses and the file format (F-22, `9732f62`) |
 | 11.2.1 | Industry-validated crypto implementations | `static:deps-crypto` | ✅ | `argon2` 0.5 and `aes-gcm` 0.11, both maintained RustCrypto crates |
 | 11.2.2 | Crypto agility: algorithms/keys can be swapped | `rust:format-version` | ⚠️ | `schema_version` enables migration, but the file format carries no algorithm identifier; a cipher change is a schema migration, not a per-file tag (`crypto-inventory.md` §3) |
 | 11.3.2 | Approved ciphers and modes (AEAD) | `rust:crypto-attrs` | ✅ | AES-256-GCM, fresh 12-byte nonce per encryption (`crypto.rs:91,94`; `test_fresh_nonce_each_encryption`). Pinned by `rust_crypto_attrs_match_the_inventory` |
-| 11.4.1 | Approved hash functions | `rust:crypto-attrs` | ✅ | No MD5/SHA-1 in `src-tauri`; Argon2id is the only KDF. Pinned by `rust_crypto_attrs_match_the_inventory` |
+| 11.4.1 | Approved hash functions | `rust:crypto-attrs` | ✅ | Argon2id v0x13 is the only password-hashing primitive; no `md5`/`sha1` crate resolves and no MD5/SHA-1 call exists in `src-tauri` (E0 search). `rust_crypto_attrs_match_the_inventory` pins the algorithm and version |
 | 11.4.2 | Passwords stored with a computationally intensive KDF | `rust:crypto-attrs` | ✅ | Argon2id v0x13, m=64 MiB, t=3, p=4 — above the OWASP minimum (`crypto.rs:43-51`). Pinned by `rust_crypto_attrs_match_the_inventory` |
-| 11.5.1 | Non-guessable values from a CSPRNG with ≥128 bits | `rust:crypto-attrs` | ✅ | `OsRng` for the 32-byte salt, 12-byte nonce and 32-byte secret key (`crypto.rs:26-29,94-95`). Pinned by `rust_crypto_attrs_match_the_inventory` |
+| 11.5.1 | Non-guessable values from a CSPRNG with ≥128 bits | `rust:crypto-attrs` | ✅ | `OsRng` fills the 32-byte salt, 12-byte nonce and 32-byte secret key (`crypto.rs:26-29,94-95`; `user_manager.rs:315-321`). Freshness is pinned by `rust_crypto_attrs_match_the_inventory` (salt and nonce) |
 | 12.2.1 | TLS for all external HTTP, no insecure fallback | `static:bundle-external-hosts` | ✅ | The shipped app makes no external HTTP call; the only host literals are `w3.org` and `vuejs.org`, neither fetched |
 | 12.3.2 | TLS clients validate certificates | `manual:no external TLS calls in 1.2.0` | ➖ | Nothing to validate; revisit with any updater or network feature |
 | 14.1.1 | Sensitive data identified and classified | `manual:document review (threat-model.md §2)` | ✅ | A1–A6 in three tiers |
@@ -230,4 +231,4 @@ AS6).
 | 2026-11-27 | `f3d5c82` | Initial conformance sweep: 40 met, 17 partial, 41 deviated, 6 n/a, 1 unchecked |
 | 2026-11-28 | `a41cde1` | Re-run against the remediated tree: 89 met, 2 partial, 4 deviated, 6 n/a, 4 unchecked; re-pinned |
 | 2026-11-30 | `11eaee7` | Release follow-up: T-09/13.4.1/13.4.2 met by a launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met, 2 partial, 4 deviated, 6 n/a, 1 unchecked |
-| 2026-11-30 | #84–#86 | Review fixes: T-15 recorded as ❌ deviated (a deferred control is a deviation, not an unmeasured row); F-30 safe user view; `rust:uuid-traversal`, `rust:password-verbatim` and `rust:crypto-attrs` implemented; 92 met, 2 partial, 5 deviated, 6 n/a, 0 unchecked |
+| 2026-11-30 | `76bd962` | Review fixes (#84–#86): T-15 recorded as ❌ deviated (a deferred control is a deviation, not an unmeasured row); F-30 safe user view; `rust:uuid-traversal`, `rust:password-verbatim` and `rust:crypto-attrs` implemented; 92 met, 2 partial, 5 deviated, 6 n/a, 0 unchecked |

@@ -718,12 +718,12 @@ no session, and the login screen calls it before authentication. The wrapped key
 material: a renderer-only compromise (ADV1) does not need disk access to obtain it. The threat model
 already classified the blob as A2 and gave the exposure as a P2 example, but no finding recorded it.
 
-**Evidence:** `commands.rs` `get_users`; `models.rs:88-100`; `useUser.ts:15`; `threat-model.md` A2.
-**Fix:** applied in this branch. `SafeUser` carries only `id`, `name`, `color` and `icon`;
-`encrypted_secret_key` and `vault_ids` stay core-side. Pinned by
+**Evidence:** `commands.rs:344` (`get_users`); `models.rs:88-100`; `useUser.ts:15`; `threat-model.md` A2.
+**Fix:** applied in `76bd962`. `SafeUser` carries only `id`, `name`, `color` and `icon`;
+`encrypted_secret_key` and `vault_ids` stay core-side (`commands.rs:344-378`). Pinned by
 `test_safe_user_omits_the_encrypted_secret_key_and_vault_ids`.
-**Status:** fixed. Found in review after the sweep; recorded here so the checklist and the threat
-model agree.
+**Status:** fixed in `76bd962`. Found in review after the sweep; recorded here so the checklist and
+the threat model agree.
 
 ---
 

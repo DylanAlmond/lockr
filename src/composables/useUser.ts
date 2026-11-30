@@ -1,18 +1,18 @@
 import { ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
-import type { User, Vault } from '../types';
+import type { SafeUser, Vault } from '../types';
 import { useRouter } from 'vue-router';
 
-const user = ref<User | null>(null);
+const user = ref<SafeUser | null>(null);
 const isLoading = ref(false);
 const error = ref<string | null>(null);
 
 export function useUser() {
   const router = useRouter();
 
-  async function getUsers(): Promise<User[] | null> {
+  async function getUsers(): Promise<SafeUser[] | null> {
     try {
-      const users = await invoke<User[]>('get_users');
+      const users = await invoke<SafeUser[]>('get_users');
       return users;
     } catch (e) {
       error.value = String(e);
@@ -68,9 +68,9 @@ export function useUser() {
     }
   }
 
-  async function fetchUser(): Promise<User | null> {
+  async function fetchUser(): Promise<SafeUser | null> {
     try {
-      user.value = await invoke<User>('get_user');
+      user.value = await invoke<SafeUser>('get_user');
       return user.value;
     } catch (e) {
       error.value = String(e);
@@ -128,7 +128,7 @@ export function useUser() {
 
   async function deleteUser(): Promise<Boolean> {
     try {
-      await invoke<User>('delete_user');
+      await invoke<SafeUser>('delete_user');
       user.value = null;
       router.replace('/auth');
       return true;

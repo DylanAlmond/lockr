@@ -1,4 +1,4 @@
-export interface User {
+export interface SafeUser {
   id: string;
   name: string;
   color: string;

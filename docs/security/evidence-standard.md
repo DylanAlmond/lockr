@@ -75,7 +75,7 @@ regressed.
 - No external hosts outside the allowlist.
 - `index.html` contains no inline `<script>`.
 
-**Rust tests (`src-tauri/tests/compliance_*.rs`)**
+**Rust tests (`src-tauri/tests/compliance_*.rs`, or a `#[cfg(test)]` module when the path is private)**
 
 - `get_item_secret` rejects a field key not legal for the item kind.
 - `get_item_secret`/`update_item` reject a vault not in the active User's `vault_ids` (once the

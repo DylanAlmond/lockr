@@ -56,11 +56,12 @@ unlogged authorisation denials and unexpected errors; every finding in `findings
 commit, tests, or acceptance reason. The checklist now stands at **92 rows met, 2 partial, 5
 deviated, 6 n/a and 0 unchecked**. The release-side follow-up closed T-09, 13.4.1 and 13.4.2; T-15 is
 deferred to a later change because no signing pipeline is part of this branch, and is recorded as a
-deviation rather than an unmeasured row. This does **not** move
-the rung: the two partial rows are mitigated-but-not-configured controls (3.4.5, 11.2.2), and the
-five deviated rows are T-15, standing policy choices (6.2.12, 6.3.3) and accepted logging omissions
-(16.3.2, 16.3.4). The rung moves only when every applicable row is met or n/a and the residual is
-genuinely out of scope.
+deviation rather than an unmeasured row. That is a measurement, not a relabelling: the artefacts were
+inspected and report `NotSigned`, so the control is *known unmet* (❌), not *unmeasured* (⬜). This
+does **not** move the rung: the two partial rows are mitigated-but-not-configured controls (3.4.5,
+11.2.2), and the five deviated rows are T-15, standing policy choices (6.2.12, 6.3.3) and accepted
+logging omissions (16.3.2, 16.3.4). The rung moves only when every applicable row is met or n/a and
+the residual is genuinely out of scope.
 
 | Rung | Meaning |
 |---|---|
@@ -181,4 +182,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-28 | `a41cde1` | Re-ran the checklist against the remediated tree; re-pinned; 89 met / 2 partial / 4 deviated / 6 n/a / 4 unchecked; status remains assessed against L2 |
 | 2026-11-28 | `bdea025` | Built unsigned MSI/NSIS installers; both NotSigned; build-side sourcemap/devtools controls verified, launch/payload checks remain |
 | 2026-11-30 | `11eaee7` | Release follow-up: T-09, 13.4.1 and 13.4.2 met by a manual launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met / 2 partial / 4 deviated / 6 n/a / 1 unchecked |
-| 2026-11-30 | #84–#86 | Review fixes: T-15 recorded as deviated (a deferred control is not an unmeasured row); F-30 safe user view; three `rust:` verification ids implemented; 92 met / 2 partial / 5 deviated / 6 n/a / 0 unchecked |
+| 2026-11-30 | `76bd962` | Review fixes (#84–#86): T-15 recorded as deviated (a deferred control is not an unmeasured row); F-30 safe user view; three `rust:` verification ids implemented; 92 met / 2 partial / 5 deviated / 6 n/a / 0 unchecked |

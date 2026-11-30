@@ -2919,14 +2919,10 @@ mod tests {
     }
 
     #[test]
-    fn rust_uuid_traversal_is_structurally_absent() {
-        // rust:uuid-traversal — a path is only ever built from a parsed Uuid,
-        // so a traversal string cannot reach `vault_path`.
-        assert!(Uuid::parse_str("../x").is_err());
-        assert!(Uuid::parse_str("..%2f").is_err());
-        assert!(Uuid::parse_str("../../etc/passwd").is_err());
-        assert!(Uuid::parse_str("not-a-uuid").is_err());
-
+    fn rust_uuid_traversal_path_is_built_only_from_a_uuid() {
+        // rust:uuid-traversal — `vault_path` takes a `VaultId`, so the only
+        // string that can reach the filesystem is `<uuid>.vault` under
+        // `vaults_dir`. The parse-rejection half lives in `commands::tests`.
         let manager = VaultManager::new(setup()).unwrap();
         let id = Uuid::new_v4();
         let path = manager.vault_path(id);

@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { SafeItem, User, Vault } from './types';
+import type { SafeItem, SafeUser, Vault } from './types';
 
 const MASTER_PASSWORD = 'test12';
 
@@ -51,7 +51,7 @@ async function addUser(
   color: string,
   icon: string,
   masterPassword: string
-): Promise<User | null> {
+): Promise<SafeUser | null> {
   await invoke<Vault[]>('register_user', { name, masterPassword });
 
   await invoke('update_profile', {
@@ -59,7 +59,7 @@ async function addUser(
     icon: icon
   });
 
-  return await invoke<User>('get_user');
+  return await invoke<SafeUser>('get_user');
 }
 
 async function run() {

@@ -51,7 +51,7 @@ The renamed file a deleted vault leaves behind: `<vault_id>.vault.deleted`, with
 
 The rule that secrets never leave the backend except through an explicit per-field fetch:
 
-- List and detail results sent to the UI are **safe views** — models that structurally cannot carry secret values (`SafeVault`, `SafeItem`).
+- List and detail results sent to the UI are **safe views** — models that structurally cannot carry secret values (`SafeUser`, `SafeVault`, `SafeItem`). `SafeUser` also omits the vault ACL (`vault_ids`).
 - A secret value reaches the UI only when requested, one field key at a time, via the on-demand secret fetch (`get_item_secret`). An unset field key fetches as null — 'no value exists' — while a failed fetch is an error; the two states are never conflated.
 - Nothing deletes or exposes secrets as a side effect: listing, searching, and editing metadata never touch secret values.
 

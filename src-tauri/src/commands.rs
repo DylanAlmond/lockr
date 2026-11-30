@@ -13,7 +13,7 @@ use zxcvbn::{zxcvbn, Entropy};
 use crate::user_manager::{validate_master_password, UserManager};
 use crate::vault_manager::VaultManager;
 use crate::{
-    ItemFilter, ItemId, IntoSafe, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId,
+    IntoSafe, ItemFilter, ItemId, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId,
     VaultError, VaultId,
 };
 
@@ -44,12 +44,18 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const ABSOLUTE_TIMEOUT: Duration = Duration::from_secs(12 * 60 * 60);
 const SESSION_CHECK_INTERVAL: Duration = Duration::from_secs(10);
 
+/// Parse an IPC id into a `Uuid`.
+///
+/// Every filesystem-facing command funnels ids through here, so a raw string —
+/// including a traversal attempt — cannot reach `vault_path`. `vault_path`
+/// takes a `VaultId`, which makes the bypass a type error.
+fn parse_id(value: &str) -> Result<Uuid, String> {
+    Uuid::parse_str(value).map_err(|e| e.to_string())
+}
+
 /// Parse the vault/item id pair shared by the item commands.
 fn parse_vault_item(vault_id: &str, item_id: &str) -> Result<(VaultId, ItemId), String> {
-    Ok((
-        Uuid::parse_str(vault_id).map_err(|e| e.to_string())?,
-        Uuid::parse_str(item_id).map_err(|e| e.to_string())?,
-    ))
+    Ok((parse_id(vault_id)?, parse_id(item_id)?))
 }
 
 impl ManagerState {
@@ -366,7 +372,7 @@ pub fn get_user(state: AppState) -> Result<SafeUser, String> {
 #[tauri::command]
 pub fn get_user_by_id(state: AppState, id: String) -> Result<SafeUser, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let user_id: UserId = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let user_id: UserId = parse_id(&id)?;
 
     let user = state
         .user_manager
@@ -396,7 +402,7 @@ pub fn login_user(
     master_password: String,
 ) -> Result<Vec<SafeVault>, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let user_id: UserId = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let user_id: UserId = parse_id(&id)?;
 
     state
         .login_user(user_id, master_password)
@@ -408,7 +414,7 @@ pub fn login_user(
 #[tauri::command]
 pub fn login_cooldown(state: AppState, id: String) -> Result<Option<u64>, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let user_id = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let user_id = parse_id(&id)?;
 
     Ok(state.user_manager.cooldown_remaining(&user_id))
 }
@@ -506,7 +512,7 @@ pub fn create_vault(state: AppState, name: String, color: String) -> Result<Safe
 #[tauri::command]
 pub fn get_vault_by_id(state: AppState, vault_id: String) -> Result<SafeVault, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let id = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&vault_id)?;
 
     state.require_owned_vault(id).map_err(|e| e.to_string())?;
 
@@ -523,7 +529,7 @@ pub fn unlock_vault(state: AppState, vault_id: String) -> Result<SafeVault, Stri
     let mut state = state.lock().map_err(|e| e.to_string())?;
 
     // Vue sends a string but Rust needs a Uuid
-    let id = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&vault_id)?;
 
     state.require_owned_vault(id).map_err(|e| e.to_string())?;
 
@@ -547,9 +553,7 @@ pub fn unlock_vault(state: AppState, vault_id: String) -> Result<SafeVault, Stri
 #[tauri::command]
 pub fn lock_vault(state: AppState, vault_id: Option<String>) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let id = vault_id
-        .map(|vid| Uuid::parse_str(&vid).map_err(|e| e.to_string()))
-        .transpose()?;
+    let id = vault_id.map(|vid| parse_id(&vid)).transpose()?;
 
     if let Some(id) = id {
         state.require_owned_vault(id).map_err(|e| e.to_string())?;
@@ -567,7 +571,7 @@ pub fn update_vault(
     color: Option<String>,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let id = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&vault_id)?;
 
     state.require_owned_vault(id).map_err(|e| e.to_string())?;
 
@@ -584,7 +588,7 @@ pub fn delete_vault(
     master_password: String,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let id = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&vault_id)?;
 
     state
         .delete_vault(id, &master_password)
@@ -618,7 +622,7 @@ pub fn get_password_strength(password: String) -> Result<Entropy, String> {
 #[tauri::command]
 pub fn flush_vault(state: AppState, vault_id: String) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let id = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&vault_id)?;
     state.require_owned_vault(id).map_err(|e| e.to_string())?;
     state
         .vault_manager
@@ -648,7 +652,7 @@ pub fn set_autosave(state: AppState, enabled: bool) -> Result<(), String> {
 #[tauri::command]
 pub fn is_vault_dirty(state: AppState, vault_id: String) -> Result<bool, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let id = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&vault_id)?;
     state.require_owned_vault(id).map_err(|e| e.to_string())?;
     Ok(state.vault_manager.is_dirty(id))
 }
@@ -665,7 +669,7 @@ pub fn add_item(
     secrets: Option<Vec<SecretInput>>,
 ) -> Result<SafeItem, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let id = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&vault_id)?;
 
     state.require_owned_vault(id).map_err(|e| e.to_string())?;
 
@@ -719,9 +723,9 @@ pub fn move_item(
     target_vault_id: String,
 ) -> Result<SafeItem, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let vid = Uuid::parse_str(&vault_id).map_err(|e| e.to_string())?;
-    let iid = Uuid::parse_str(&item_id).map_err(|e| e.to_string())?;
-    let tid = Uuid::parse_str(&target_vault_id).map_err(|e| e.to_string())?;
+    let vid = parse_id(&vault_id)?;
+    let iid = parse_id(&item_id)?;
+    let tid = parse_id(&target_vault_id)?;
 
     state.require_owned_vault(vid).map_err(|e| e.to_string())?;
     state.require_owned_vault(tid).map_err(|e| e.to_string())?;
@@ -735,7 +739,7 @@ pub fn move_item(
 #[tauri::command]
 pub fn get_item_by_id(state: AppState, item_id: String) -> Result<SafeItem, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let id = Uuid::parse_str(&item_id).map_err(|e| e.to_string())?;
+    let id = parse_id(&item_id)?;
 
     state
         .get_item_by_id(id)
@@ -1281,5 +1285,17 @@ mod tests {
         assert_eq!(vaults.len(), 1);
         assert_ne!(vaults[0].id, owned);
         assert_eq!(state.get_unlocked_vaults().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rust_uuid_traversal_is_rejected_before_any_path_use() {
+        // rust:uuid-traversal — every command parses ids through `parse_id`;
+        // a traversal string is rejected before a `VaultId` exists.
+        for raw in ["../x", "..%2f", "../../etc/passwd", "not-a-uuid", ""] {
+            assert!(parse_id(raw).is_err(), "{raw:?} must be rejected");
+        }
+
+        let id = Uuid::new_v4();
+        assert_eq!(parse_id(&id.to_string()).unwrap(), id);
     }
 }

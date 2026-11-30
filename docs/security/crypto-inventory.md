@@ -8,7 +8,7 @@ uses are.
 
 | Primitive | Parameters | Where | Purpose |
 |---|---|---|---|
-| Argon2id (v0x13) | m = 64 MiB, t = 3, p = 4, 32-byte output; 32-byte salt | `crypto.rs` `derive_master_key` | Derive a vault master key from `master password ‖ secret key` |
+| Argon2id (v0x13) | m = 64 MiB, t = 3, p = 4, 32-byte output; 32-byte salt | `crypto.rs` `argon2_params` (used by `derive_master_key`) | Derive a vault master key from `master password ‖ secret key` |
 | Argon2id (v0x13) | Same parameters; 32-byte salt | `crypto.rs` `derive_key` | Derive the profile key that wraps the secret key (`(old)` in the comment, but live) |
 | AES-256-GCM | 256-bit key, 12-byte random nonce, 128-bit tag | `crypto.rs` `encrypt` / `decrypt` | Encrypt the 32-byte secret key in the user profile |
 | AES-256-GCM | 256-bit key, 12-byte random nonce, 128-bit tag | `crypto.rs` `encrypt_with_key` / `decrypt_with_key` | Encrypt the vault blob with the cached master key |

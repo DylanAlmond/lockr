@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { useLoginCooldown, formatCountdown } from '../../composables/useLoginCooldown.ts';
 import { LockOpen, Plus } from '@lucide/vue';
-import { User } from '../../types/index.ts';
+import { SafeUser } from '../../types/index.ts';
 
 const { login, getUsers, getLoginCooldown, error: authError } = useUser();
 const route = useRoute();
@@ -16,8 +16,8 @@ const masterPassword = ref('');
 const error = ref('');
 const isLoading = ref(false);
 
-const availableUsers = ref<User[]>([]);
-const selectedUser = ref<User | null>(null);
+const availableUsers = ref<SafeUser[]>([]);
+const selectedUser = ref<SafeUser | null>(null);
 
 const {
   remaining: cooldown,
@@ -72,7 +72,7 @@ function handleWheel(e: WheelEvent) {
   }
 }
 
-function selectUser(user: User) {
+function selectUser(user: SafeUser) {
   selectedUser.value = user;
   router.push({ path: '/auth', query: { user: user.id } });
 }
