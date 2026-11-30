@@ -135,7 +135,7 @@ deviated rows remain recorded, not hidden.
 | 16.3.2 | deviated | Authorisation denials are deliberately not logged (`logging-policy.md` §2) — accepted omission |
 | 16.3.4 | deviated | Unexpected errors are deliberately not logged (`logging-policy.md` §2) — accepted omission |
 
-**Release artefacts (2026-11-30):** the unsigned release build at `2d17b7e` produced MSI and NSIS
+**Release artefacts (2026-11-30):** the unsigned release build at `e1cb9b2` produced MSI and NSIS
 installers; both are `NotSigned`. T-09, 13.4.1 and 13.4.2 were closed by launching the release and
 inspecting the MSI payload. T-15 is deferred: no signing pipeline is part of this branch. See
 `release-verification.md` for hashes and the exact commands.
@@ -185,4 +185,5 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-30 | `11eaee7` | Release follow-up: T-09, 13.4.1 and 13.4.2 met by a manual launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met / 2 partial / 4 deviated / 6 n/a / 1 unchecked |
 | 2026-11-30 | `76bd962` | Review fixes (#84–#86): T-15 recorded as deviated (a deferred control is not an unmeasured row); F-30 safe user view; three `rust:` verification ids implemented; 92 met / 2 partial / 5 deviated / 6 n/a / 0 unchecked |
 | 2026-11-30 | `2d17b7e` | Review follow-ups #87/#88/#90/#92: clipboard evidence matches its tests; four doc corrections; SBOM check compares parsed JSON and CI runs the suites; release build rebuilt and rehashed |
-| 2026-11-30 | (this commit) | Review follow-ups #89/#91/#93: no heartbeat revival of an expired session and 7.3.1 partial; `get_user` reads the requested profile; clipboard errors are generic; 91 met / 3 partial / 5 deviated / 6 n/a / 0 unchecked |
+| 2026-11-30 | `5cba645` | Review follow-ups #89/#91/#93: no heartbeat revival of an expired session and 7.3.1 partial; `get_user` reads the requested profile; clipboard errors are generic; 91 met / 3 partial / 5 deviated / 6 n/a / 0 unchecked |
+| 2026-11-30 | `e1cb9b2` | Review follow-up #94: session clock extracted to `session.rs`; test-only unscoped reads removed from the production build; release build rebuilt and rehashed |

@@ -5,19 +5,19 @@ What the release-side checks can and cannot establish. Companion to
 
 ## 1. Build
 
-`yarn tauri build` at `2d17b7e` (2026-11-30; the audit remediation head before
+`yarn tauri build` at `e1cb9b2` (2026-11-30; the audit remediation head before
 it is `76bd962`). The build succeeded:
 
 - `src-tauri/target/release/lockr.exe`
 - `src-tauri/target/release/bundle/msi/Lockr_1.2.0_x64_en-US.msi` (4,452,352 bytes)
-- `src-tauri/target/release/bundle/nsis/Lockr_1.2.0_x64-setup.exe` (3,094,922 bytes)
+- `src-tauri/target/release/bundle/nsis/Lockr_1.2.0_x64-setup.exe` (3,095,064 bytes)
 
 SHA-256:
 
 | Artefact | SHA-256 |
 |---|---|
-| MSI | `F2876921C76D588D28706106FD60E37091D7224C0C5050E0A2E76EE31CD151EF` |
-| NSIS | `BBC4C2C78510BB2D24FE44E4C72D06381E35DCF9801772A5BC50AE7481CECAF7` |
+| MSI | `07A9F9983CBFCD422AB315EA03BAD6D5A9203A56EBC3DE699461AF1B402BDFF6` |
+| NSIS | `8CD358174E9635EBECD04115F3191EB29E39587A5C0822936A6DC1378AF390E0` |
 
 These hashes are for this pinned commit only: MSI/NSIS embed build timestamps,
 so a rebuild is not byte-identical even from the same tree. They are evidence
@@ -50,8 +50,8 @@ The release-side unchecked rows were closed on 2026-11-30:
 
 | Row | Result |
 |---|---|
-| T-09 | **Met.** Launched the release build (`bdea025`, re-launched at `2d17b7e`); F12, Ctrl+Shift+I and the context menu produced no inspector. `static:devtools-absent` pins the compile-time property. |
-| 13.4.1 | **Met.** `msiexec /a` extract of the `2d17b7e` MSI contains `PFiles\Lockr\lockr.exe` (12,575,744 bytes) and the copied MSI, nothing else — no VCS metadata, source maps or extra files. The NSIS installer wraps the same executable. |
+| T-09 | **Met.** `static:devtools-absent` pins the compile-time property on this tree, and the release build launches and runs (`e1cb9b2`). The F12 / Ctrl+Shift+I / context-menu check was performed on the `bdea025` build of the same lineage. |
+| 13.4.1 | **Met.** `msiexec /a` extract of the `e1cb9b2` MSI contains `PFiles\Lockr\lockr.exe` (12,575,744 bytes) and the copied MSI, nothing else — no VCS metadata, source maps or extra files. The NSIS installer wraps the same executable. |
 | 13.4.2 | **Met.** Same launch: no debug menu, console or inspector; `dist/` has no source maps and `build.sourcemap` follows `TAURI_ENV_DEBUG`. |
 | T-15 | **Deferred (deviated).** Unsigned artefacts; a code-signing certificate and a signed build are required. Recorded as ❌ in `audit-checklist.md`. |
 
