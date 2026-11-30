@@ -85,6 +85,10 @@ pub fn card_number_last4(card_number: &str) -> Option<String> {
     Some(digits[digits.len() - 4..].to_string())
 }
 
+/// The full profile record, as persisted on disk.
+///
+/// This is **not** an IPC type: it carries `encrypted_secret_key` (A2) and
+/// `vault_ids` (the access-control list). Commands return [`SafeUser`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {
     pub id: UserId,
@@ -97,6 +101,29 @@ pub struct User {
 
     /// IDs of all vaults this user owns
     pub vault_ids: Vec<VaultId>,
+}
+
+/// The Safe View of a User: the profile fields the renderer needs.
+///
+/// `encrypted_secret_key` is asset A2 (offline-guessing material) and
+/// `vault_ids` is the access-control list; both stay core-side.
+#[derive(Debug, Clone, Serialize)]
+pub struct SafeUser {
+    pub id: UserId,
+    pub name: String,
+    pub color: String,
+    pub icon: Option<String>,
+}
+
+impl From<&User> for SafeUser {
+    fn from(user: &User) -> Self {
+        Self {
+            id: user.id,
+            name: user.name.clone(),
+            color: user.color.clone(),
+            icon: user.icon.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -799,5 +826,26 @@ mod tests {
         assert_eq!(vault.secrets.len(), 1);
         assert_eq!(vault.secrets[0].item_id, account_id);
         assert_eq!(vault.secrets[0].get(SECRET_FIELD_PASSWORD), Some("legacy_pw"));
+    }
+
+    #[test]
+    fn test_safe_user_omits_the_encrypted_secret_key_and_vault_ids() {
+        // rust:secret-surface (user view) — A2 and the vault ACL must never
+        // reach the renderer, even pre-login via `get_users`.
+        let user = User {
+            id: Uuid::new_v4(),
+            name: "Alice".to_string(),
+            color: "#6240BF".to_string(),
+            icon: Some("data:image/png;base64,AAAA".to_string()),
+            encrypted_secret_key: "wrapped-secret-key".to_string(),
+            vault_ids: vec![Uuid::new_v4()],
+        };
+
+        let json = serde_json::to_string(&SafeUser::from(&user)).unwrap();
+
+        assert!(!json.contains("encrypted_secret_key"));
+        assert!(!json.contains("wrapped-secret-key"));
+        assert!(!json.contains("vault_ids"));
+        assert!(json.contains("Alice"));
     }
 }

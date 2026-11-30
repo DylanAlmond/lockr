@@ -51,13 +51,14 @@ with a release-side follow-up on 2026-11-30.
 **No ASVS level is claimed** — a compliance claim needs zero open deviations, and residual
 deviations remain (T-15 is deferred, plus 3.4.5/11.2.2 and the standing policy choices).
 
-**Remediation status (2026-11-30):** 28 findings are fixed and F-27 is accepted for its deliberately
+**Remediation status (2026-11-30):** 29 findings are fixed and F-27 is accepted for its deliberately
 unlogged authorisation denials and unexpected errors; every finding in `findings.md` names its
-commit, tests, or acceptance reason. The checklist now stands at **92 rows met, 2 partial, 4
-deviated, 6 n/a and 1 unchecked**. The release-side follow-up closed T-09, 13.4.1 and 13.4.2; T-15 is
-deferred to a later change because no signing pipeline is part of this branch. This does **not** move
+commit, tests, or acceptance reason. The checklist now stands at **92 rows met, 2 partial, 5
+deviated, 6 n/a and 0 unchecked**. The release-side follow-up closed T-09, 13.4.1 and 13.4.2; T-15 is
+deferred to a later change because no signing pipeline is part of this branch, and is recorded as a
+deviation rather than an unmeasured row. This does **not** move
 the rung: the two partial rows are mitigated-but-not-configured controls (3.4.5, 11.2.2), and the
-four deviated rows are standing policy choices (6.2.12, 6.3.3) and accepted logging omissions
+five deviated rows are T-15, standing policy choices (6.2.12, 6.3.3) and accepted logging omissions
 (16.3.2, 16.3.4). The rung moves only when every applicable row is met or n/a and the residual is
 genuinely out of scope.
 
@@ -86,12 +87,13 @@ re-pinned on every release.
 ## 4. Findings
 
 Across **105 checklist rows at `a41cde1`** (2026-11-28) plus the release follow-up (2026-11-30):
-92 met, 2 partial, 4 deviated, 6 not applicable, 1 unchecked. The release follow-up closed T-09,
-13.4.1 and 13.4.2; T-15 is deferred. The original sweep against `f3d5c82` was 40 met, 17 partial, 41
-deviated, 6 not applicable, 1 unchecked.
+92 met, 2 partial, 5 deviated, 6 not applicable, 0 unchecked. The release follow-up closed T-09,
+13.4.1 and 13.4.2; T-15 is deferred and recorded as deviated. The original sweep against `f3d5c82` was
+40 met, 17 partial, 41 deviated, 6 not applicable, 1 unchecked.
 
 The original 41 deviated rows resolved into **29 findings**, in the project's severity scheme, not
-CVSS; 28 are fixed and F-27 is accepted for the logging omissions (§4 residual rows). The severity
+CVSS; 28 are fixed and F-27 is accepted for the logging omissions (§4 residual rows). A 30th finding,
+F-30 (the user-view A2 exposure), was found in review and is fixed in the same branch. The severity
 table below describes that original sweep:
 
 | Severity | Count | Findings |
@@ -118,12 +120,12 @@ table and examples above describe the original `f3d5c82` sweep; the current row 
 ### Residual rows at the re-run
 
 These are the rows that are **not** met. The unchecked rows from the `a41cde1` run were closed on
-2026-11-30 (T-09, 13.4.1, 13.4.2); T-15 is deferred. The partial and deviated rows remain recorded,
-not hidden.
+2026-11-30 (T-09, 13.4.1, 13.4.2); T-15 is deferred and recorded as a deviation. The partial and
+deviated rows remain recorded, not hidden.
 
 | Row | Status | Why |
 |---|---|---|
-| T-15 | unchecked | **Deferred:** no signing pipeline is part of this branch. The MSI/NSIS are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
+| T-15 | deviated | **Deferred:** no signing pipeline is part of this branch. The MSI/NSIS are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
 | 3.4.5 | partial | Tauri 2.11 cannot set `Referrer-Policy`; no outbound path remains to leak a referrer (`tauri-config-baseline.md` §3) |
 | 11.2.2 | partial | No per-file algorithm identifier; a cipher swap is a schema migration (`crypto-inventory.md` §3) |
 | 6.2.12 | deviated | Standing deviation: a breached-password lookup needs a network call, contrary to local-first |
@@ -179,3 +181,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-28 | `a41cde1` | Re-ran the checklist against the remediated tree; re-pinned; 89 met / 2 partial / 4 deviated / 6 n/a / 4 unchecked; status remains assessed against L2 |
 | 2026-11-28 | `bdea025` | Built unsigned MSI/NSIS installers; both NotSigned; build-side sourcemap/devtools controls verified, launch/payload checks remain |
 | 2026-11-30 | `11eaee7` | Release follow-up: T-09, 13.4.1 and 13.4.2 met by a manual launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met / 2 partial / 4 deviated / 6 n/a / 1 unchecked |
+| 2026-11-30 | #84–#86 | Review fixes: T-15 recorded as deviated (a deferred control is not an unmeasured row); F-30 safe user view; three `rust:` verification ids implemented; 92 met / 2 partial / 5 deviated / 6 n/a / 0 unchecked |

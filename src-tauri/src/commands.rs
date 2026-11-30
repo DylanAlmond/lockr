@@ -13,7 +13,7 @@ use zxcvbn::{zxcvbn, Entropy};
 use crate::user_manager::{validate_master_password, UserManager};
 use crate::vault_manager::VaultManager;
 use crate::{
-    ItemFilter, ItemId, IntoSafe, NewItemData, SafeItem, SafeVault, SecretInput, User, UserId,
+    ItemFilter, ItemId, IntoSafe, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId,
     VaultError, VaultId,
 };
 
@@ -341,13 +341,14 @@ pub fn register_user(
 }
 
 #[tauri::command]
-pub fn get_users(state: AppState) -> Result<Vec<User>, String> {
+pub fn get_users(state: AppState) -> Result<Vec<SafeUser>, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    Ok(state.user_manager.get_users().map_err(|e| e.to_string())?)
+    let users = state.user_manager.get_users().map_err(|e| e.to_string())?;
+    Ok(users.iter().map(SafeUser::from).collect())
 }
 
 #[tauri::command]
-pub fn get_user(state: AppState) -> Result<User, String> {
+pub fn get_user(state: AppState) -> Result<SafeUser, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
     let user_id = state
         .user_manager
@@ -355,21 +356,23 @@ pub fn get_user(state: AppState) -> Result<User, String> {
         .as_ref()
         .ok_or_else(|| "No user is active".to_string())?;
 
-    Ok(state
+    let user = state
         .user_manager
         .get_user(user_id)
-        .map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    Ok(SafeUser::from(&user))
 }
 
 #[tauri::command]
-pub fn get_user_by_id(state: AppState, id: String) -> Result<User, String> {
+pub fn get_user_by_id(state: AppState, id: String) -> Result<SafeUser, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
     let user_id: UserId = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
 
-    Ok(state
+    let user = state
         .user_manager
         .get_user(&user_id)
-        .map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    Ok(SafeUser::from(&user))
 }
 
 #[tauri::command]

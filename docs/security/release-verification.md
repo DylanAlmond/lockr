@@ -23,8 +23,9 @@ SHA-256:
 
 Both artefacts report `NotSigned` from `Get-AuthenticodeSignature`; there is no
 signer certificate. **T-15 is left for a later change**: no signing pipeline is
-part of this branch. The row stays unchecked in `audit-checklist.md`; this
-branch makes no release.
+part of this branch. The row is recorded as ❌ deviated in `audit-checklist.md`
+(a deferred control is a deviation, not an unmeasured row); this branch makes no
+release.
 
 ## 3. What the build does verify
 
@@ -47,10 +48,10 @@ The release-side unchecked rows were closed on 2026-11-30:
 | T-09 | **Met.** Launched the release build; F12, Ctrl+Shift+I and the context menu produced no inspector. |
 | 13.4.1 | **Met.** `msiexec /a` extract of the MSI contains exactly `PFiles\Lockr\lockr.exe` — no VCS metadata, source maps or extra files. The NSIS installer wraps the same executable. |
 | 13.4.2 | **Met.** Same launch: no debug menu, console or inspector; `dist/` has no source maps and `build.sourcemap` follows `TAURI_ENV_DEBUG`. |
-| T-15 | **Deferred.** Unsigned artefacts; a code-signing certificate and a signed build are required. |
+| T-15 | **Deferred (deviated).** Unsigned artefacts; a code-signing certificate and a signed build are required. Recorded as ❌ in `audit-checklist.md`. |
 
-The audit rung stays **assessed against L2**: T-15 is deferred, 3.4.5 and 11.2.2 are partial, and the
-standing policy deviations (6.2.12, 6.3.3, 16.3.2, 16.3.4) remain. No higher claim is made.
+The audit rung stays **assessed against L2**: T-15 is deviated (deferred), 3.4.5 and 11.2.2 are partial,
+and the standing policy deviations (6.2.12, 6.3.3, 16.3.2, 16.3.4) remain. No higher claim is made.
 
 ## 5. Reproduce
 

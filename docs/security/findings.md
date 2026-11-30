@@ -16,7 +16,7 @@ Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), a
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
 **State: complete.** All seven sweep groups are recorded, and every finding is dispositioned:
-**28 fixed, 1 accepted (F-27), 0 open.** Each finding's `Status` names the commit, the tests that pin
+**29 fixed, 1 accepted (F-27), 0 open.** Each finding's `Status` names the commit, the tests that pin
 it, or the reason the residual is accepted.
 
 ---
@@ -706,15 +706,36 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ---
 
+### F-30 — Every profile's wrapped secret key is returned to the renderer · P2
+
+```
+A2  ← E1  ADV1
+Rule broken: 15.3.1, 8.2.3; threat-model A2
+```
+
+`get_users` returns the full `User` record — including `encrypted_secret_key` and `vault_ids` — with
+no session, and the login screen calls it before authentication. The wrapped key is offline-guessing
+material: a renderer-only compromise (ADV1) does not need disk access to obtain it. The threat model
+already classified the blob as A2 and gave the exposure as a P2 example, but no finding recorded it.
+
+**Evidence:** `commands.rs` `get_users`; `models.rs:88-100`; `useUser.ts:15`; `threat-model.md` A2.
+**Fix:** applied in this branch. `SafeUser` carries only `id`, `name`, `color` and `icon`;
+`encrypted_secret_key` and `vault_ids` stay core-side. Pinned by
+`test_safe_user_omits_the_encrypted_secret_key_and_vault_ids`.
+**Status:** fixed. Found in review after the sweep; recorded here so the checklist and the threat
+model agree.
+
+---
+
 ## Complete
 
 All seven sweep groups are recorded. The re-run at `a41cde1` (2026-11-28), plus the release follow-up
-on 2026-11-30, totals across 105 rows: **92 met, 2 partial, 4 deviated, 6 n/a, 1 unchecked**. The full
-set is 29 findings: one P0 (F-14), two P1 (F-09, F-12), and the rest P2/P3. 28 are fixed; F-27 is
+on 2026-11-30, totals across 105 rows: **92 met, 2 partial, 5 deviated, 6 n/a, 0 unchecked**. The full
+set is 30 findings: one P0 (F-14), two P1 (F-09, F-12), and the rest P2/P3. 29 are fixed; F-27 is
 accepted for its deliberately unlogged authorisation denials and unexpected errors.
 
 The release follow-up closed T-09, 13.4.1 and 13.4.2 by launching the release and inspecting the MSI
-payload. T-15 is the one unchecked row and is deferred to a later change: no signing pipeline is part
-of this branch. The four deviated rows are the two standing deviations (6.2.12, 6.3.3) and the two
-deliberate logging omissions (16.3.2, 16.3.4); the two partial rows are 3.4.5 and 11.2.2. See
+payload. T-15 is recorded as deviated and is deferred to a later change: no signing pipeline is part
+of this branch. The five deviated rows are T-15, the two standing deviations (6.2.12, 6.3.3) and the
+two deliberate logging omissions (16.3.2, 16.3.4); the two partial rows are 3.4.5 and 11.2.2. See
 `security-level.md` §4 for their reasons.

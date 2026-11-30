@@ -108,8 +108,8 @@ and exits non-zero if any check failed.
 
 ## 4. Rust suite
 
-`src-tauri/tests/compliance_*.rs`. Each test names its checklist id in a comment and asserts one
-control.
+`src-tauri/tests/compliance_*.rs`, or a `#[cfg(test)]` module when the code path is private. Each
+test names its checklist id in a comment and asserts one control.
 
 | Id | Subject | Expected |
 |---|---|---|
@@ -134,9 +134,11 @@ control.
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
 | `rust:command-bounds` | strings beyond the per-field maximum | rejected (after F-17) |
 
-**Implemented:** `tests/compliance_auth.rs` covers `rust:password-policy`, `rust:login-rate-limit` and
-`rust:auth-logging`. `rust:command-bounds` and `rust:error-messages` are covered by the `validation`
-and `error` unit tests; the managers are not exposed to integration tests.
+**Implemented:** `tests/compliance_auth.rs` covers `rust:password-policy`, `rust:login-rate-limit`,
+`rust:auth-logging` and `rust:password-verbatim`. `rust:command-bounds` and `rust:error-messages` are
+covered by the `validation` and `error` unit tests; `rust:uuid-traversal` and `rust:crypto-attrs` by
+the `vault_manager` and `crypto` unit tests. The managers are not exposed to integration tests, so a
+unit test may pin an id when the path is private.
 
 ## 5. Renderer suite
 

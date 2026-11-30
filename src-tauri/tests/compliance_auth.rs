@@ -1,6 +1,7 @@
 //! Authentication compliance checks.
 //!
-//! Ids: `rust:password-policy`, `rust:login-rate-limit`, `rust:auth-logging`.
+//! Ids: `rust:password-policy`, `rust:login-rate-limit`, `rust:auth-logging`,
+//! `rust:password-verbatim`.
 //! Each test name carries its checklist id in the form a failing run prints.
 
 use std::path::PathBuf;
@@ -71,6 +72,31 @@ fn rust_auth_logging_records_success_and_failure_without_secrets() {
     assert!(log.contains("login_success"));
     assert!(!log.contains(STRONG_PW), "the log must never contain a password");
     assert!(!log.contains(wrong), "the log must never contain an attempt");
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn rust_password_verbatim_is_preserved_end_to_end() {
+    // rust:password-verbatim — the exact string reaches the KDF; no trimming
+    // or case folding anywhere on the login path.
+    let dir = temp_dir();
+    let mut manager = UserManager::new(dir.clone()).unwrap();
+
+    let password = " correct horse battery staple ";
+    let user = manager.register("Alice".to_string(), password).unwrap();
+
+    assert!(
+        manager.login(&user.id, password).is_ok(),
+        "the exact password must authenticate"
+    );
+    assert!(
+        matches!(
+            manager.login(&user.id, password.trim()),
+            Err(VaultError::AuthenticationFailed)
+        ),
+        "a trimmed password must not authenticate"
+    );
 
     std::fs::remove_dir_all(dir).ok();
 }

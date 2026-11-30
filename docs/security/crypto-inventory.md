@@ -55,5 +55,5 @@ rather than as a version field (ADR-0001 covers the schema).
 ## 5. Checks
 
 `static:deps-crypto` asserts that `argon2` and `aes-gcm` resolve in
-`src-tauri/Cargo.lock`. The parameter values are asserted by
-`rust:crypto-attrs` in `compliance-tests.md` (planned as an integration test).
+`src-tauri/Cargo.lock`. The parameter values are asserted by `rust:crypto-attrs`,
+implemented as `crypto::tests::rust_crypto_attrs_match_the_inventory`.

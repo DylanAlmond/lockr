@@ -42,17 +42,17 @@ Tiers: **T1** compromise means immediate credential loss · **T2** means targeti
 | ID | Asset | Tier | Where it lives today |
 |---|---|---|---|
 | **A1** | Master password | T1 | Typed into the renderer by construction; cached in Rust RAM (`master_password` state) while any session is open |
-| **A2** | User secret key (32 bytes) | T1 | Rust RAM (`secret_key` state). The *encrypted* blob is returned to the renderer via `get_users`/`get_user` (`models.rs:87-99`) |
+| **A2** | User secret key (32 bytes) | T1 | Rust RAM (`secret_key` state). The *encrypted* blob stays core-side; the renderer receives `SafeUser` (F-30) |
 | **A3** | Secret field values — account `password`; card `card_number`, `security_code`, `pin` | T1 | Decrypted vault JSON in Rust RAM. Only egress is `get_item_secret` (`commands.rs:467-482`) |
 | **A4** | Item metadata — display name, username/email, URLs, tags, icon, colour, timestamps | T2 | Safe views in the renderer |
-| **A5** | User and Vault metadata — user name, icon, colour, vault names, vault count, `encrypted_secret_key` | T2 | Renderer; profile JSON on disk is unencrypted |
+| **A5** | User and Vault metadata — user name, icon, colour, vault names, vault count | T2 | Renderer; profile JSON on disk is unencrypted |
 | **A6** | Diagnostics — error strings, console output, dev fixtures, build artefacts | T3 | Renderer console, `src/seed.ts`, `dist/` |
 
 Two classification choices are deliberate and should be re-examined if challenged:
 
 - **`encrypted_secret_key` is an asset (A2), not packaging.** It is offline-guessing material for
-  the master password and is handed to the renderer today. A renderer compromise therefore yields
-  not just the unlocked session but a durable offline attack against every profile on the machine.
+  the master password. It used to be handed to the renderer; F-30 removed it from the IPC surface,
+  so a renderer compromise no longer yields a durable offline attack against every profile.
 - **Note bodies are T2, not T1.** A note Item's body travels in safe views because the product
   models only *field keys* as secrets. That is a product decision, not a security property, and the
   audit records it as a model choice rather than an endorsement.

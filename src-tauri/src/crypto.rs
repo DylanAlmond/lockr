@@ -11,6 +11,18 @@ use zeroize::{Zeroize, Zeroizing};
 pub const SALT_LEN: usize = 32;
 pub const NONCE_LEN: usize = 12;
 
+/// Argon2id parameters, recorded in `docs/security/crypto-inventory.md`.
+/// Argon2id v0x13, m=64 MiB, t=3, p=4, 32-byte output.
+pub const ARGON2_M_COST: u32 = 64 * 1024;
+pub const ARGON2_T_COST: u32 = 3;
+pub const ARGON2_P_COST: u32 = 4;
+pub const KEY_LEN: usize = 32;
+
+fn argon2_params() -> Result<Params, VaultError> {
+    Params::new(ARGON2_M_COST, ARGON2_T_COST, ARGON2_P_COST, Some(KEY_LEN))
+        .map_err(|e| VaultError::Encryption(e.to_string()))
+}
+
 /// A derived 256-bit master key. Held in memory only while the vault is
 /// unlocked. Automatically zeroized when dropped.
 pub struct MasterKey(Zeroizing<[u8; 32]>);
@@ -40,13 +52,7 @@ pub fn derive_master_key(
     combined.extend_from_slice(master_password.as_bytes());
     combined.extend_from_slice(secret_key);
 
-    let params = Params::new(
-        64 * 1024, // 64 MB memory
-        3,         // 3 iterations
-        4,         // 4 threads
-        Some(32),  // 32-byte output
-    )
-    .map_err(|e| VaultError::Encryption(e.to_string()))?;
+    let params = argon2_params()?;
 
     let argon2 = Argon2::new(argon2::Algorithm::Argon2id, Version::V0x13, params);
 
@@ -63,13 +69,7 @@ pub fn derive_master_key(
 
 /// Turns a master password into a 256-bit key (old)
 pub fn derive_key(master_password: &str, salt: &[u8]) -> Result<[u8; 32], VaultError> {
-    let params = Params::new(
-        64 * 1024, // Memory: 64 MB
-        3,         // Iterations: 3
-        4,         // Parallelism: 4 threads
-        Some(32),  // Output key length: 32 bytes (256 bits)
-    )
-    .map_err(|e| VaultError::Encryption(e.to_string()))?;
+    let params = argon2_params()?;
 
     let argon2 = Argon2::new(argon2::Algorithm::Argon2id, Version::V0x13, params);
 
@@ -306,5 +306,36 @@ mod tests {
         let (dec1, _) = decrypt_with_key(&key, &enc1).unwrap();
         let (dec2, _) = decrypt_with_key(&key, &enc2).unwrap();
         assert_eq!(dec1, dec2);
+    }
+
+    #[test]
+    fn rust_crypto_attrs_match_the_inventory() {
+        // rust:crypto-attrs — configuration facts, not cryptanalysis
+        // (`docs/security/crypto-inventory.md`).
+        let params = argon2_params().unwrap();
+        assert_eq!(params.m_cost(), 64 * 1024, "Argon2id m=64 MiB");
+        assert_eq!(params.t_cost(), 3, "Argon2id t=3");
+        assert_eq!(params.p_cost(), 4, "Argon2id p=4");
+        assert_eq!(params.output_len(), Some(32), "32-byte output");
+
+        // The AEAD is AES-256-GCM: 32-byte key, 12-byte nonce, 16-byte tag.
+        assert_eq!(SALT_LEN, 32, "32-byte salt");
+        assert_eq!(NONCE_LEN, 12, "12-byte nonce");
+        assert_eq!(KEY_LEN, 32, "32-byte key");
+
+        fn assert_aead<T: Aead>() {}
+        assert_aead::<Aes256Gcm>();
+
+        // OsRng produces a fresh 32-byte salt per call.
+        let salt_a = generate_salt();
+        let salt_b = generate_salt();
+        assert_eq!(salt_a.len(), SALT_LEN);
+        assert_ne!(salt_a, salt_b, "each salt must be fresh");
+
+        // AES-GCM appends a 16-byte authentication tag.
+        let key = derive_master_key("pw", &[7u8; 32], &salt_a).unwrap();
+        let encrypted = encrypt_with_key(&key, &salt_a, b"five!").unwrap();
+        let raw = BASE64.decode(encrypted).unwrap();
+        assert_eq!(raw.len(), SALT_LEN + NONCE_LEN + 5 + 16);
     }
 }

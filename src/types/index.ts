@@ -2,8 +2,7 @@ export interface User {
   id: string;
   name: string;
   color: string;
-  icon: string;
-  active_vault_id: string | null;
+  icon: string | null;
 }
 
 export interface Vault {

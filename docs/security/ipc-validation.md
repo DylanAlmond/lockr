@@ -19,6 +19,8 @@ caller's authority and every field's shape in Rust.**
   vault id**, not by an item's own `vault_id` field.
 - Vault deletion additionally re-verifies the master password and uses the same
   login throttle; it moves the file to a tombstone rather than unlinking.
+- Profile reads return `SafeUser` (`id`, `name`, `colour`, `icon`); `encrypted_secret_key` (A2)
+  and `vault_ids` never cross IPC.
 - `login_user` and `register_user` end the prior session first; logout, user
   deletion and the idle/absolute timeouts tear the session down.
 - The renderer never supplies ids, timestamps or ownership: `update_item` takes
