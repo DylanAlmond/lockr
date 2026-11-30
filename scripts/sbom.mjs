@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const output = join(root, 'docs', 'security', 'sbom.json');
@@ -68,8 +69,17 @@ const sbom = {
 const json = `${JSON.stringify(sbom, null, 2)}\n`;
 
 if (checkOnly) {
-  const current = readFileSync(output, 'utf8');
-  if (current !== json) {
+  // Compare parsed values, not raw text: a CRLF checkout is byte-different but
+  // semantically identical, and the check must not depend on `core.autocrlf`.
+  let current;
+  try {
+    current = JSON.parse(readFileSync(output, 'utf8'));
+  } catch (error) {
+    console.error(`SBOM is unreadable: ${error.message}`);
+    process.exit(1);
+  }
+
+  if (!isDeepStrictEqual(current, sbom)) {
     console.error('SBOM is stale; run `yarn sbom`');
     process.exit(1);
   }

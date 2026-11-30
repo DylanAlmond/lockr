@@ -1,0 +1,4 @@
+# Generated evidence is compared as text. Keep it LF on every checkout so the
+# SBOM check is reproducible regardless of the developer's core.autocrlf.
+docs/security/sbom.json text eol=lf
+scripts/compliance/*.mjs text eol=lf

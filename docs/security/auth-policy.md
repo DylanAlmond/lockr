@@ -7,7 +7,7 @@ what the core enforces, and the limits of the controls.
 ## 1. Master password
 
 The master password is the only authentication factor (behavioural MFA is a
-recorded deviation, `security-level.md` §4.1).
+recorded deviation, `security-level.md` §4, *6.3.3 in plain words*).
 
 At registration the core rejects a password that is either:
 
@@ -26,7 +26,7 @@ created.
 
 ## 2. Login throttling
 
-Failed logins are counted per user, in memory:
+Failed logins are counted per user:
 
 | Consecutive failures | Delay before the next attempt |
 |---|---|

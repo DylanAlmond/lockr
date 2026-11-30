@@ -120,7 +120,7 @@ test names its checklist id in a comment and asserts one control.
 | `rust:session-termination` | `get_item_secret` after `logout` | `VaultLocked` |
 | `rust:uuid-traversal` | ids like `../x`, `..%2f`, non-UUID | rejected before any path use |
 | `rust:atomic-write` | save interrupted between write and rename | original file intact (after F-28) |
-| `rust:clipboard-expiry` | copied secret at the TTL, clipboard unchanged / replaced | cleared only if unchanged; a newer copy keeps its own window |
+| `rust:clipboard-expiry` | generation gate and compare-and-clear | only the latest copy's timer clears; a newer value is left alone. Timer arming and teardown hooks are review-verified |
 | `rust:session-timeout` | idle past 15 min / active past 12 h | session torn down: key and password dropped, vaults locked, clipboard cleared, active user cleared |
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
 | `rust:crypto-attrs` | Argon2 params and AEAD mode | Argon2id, m=64 MiB, t=3, p=4; AES-256-GCM |

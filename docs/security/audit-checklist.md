@@ -38,7 +38,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Date | 2026-11-30 |
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
-| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 109 passed (105 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
+| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 110 passed (106 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
 | Release artefacts | Unsigned MSI + NSIS at `bdea025`; both `NotSigned` (`release-verification.md`). T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
 | Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 22/1/0/1/0 · g3 13/0/0/0/0 · g4 13/0/2/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 5/0/2/0/0 — **total ✅ 92 · ⚠️ 2 · ❌ 5 · ➖ 6 · ⬜ 0** |
@@ -99,7 +99,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 14.3.2 | Anti-caching headers keep sensitive data out of caches | `manual:custom protocol serves static assets only; no sensitive HTTP response` | ➖ | Vault data travels over IPC, which is not an HTTP cache participant |
 | 14.3.3 | Browser storage holds no sensitive data | `static:source-storage` | ✅ | 0 hits for `localStorage`/`sessionStorage`/`indexedDB` |
 | P-03 | Reveal re-masks within 10 s and on blur/visibility | `renderer:reveal-timeout` | ✅ | 10 s timer plus global `blur`/`visibilitychange` hide-all (`tests/compliance/secret-reveal.test.ts`) (F-10, `97a6599`) |
-| P-04 | Clipboard compare-and-cleared at 30 s, cleared on logout | `rust:clipboard-expiry` | ✅ | Core writes the secret and compare-clears after 30 s; newer copies keep their own window; `clipboard::clear()` on logout/window close (`test_clipboard_expiry_only_clears_the_latest_copy`) (F-11) |
+| P-04 | Clipboard compare-and-cleared at 30 s, cleared on logout | `rust:clipboard-expiry` | ✅ | Core writes the secret and compare-clears after 30 s; newer copies keep their own window (`test_clipboard_expiry_only_clears_the_latest_copy`, `test_clipboard_compare_and_clear_leaves_a_newer_value`). `clipboard::clear()` on logout/window close is verified by review, not a test (F-11) |
 | P-05 | Never-hold list respected | `static:source-storage` + `static:source-logs` + `static:bundle-dead-code` | ✅ | No store/URL/storage path holds a secret; console calls are labelled and do not name secrets; the `seed.ts` fixture is not bundled (F-11, F-26) |
 | P-06 | Masking invariant | `manual:source review (secrets.ts)` | ✅ | Masks expose nothing of the value except the card number's last four digits, by design (R-S6, `src/util/secrets.ts`). No renderer test is implemented |
 | P-07 | No false zeroization of JS strings | `static:source-zeroization` | ✅ | 0 scrub attempts; the policy forbids them (R-S7) |
@@ -137,9 +137,9 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 6.2.8 | Passwords verified exactly, no truncation/case change | `rust:password-verbatim` | ✅ | The exact string is fed to the KDF; `user_manager.login`/`decrypt_secret_key` do not trim or fold. Pinned by `rust_password_verbatim_is_preserved_end_to_end` |
 | 6.2.10 | No forced periodic credential rotation | `rust:no-rotation` | ✅ | `User` has no expiry or rotation field; no prompt exists |
 | 6.2.11 | Context-specific word list blocks guessable passwords | `rust:password-policy` | ✅ | zxcvbn inputs include the user's name and `lockr`/`vault`/`password` (`user_manager.rs:22,85-99`) (F-18) |
-| 6.2.12 | Breached-password check | `manual:standing deviation (local-first)` | ❌ | Accepted standing deviation: a breach lookup needs a network call (`security-level.md` §4) |
+| 6.2.12 | Breached-password check | `manual:standing deviation (local-first)` | ❌ | Accepted standing deviation: a breach lookup needs a corpus the app does not ship; bundling one adds size and a second data store (`security-level.md` §4). Owner: maintainer; revisit when a network path or bundled corpus is acceptable |
 | 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` | ✅ | Persistent backoff, capped at 15 min (F-15) |
-| 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | Accepted standing deviation: the secret key is encrypted under the master password and is not independent possession (`security-level.md` §4.1) |
+| 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | Accepted standing deviation: the secret key is encrypted under the master password and is not independent possession (`security-level.md` §4, *6.3.3 in plain words*) |
 | 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | ✅ | `auth-policy.md` §3 records 15 min idle and 12 h absolute, with rationale (F-20) |
 | 7.3.1 | Inactivity timeout forces re-authentication | `rust:session-timeout` | ✅ | Core enforces 15 min idle (`test_session_expires_after_the_idle_timeout`) (F-19, `28d9c77`) |
 | 7.3.2 | Absolute maximum session lifetime | `rust:session-timeout` | ✅ | Core enforces 12 h absolute (`test_absolute_lifetime_expires_even_while_active`) (F-19) |

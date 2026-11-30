@@ -1,0 +1,57 @@
+name: "compliance"
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Corepack
+        shell: pwsh
+        run: |
+          # GitHub's Windows image ships Yarn 1 globally; it shadows Corepack's
+          # shim even after `corepack enable`. Remove it, then verify the shim
+          # actually resolves to the version pinned in package.json.
+          npm uninstall -g yarn 2>$null | Out-Null
+          corepack enable
+          $packageManager = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+          if ($packageManager -notmatch '^yarn@(.+)$') {
+            throw "packageManager must pin a Yarn version"
+          }
+          corepack prepare "yarn@$($Matches[1])" --activate
+          $yarnVersion = yarn --version
+          if ($yarnVersion -notmatch '^4\.') {
+            throw "Corepack did not activate Yarn 4 (got $yarnVersion)"
+          }
+          "Yarn $yarnVersion"
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: install frontend dependencies
+        run: yarn install
+
+      # The bundle checks read `dist/`, so build before the static suite.
+      - name: build
+        run: yarn build
+
+      - name: static compliance checks
+        run: yarn test:compliance
+
+      - name: renderer tests
+        run: yarn test
+
+      - name: rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml

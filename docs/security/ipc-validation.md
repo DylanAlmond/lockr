@@ -30,8 +30,8 @@ caller's authority and every field's shape in Rust.**
 
 | Category | Commands | Checks |
 |---|---|---|
-| Unauthenticated | `get_users`, `get_user_by_id`, `register_user`, `login_user`, `get_password_strength` | ids parsed as UUIDs; registration password policy; login throttle |
-| Session | `get_user`, `update_profile`, `logout`, `delete_user`, `session_activity`, `login_cooldown` | active user required where applicable; field bounds |
+| Unauthenticated | `get_users`, `get_user_by_id`, `register_user`, `login_user`, `get_password_strength`, `login_cooldown` | ids parsed as UUIDs; registration password policy; login throttle; `login_cooldown` returns lockout state for a supplied id and needs no session |
+| Session | `get_user`, `update_profile`, `logout`, `delete_user`, `session_activity` | active user required where applicable; field bounds |
 | Vault | `list_vault_ids`, `get_unlocked_vaults`, `get_vault_by_id`, `create_vault`, `unlock_vault`, `lock_vault`, `update_vault`, `delete_vault`, `flush_vault`, `flush_all`, `set_autosave`, `is_vault_dirty` | ownership; name/colour bounds; delete re-auth |
 | Item | `add_item`, `update_item`, `delete_item`, `move_item`, `get_item_by_id`, `get_all_items`, `get_item_secret`, `copy_item_secret`, `update_item_secret`, `get_item_password_strength` | ownership; UUID parsing; field-key allowlist by kind; field bounds |
 

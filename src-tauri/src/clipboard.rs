@@ -95,10 +95,17 @@ pub fn clear() {
 
 fn clear_if_unchanged(value: &str) {
     if let Ok(mut clipboard) = arboard::Clipboard::new() {
-        if clipboard.get_text().ok().as_deref() == Some(value) {
+        if still_holds(clipboard.get_text().ok().as_deref(), value) {
             let _ = clipboard.set_text(String::new());
         }
     }
+}
+
+/// Whether the clipboard still holds the value this module copied. This is the
+/// comparison half of compare-and-clear; the OS read/write around it and the
+/// timer arming are verified by review.
+fn still_holds(current: Option<&str>, value: &str) -> bool {
+    current == Some(value)
 }
 
 fn write(secret: &str) -> Result<(), String> {
@@ -124,5 +131,16 @@ mod tests {
             !should_clear(None, 1),
             "a cleared tracker means there is nothing to clear"
         );
+    }
+
+    // rust:clipboard-expiry — the compare half of compare-and-clear.
+    #[test]
+    fn test_clipboard_compare_and_clear_leaves_a_newer_value() {
+        assert!(still_holds(Some("s3cret"), "s3cret"));
+        assert!(
+            !still_holds(Some("newer"), "s3cret"),
+            "a value the User copied later must not be cleared"
+        );
+        assert!(!still_holds(None, "s3cret"));
     }
 }

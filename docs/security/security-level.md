@@ -129,7 +129,7 @@ deviated rows remain recorded, not hidden.
 | T-15 | deviated | **Deferred:** no signing pipeline is part of this branch. The MSI/NSIS are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
 | 3.4.5 | partial | Tauri 2.11 cannot set `Referrer-Policy`; no outbound path remains to leak a referrer (`tauri-config-baseline.md` §3) |
 | 11.2.2 | partial | No per-file algorithm identifier; a cipher swap is a schema migration (`crypto-inventory.md` §3) |
-| 6.2.12 | deviated | Standing deviation: a breached-password lookup needs a network call, contrary to local-first |
+| 6.2.12 | deviated | Standing deviation: a breached-password lookup needs a corpus the app does not ship; bundling one adds tens of megabytes and a second data store to keep current. **Owner:** maintainer. **Revisit:** when an optional network path or a bundled offline corpus is acceptable |
 | 6.3.3 | deviated | Standing deviation: one factor (the master password); the secret key is not independent possession |
 | 16.3.2 | deviated | Authorisation denials are deliberately not logged (`logging-policy.md` §2) — accepted omission |
 | 16.3.4 | deviated | Unexpected errors are deliberately not logged (`logging-policy.md` §2) — accepted omission |

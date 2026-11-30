@@ -235,9 +235,11 @@ process in the User's session can read the password long after the copy.
 **Evidence:** `ItemField.vue:64-70`; no `clipboard.readText` or clear anywhere in `src/`.
 **Fix:** applied in `97a6599`. `copy_item_secret` writes the secret in the core and never returns it
 over IPC; the clipboard is cleared after 30 s only if it still holds that value, a newer copy keeps
-its own window, and logout/window close compare-and-clear. Pinned by `rust:clipboard-expiry`. The
-copier no longer fetches plaintext into the renderer, and the copy button now shows a 2 s tick as
-feedback only.
+its own window, and logout/window close compare-and-clear. Pinned by `rust:clipboard-expiry`
+(`test_clipboard_expiry_only_clears_the_latest_copy`, `test_clipboard_compare_and_clear_leaves_a_newer_value`);
+the timer arming, logout hook (`commands.rs:117`) and window-close hook (`lib.rs:80-84`) are verified
+by review, not by a test. The copier no longer fetches plaintext into the renderer, and the copy
+button now shows a 2 s tick as feedback only.
 **Status:** fixed.
 
 ### A rule refinement this sweep forced
@@ -462,10 +464,13 @@ and lock triggers, and session lifetime.
 
 ### Two standing deviations, not new findings
 
-- **6.2.12 (breached-password check)** — a breach lookup needs a network call, which contradicts the
+- **6.2.12 (breached-password check)** — a breach lookup needs a call to a corpus the app does not
+  ship. Bundling one adds tens of megabytes and a second data store to keep current, contrary to the
   local-first premise. Recorded in `security-level.md` §4 as a standing deviation.
+  **Owner:** the maintainer. **Revisit:** when the app gains an optional network path, or when a
+  bundled offline corpus becomes an acceptable trade.
 - **6.3.3 (MFA)** — the only factor is the master password; the secret key is encrypted under it and
-  is not independent possession. Recorded in `security-level.md` §4.1.
+  is not independent possession. Recorded in `security-level.md` §4, *6.3.3 in plain words*.
 
 ### Controls that held
 
