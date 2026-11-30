@@ -19,34 +19,38 @@ SHA-256:
 | MSI | `9D5889B462414E3EFE87FA1E2908B2B05C5BC89114EA86E7D9ADCB685360230B` |
 | NSIS | `F83FE200490702B87ED48C8E48205F524352E1E84FDA22C4D0C07DCA3648424C` |
 
-## 2. Signing (T-15) — not met
+## 2. Signing (T-15) — deferred
 
 Both artefacts report `NotSigned` from `Get-AuthenticodeSignature`; there is no
-signer certificate. T-15 remains **unchecked**. Closing it needs a code-signing
-certificate and a signed build; the source tree cannot supply that.
+signer certificate. **T-15 is left for a later change**: no signing pipeline is
+part of this branch. The row stays unchecked in `audit-checklist.md`; this
+branch makes no release.
 
 ## 3. What the build does verify
 
-- **Source maps (13.4.2, partly):** `dist/` contains no `*.map` and no
+- **Source maps (13.4.2, met):** `dist/` contains no `*.map` and no
   `sourceMappingURL`, and `static:bundle-sourcemaps` passes on the built
   bundle. `build.sourcemap` follows `TAURI_ENV_DEBUG`, so a release build does
   not enable them.
-- **Devtools feature (T-09, source side):** `src-tauri/Cargo.toml` has no
-  `devtools` feature and `static:devtools-absent` passes. The release binary
-  built without it.
+- **Devtools feature (T-09, met):** `src-tauri/Cargo.toml` has no `devtools`
+  feature and `static:devtools-absent` passes. The release build was launched
+  and F12, Ctrl+Shift+I and the context menu produced no inspector.
 - **Bundle secrets:** `static:bundle-secrets` finds no `logo.dev`,
   `VITE_LOGO_API_TOKEN`, seed fixture or test token in `dist/`.
 
-## 4. What remains manual
+## 4. Manual checks and residual
 
-| Row | Why the artefact does not close it |
+The release-side unchecked rows were closed on 2026-11-30:
+
+| Row | Result |
 |---|---|
-| T-09 | Confirming no inspector opens needs launching the installed release and attempting to open devtools; the source-side feature check is not a launch test |
-| 13.4.1 | Enumerating the installer payload needs `lessmsi`/`7z` (neither installed here); `dist/` has no VCS metadata or maps, and the installer is Tauri-generated from the release exe, but the payload was not inspected |
-| 13.4.2 | A launch check of the installed release is needed to confirm debug mode is off; the build-side sourcemap assertion passes |
-| T-15 | Unsigned artefacts; a certificate and signed build are required |
+| T-09 | **Met.** Launched the release build; F12, Ctrl+Shift+I and the context menu produced no inspector. |
+| 13.4.1 | **Met.** `msiexec /a` extract of the MSI contains exactly `PFiles\Lockr\lockr.exe` — no VCS metadata, source maps or extra files. The NSIS installer wraps the same executable. |
+| 13.4.2 | **Met.** Same launch: no debug menu, console or inspector; `dist/` has no source maps and `build.sourcemap` follows `TAURI_ENV_DEBUG`. |
+| T-15 | **Deferred.** Unsigned artefacts; a code-signing certificate and a signed build are required. |
 
-The audit rung stays **assessed against L2** until these are closed.
+The audit rung stays **assessed against L2**: T-15 is deferred, 3.4.5 and 11.2.2 are partial, and the
+standing policy deviations (6.2.12, 6.3.3, 16.3.2, 16.3.4) remain. No higher claim is made.
 
 ## 5. Reproduce
 

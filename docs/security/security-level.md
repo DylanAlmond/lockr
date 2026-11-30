@@ -46,18 +46,20 @@ installed. The bundle's only external string literals are `http://www.w3.org`
 **Target:** ASVS 5.0 Level 2, client tier, plus the Tauri supplement recorded in
 `docs/security/research/audit-baseline.md`.
 
-**Status:** *assessed against L2.* The conformance sweep was re-run against `a41cde1` on 2026-11-28.
+**Status:** *assessed against L2.* The conformance sweep was re-run against `a41cde1` on 2026-11-28,
+with a release-side follow-up on 2026-11-30.
 **No ASVS level is claimed** — a compliance claim needs zero open deviations, and residual
-deviations and unverified release/OS rows remain.
+deviations remain (T-15 is deferred, plus 3.4.5/11.2.2 and the standing policy choices).
 
-**Remediation status (2026-11-28):** 28 findings are fixed and F-27 is accepted for its deliberately
+**Remediation status (2026-11-30):** 28 findings are fixed and F-27 is accepted for its deliberately
 unlogged authorisation denials and unexpected errors; every finding in `findings.md` names its
-commit, tests, or acceptance reason. The re-run marks **89 rows met, 2 partial, 4 deviated, 6 n/a and 4
-unchecked**. This does **not** move the rung: the four unchecked rows need a signed release artefact
-or an OS inspection (T-09, T-15, 13.4.1, 13.4.2), the two partial rows are mitigated-but-not-configured
-controls (3.4.5, 11.2.2), and the four deviated rows are standing policy choices (6.2.12, 6.3.3) or
-accepted logging omissions (16.3.2, 16.3.4). The rung moves only when every applicable row is met or
-n/a and the residual is genuinely out of scope.
+commit, tests, or acceptance reason. The checklist now stands at **92 rows met, 2 partial, 4
+deviated, 6 n/a and 1 unchecked**. The release-side follow-up closed T-09, 13.4.1 and 13.4.2; T-15 is
+deferred to a later change because no signing pipeline is part of this branch. This does **not** move
+the rung: the two partial rows are mitigated-but-not-configured controls (3.4.5, 11.2.2), and the
+four deviated rows are standing policy choices (6.2.12, 6.3.3) and accepted logging omissions
+(16.3.2, 16.3.4). The rung moves only when every applicable row is met or n/a and the residual is
+genuinely out of scope.
 
 | Rung | Meaning |
 |---|---|
@@ -83,9 +85,10 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **105 checklist rows at `a41cde1`**: 89 met, 2 partial, 4 deviated, 6 not applicable,
-4 unchecked (release/installer facts that need an artefact). The original sweep against `f3d5c82`
-was 40 met, 17 partial, 41 deviated, 6 not applicable, 1 unchecked.
+Across **105 checklist rows at `a41cde1`** (2026-11-28) plus the release follow-up (2026-11-30):
+92 met, 2 partial, 4 deviated, 6 not applicable, 1 unchecked. The release follow-up closed T-09,
+13.4.1 and 13.4.2; T-15 is deferred. The original sweep against `f3d5c82` was 40 met, 17 partial, 41
+deviated, 6 not applicable, 1 unchecked.
 
 The original 41 deviated rows resolved into **29 findings**, in the project's severity scheme, not
 CVSS; 28 are fixed and F-27 is accepted for the logging omissions (§4 residual rows). The severity
@@ -114,15 +117,13 @@ table and examples above describe the original `f3d5c82` sweep; the current row 
 
 ### Residual rows at the re-run
 
-These are the rows that are **not** met at `a41cde1`. The unchecked rows need a release artefact or
-OS inspection and were not claimed; the partial and deviated rows are recorded, not hidden.
+These are the rows that are **not** met. The unchecked rows from the `a41cde1` run were closed on
+2026-11-30 (T-09, 13.4.1, 13.4.2); T-15 is deferred. The partial and deviated rows remain recorded,
+not hidden.
 
 | Row | Status | Why |
 |---|---|---|
-| T-09 | unchecked | An unsigned release was built at `bdea025`; confirming no inspector opens still needs a launch test. The `devtools` Cargo feature is absent (`static:devtools-absent`) |
-| T-15 | unchecked | `yarn tauri build` produced MSI and NSIS installers, both `NotSigned`; a certificate and signed build are required (`release-verification.md`) |
-| 13.4.1 | unchecked | The installer artefacts exist, but the payload could not be enumerated (`lessmsi`/`7z` unavailable); `dist/` contains no VCS metadata or maps |
-| 13.4.2 | unchecked | The release build succeeded and has no source maps; a launch check of the installed release is still needed |
+| T-15 | unchecked | **Deferred:** no signing pipeline is part of this branch. The MSI/NSIS are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
 | 3.4.5 | partial | Tauri 2.11 cannot set `Referrer-Policy`; no outbound path remains to leak a referrer (`tauri-config-baseline.md` §3) |
 | 11.2.2 | partial | No per-file algorithm identifier; a cipher swap is a schema migration (`crypto-inventory.md` §3) |
 | 6.2.12 | deviated | Standing deviation: a breached-password lookup needs a network call, contrary to local-first |
@@ -130,10 +131,10 @@ OS inspection and were not claimed; the partial and deviated rows are recorded, 
 | 16.3.2 | deviated | Authorisation denials are deliberately not logged (`logging-policy.md` §2) — accepted omission |
 | 16.3.4 | deviated | Unexpected errors are deliberately not logged (`logging-policy.md` §2) — accepted omission |
 
-**Release artefacts (2026-11-28):** an unsigned release build at `bdea025` produced MSI and NSIS
-installers; both are `NotSigned`. The build verifies the build-side sourcemap and devtools-feature
-controls, but T-15 and the launch/payload checks remain. See `release-verification.md` for hashes and
-the exact commands.
+**Release artefacts (2026-11-30):** the unsigned release build at `bdea025` produced MSI and NSIS
+installers; both are `NotSigned`. T-09, 13.4.1 and 13.4.2 were closed by launching the release and
+inspecting the MSI payload. T-15 is deferred: no signing pipeline is part of this branch. See
+`release-verification.md` for hashes and the exact commands.
 
 **Notable absence:** there is no HTML, script, navigation or `postMessage` sink in the renderer. The
 audit found no live cross-site-scripting path, which is why the missing CSP is P2 rather than P0.
@@ -177,3 +178,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-28 | remediation branches | 28 findings fixed, F-27 accepted for its logging omissions; assessment not re-pinned; checklist re-run is the release task |
 | 2026-11-28 | `a41cde1` | Re-ran the checklist against the remediated tree; re-pinned; 89 met / 2 partial / 4 deviated / 6 n/a / 4 unchecked; status remains assessed against L2 |
 | 2026-11-28 | `bdea025` | Built unsigned MSI/NSIS installers; both NotSigned; build-side sourcemap/devtools controls verified, launch/payload checks remain |
+| 2026-11-30 | `11eaee7` | Release follow-up: T-09, 13.4.1 and 13.4.2 met by a manual launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met / 2 partial / 4 deviated / 6 n/a / 1 unchecked |

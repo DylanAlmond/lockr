@@ -38,8 +38,9 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
 | Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 104 passed (101 unit + 3 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
-| Release artefacts | Unsigned MSI + NSIS at `bdea025`; both `NotSigned` (`release-verification.md`). T-15 not met; T-09/13.4.1/13.4.2 still need a launch/payload check |
-| Rows (✅/⚠️/❌/➖/⬜) | g1 18/0/0/3/2 · g2 22/1/0/1/0 · g3 13/0/0/0/0 · g4 13/0/2/0/0 · g5 12/1/0/2/0 · g6 6/0/0/0/2 · g7 5/0/2/0/0 — **total ✅ 89 · ⚠️ 2 · ❌ 4 · ➖ 6 · ⬜ 4** |
+| Release artefacts | Unsigned MSI + NSIS at `bdea025`; both `NotSigned` (`release-verification.md`). T-15 is **deferred** — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
+| Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
+| Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/0/3/1 · g2 22/1/0/1/0 · g3 13/0/0/0/0 · g4 13/0/2/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 5/0/2/0/0 — **total ✅ 92 · ⚠️ 2 · ❌ 4 · ➖ 6 · ⬜ 1** |
 
 ---
 
@@ -55,13 +56,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | T-06 | IPC args deserialise into concrete types and are validated | `static:command-validation` | ✅ | No `serde_json::Value`; typed structs plus `validation.rs` bounds, enforced in Rust |
 | T-07 | Isolation pattern used, or its absence recorded as a decision | `manual:declined in tauri-config-baseline.md §6` | ✅ | Declined and recorded; `brownfield` default |
 | T-08 | `freezePrototype` is `true` | `static:freeze-prototype` | ✅ | `freezePrototype: true` (F-03, `bcce2f5`) |
-| T-09 | Devtools unavailable in release builds | `manual:release build, attempt inspector` | ⬜ | `static:devtools-absent` confirms no `devtools` Cargo feature, but no release artefact was available to launch in this run |
+| T-09 | Devtools unavailable in release builds | `manual:release build, attempt inspector` | ✅ | Launched the release build (2026-11-30); F12, Ctrl+Shift+I and the context menu produced no inspector. `static:devtools-absent` confirms no `devtools` Cargo feature (`release-verification.md` §4) |
 | T-10 | No source maps in the release bundle | `static:sourcemap-config` + `static:bundle-sourcemaps` | ✅ | Maps tied to `TAURI_ENV_DEBUG`; built `dist/` has 0 `.map` files and no `sourceMappingURL` (F-07, `303b778`) |
 | T-11 | `withGlobalTauri` is `false` | `static:config-global-tauri` | ✅ | Unset → default `false` |
 | T-12 | Single-instance plugin first, `argv`/`cwd` treated as untrusted | `manual:not present in 1.2.0` | ➖ | No single-instance plugin; row stays for a future addition |
 | T-13 | Deep links statically configured; URL shape validated | `manual:not present in 1.2.0` | ➖ | No deep-link plugin |
 | T-14 | Updater artifacts signed, key pinned, HTTPS endpoints | `manual:not present in 1.2.0` | ➖ | No updater |
-| T-15 | Installers code-signed per platform | `manual:signtool/codesign on release artifact` | ⬜ | No signed installer available in this run; not verifiable from the tree |
+| T-15 | Installers code-signed per platform | `manual:signtool/codesign on release artifact` | ⬜ | **Deferred (2026-11-30):** no signing pipeline is part of this branch. The artefacts are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
 | T-16 | Headers supply nosniff and the supported security set | `static:headers` | ✅ | `nosniff`, CORP/COOP `same-origin`, device-denying `Permissions-Policy` (F-06, `bcce2f5`) |
 | T-17 | Opener scope narrower than `opener:default` | `static:capabilities-opener` | ✅ | No `opener:*`; Cargo and npm plugin removed (F-02, `bcce2f5`) |
 | 8.2.1 | Function-level access restricted to explicit permission | `static:capabilities` + `static:command-scope` | ✅ | App commands declared and granted one by one; a new command fails closed (F-04, F-05) |
@@ -176,8 +177,8 @@ AS6).
 
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
-| 13.4.1 | No VCS metadata shipped in the deployment | `manual:inspect installer payload` | ⬜ | `dist/` contains no `.git`/`.svn`, but the installer payload was not available in this run; not verifiable from the tree |
-| 13.4.2 | Debug modes disabled in production | `manual:release build, attempt inspector` | ⬜ | Source checks hold (`static:devtools-absent`; sourcemaps follow `TAURI_ENV_DEBUG`), but no release artefact was available to confirm |
+| 13.4.1 | No VCS metadata shipped in the deployment | `manual:inspect installer payload` | ✅ | MSI administrative install (`msiexec /a`) payload is `PFiles\Lockr\lockr.exe` only — no VCS metadata, source maps or extra files. The NSIS installer wraps the same executable (`release-verification.md` §4) |
+| 13.4.2 | Debug modes disabled in production | `manual:release build, attempt inspector` | ✅ | Launched the release build (2026-11-30): no inspector, no debug menu or console. `dist/` has no source maps and `build.sourcemap` follows `TAURI_ENV_DEBUG` (`static:devtools-absent`, `static:bundle-sourcemaps`) |
 | 15.1.2 | SBOM/inventory of third-party libraries maintained | `static:deps-inventory` | ✅ | `docs/security/sbom.json` (CycloneDX 1.5) is committed and regenerated by `yarn sbom`; the stale check passes (F-24, `2139ad7`) |
 | 15.2.1 | No component past its remediation timeframe | `static:deps-audit` | ✅ | `yarn npm audit --severity high` is clean; `dependency-policy.md` records the remediation window (F-25, `303b778`). The Rust advisory gate remains manual |
 | 15.2.3 | Production contains only required functionality | `static:bundle-dead-code` | ✅ | `dist/` has no seed fixture or dev-only module, no source map and no token |
@@ -228,3 +229,4 @@ AS6).
 | 2026-11-27 | `<sha>` | Initial instrument: 79 ASVS rows, 17 Tauri controls, 9 project rows |
 | 2026-11-27 | `f3d5c82` | Initial conformance sweep: 40 met, 17 partial, 41 deviated, 6 n/a, 1 unchecked |
 | 2026-11-28 | `a41cde1` | Re-run against the remediated tree: 89 met, 2 partial, 4 deviated, 6 n/a, 4 unchecked; re-pinned |
+| 2026-11-30 | `11eaee7` | Release follow-up: T-09/13.4.1/13.4.2 met by a launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met, 2 partial, 4 deviated, 6 n/a, 1 unchecked |

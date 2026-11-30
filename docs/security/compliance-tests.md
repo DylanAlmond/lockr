@@ -162,9 +162,9 @@ in `security-level.md`.
 
 | Row | Reason |
 |---|---|
-| T-15 | Installer signing needs a signed release artefact |
-| 13.4.1 | Installer payload contents cannot be inspected without the artefact |
-| 13.4.2 / T-09 | Devtools absence is confirmed by launching a release build |
+| T-15 | Deferred; installer signing needs a signed release artefact and is not part of this branch |
+| 13.4.1 | Manual: the MSI payload was inspected with `msiexec /a` (2026-11-30); the result is `lockr.exe` only |
+| 13.4.2 / T-09 | Manual: devtools absence is confirmed by launching a release build (2026-11-30) |
 | 3.4.5 | Tauri 2.11 cannot set `Referrer-Policy`; the residual is argued, not tested |
 | 14.3.2 | No sensitive HTTP response exists to mark `no-store` |
 | 12.3.2 | No external TLS call exists |
