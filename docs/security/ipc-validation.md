@@ -68,5 +68,6 @@ Ids are parsed as UUIDs before any path use; free text never reaches a path.
   message the UI can show.
 - I/O, serialization and not-found errors carry a generic message: the path,
   parser detail and identifier stay in `Debug`/`source`, never in the string
-  that crosses IPC.
+  that crosses IPC. Clipboard failures are reported as `Clipboard unavailable`;
+  the `arboard`/OS detail stays core-side.
 - No command prints user ids, paths or secrets to the terminal.

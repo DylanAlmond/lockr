@@ -49,18 +49,18 @@ installed. The bundle's only external string literals are `http://www.w3.org`
 **Status:** *assessed against L2.* The conformance sweep was re-run against `a41cde1` on 2026-11-28,
 with a release-side follow-up on 2026-11-30.
 **No ASVS level is claimed** — a compliance claim needs zero open deviations, and residual
-deviations remain (T-15 is deferred, plus 3.4.5/11.2.2 and the standing policy choices).
+deviations remain (T-15 is deferred, plus 3.4.5/7.3.1/11.2.2 and the standing policy choices).
 
 **Remediation status (2026-11-30):** 29 findings are fixed and F-27 is accepted for its deliberately
 unlogged authorisation denials and unexpected errors; every finding in `findings.md` names its
-commit, tests, or acceptance reason. The checklist now stands at **92 rows met, 2 partial, 5
+commit, tests, or acceptance reason. The checklist now stands at **91 rows met, 3 partial, 5
 deviated, 6 n/a and 0 unchecked**. The release-side follow-up closed T-09, 13.4.1 and 13.4.2; T-15 is
 deferred to a later change because no signing pipeline is part of this branch, and is recorded as a
 deviation rather than an unmeasured row. That is a measurement, not a relabelling: the artefacts were
 inspected and report `NotSigned`, so the control is *known unmet* (❌), not *unmeasured* (⬜). This
-does **not** move the rung: the two partial rows are mitigated-but-not-configured controls (3.4.5,
-11.2.2), and the five deviated rows are T-15, standing policy choices (6.2.12, 6.3.3) and accepted
-logging omissions (16.3.2, 16.3.4). The rung moves only when every applicable row is met or n/a and
+does **not** move the rung: the three partial rows are mitigated-but-not-configured or
+renderer-dependent controls (3.4.5, 7.3.1, 11.2.2), and the five deviated rows are T-15, standing
+policy choices (6.2.12, 6.3.3) and accepted logging omissions (16.3.2, 16.3.4). The rung moves only when every applicable row is met or n/a and
 the residual is genuinely out of scope.
 
 | Rung | Meaning |
@@ -88,7 +88,7 @@ re-pinned on every release.
 ## 4. Findings
 
 Across **105 checklist rows at `a41cde1`** (2026-11-28) plus the release follow-up (2026-11-30):
-92 met, 2 partial, 5 deviated, 6 not applicable, 0 unchecked. The release follow-up closed T-09,
+91 met, 3 partial, 5 deviated, 6 not applicable, 0 unchecked. The release follow-up closed T-09,
 13.4.1 and 13.4.2; T-15 is deferred and recorded as deviated. The original sweep against `f3d5c82` was
 40 met, 17 partial, 41 deviated, 6 not applicable, 1 unchecked.
 
@@ -116,7 +116,7 @@ The three that matter most:
 
 **Post-remediation:** each of these is fixed in `findings.md` with its commit and tests. The severity
 table and examples above describe the original `f3d5c82` sweep; the current row status is in
-`audit-checklist.md` at `a41cde1`.
+`audit-checklist.md` (see its run header and change log).
 
 ### Residual rows at the re-run
 
@@ -128,6 +128,7 @@ deviated rows remain recorded, not hidden.
 |---|---|---|
 | T-15 | deviated | **Deferred:** no signing pipeline is part of this branch. The MSI/NSIS are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
 | 3.4.5 | partial | Tauri 2.11 cannot set `Referrer-Policy`; no outbound path remains to leak a referrer (`tauri-config-baseline.md` §3) |
+| 7.3.1 | partial | Core enforces 15 min idle, but the renderer heartbeat can keep a *live* session alive; a heartbeat after expiry is refused, and the 12 h absolute cap (7.3.2) is the hard bound (`auth-policy.md` §5-6) |
 | 11.2.2 | partial | No per-file algorithm identifier; a cipher swap is a schema migration (`crypto-inventory.md` §3) |
 | 6.2.12 | deviated | Standing deviation: a breached-password lookup needs a corpus the app does not ship; bundling one adds tens of megabytes and a second data store to keep current. **Owner:** maintainer. **Revisit:** when an optional network path or a bundled offline corpus is acceptable |
 | 6.3.3 | deviated | Standing deviation: one factor (the master password); the secret key is not independent possession |
@@ -184,3 +185,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-30 | `11eaee7` | Release follow-up: T-09, 13.4.1 and 13.4.2 met by a manual launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met / 2 partial / 4 deviated / 6 n/a / 1 unchecked |
 | 2026-11-30 | `76bd962` | Review fixes (#84–#86): T-15 recorded as deviated (a deferred control is not an unmeasured row); F-30 safe user view; three `rust:` verification ids implemented; 92 met / 2 partial / 5 deviated / 6 n/a / 0 unchecked |
 | 2026-11-30 | `2d17b7e` | Review follow-ups #87/#88/#90/#92: clipboard evidence matches its tests; four doc corrections; SBOM check compares parsed JSON and CI runs the suites; release build rebuilt and rehashed |
+| 2026-11-30 | (this commit) | Review follow-ups #89/#91/#93: no heartbeat revival of an expired session and 7.3.1 partial; `get_user` reads the requested profile; clipboard errors are generic; 91 met / 3 partial / 5 deviated / 6 n/a / 0 unchecked |

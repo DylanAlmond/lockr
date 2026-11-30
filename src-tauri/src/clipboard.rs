@@ -109,11 +109,17 @@ fn still_holds(current: Option<&str>, value: &str) -> bool {
 }
 
 fn write(secret: &str) -> Result<(), String> {
-    let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
+    // OS clipboard errors carry implementation detail; keep it out of IPC
+    // (F-29, `ipc-validation.md` §4).
+    let mut clipboard =
+        arboard::Clipboard::new().map_err(|_| CLIPBOARD_UNAVAILABLE.to_string())?;
     clipboard
         .set_text(secret)
-        .map_err(|error| error.to_string())
+        .map_err(|_| CLIPBOARD_UNAVAILABLE.to_string())
 }
+
+/// The only clipboard failure the renderer sees; OS detail stays in the core.
+const CLIPBOARD_UNAVAILABLE: &str = "Clipboard unavailable";
 
 #[cfg(test)]
 mod tests {

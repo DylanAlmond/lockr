@@ -450,12 +450,12 @@ impl UserManager {
             return Err(VaultError::UserNotFound("User not registered".into()));
         }
 
-        let path = self
-            .active_path
-            .as_ref()
-            .ok_or(VaultError::UserNotFound("active_path is not set".into()))?;
+        // Build the path from the requested id, not the active pointer: the
+        // profile a caller asks for and the profile that is signed in are two
+        // different things.
+        let path = self.app_data_dir.join(format!("{id}.json"));
 
-        let json: String = std::fs::read_to_string(path)?;
+        let json: String = std::fs::read_to_string(&path)?;
         let mut user_file: User = serde_json::from_str(&json)?;
         user_file.icon = safe_icon(user_file.icon.as_deref());
 
@@ -925,6 +925,27 @@ mod tests {
         // Verify the manager can see the migrated user
         assert!(manager.is_registered());
         assert!(manager.is_user_registered(&user.id));
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    #[test]
+    fn test_get_user_reads_the_requested_profile_not_the_active_one() {
+        let temp_dir = setup();
+        let mut manager = UserManager::new(temp_dir.clone()).unwrap();
+
+        let alice = manager
+            .register("Alice".to_string(), "correct horse battery staple")
+            .unwrap();
+        // Registering Bob makes Bob active, so Alice is a non-active profile.
+        let bob = manager
+            .register("Bob".to_string(), "correct horse battery staple")
+            .unwrap();
+        assert_eq!(manager.active_user_id, Some(bob.id));
+
+        let fetched = manager.get_user(&alice.id).unwrap();
+        assert_eq!(fetched.id, alice.id);
+        assert_eq!(fetched.name, "Alice");
 
         std::fs::remove_dir_all(temp_dir).ok();
     }

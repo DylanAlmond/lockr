@@ -132,11 +132,15 @@ impl ManagerState {
         self.last_activity.set(Some(now));
     }
 
-    /// Record activity for the idle timeout. No-op when no session is open.
+    /// Record activity for the idle timeout. Does nothing when no session is
+    /// open or when the session has already expired, so a late heartbeat cannot
+    /// revive a dead session. The monitor tears an expired session down within
+    /// `SESSION_CHECK_INTERVAL`.
     fn touch(&self) {
-        if self.session_started.get().is_some() {
-            self.last_activity.set(Some(Instant::now()));
+        if self.session_started.get().is_none() || self.session_timed_out() {
+            return;
         }
+        self.last_activity.set(Some(Instant::now()));
     }
 
     fn session_timed_out(&self) -> bool {
@@ -426,11 +430,14 @@ pub fn logout(state: AppState) -> Result<(), String> {
     state.end_session().map_err(|e| e.to_string())
 }
 
-/// Heartbeat for renderer-reported user input. It can only extend an existing
-/// session; it never creates one.
+/// Heartbeat for renderer-reported user input. It can only extend a live
+/// session; an expired session is ended, never revived.
 #[tauri::command]
 pub fn session_activity(state: AppState) -> Result<(), String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    if state.expire_session() {
+        return Err("Session expired".to_string());
+    }
     state.touch();
     Ok(())
 }
@@ -485,6 +492,9 @@ pub fn get_unlocked_vaults(state: AppState) -> Result<Vec<SafeVault>, String> {
 pub fn create_vault(state: AppState, name: String, color: String) -> Result<SafeVault, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
 
+    if state.expire_session() {
+        return Err("Session expired".to_string());
+    }
     state.touch();
 
     let ManagerState {
@@ -1163,6 +1173,22 @@ mod tests {
         state.touch();
 
         assert!(state.last_activity.get().unwrap() > old);
+    }
+
+    #[test]
+    fn test_touch_does_not_revive_an_expired_session() {
+        let (state, _, _) = setup();
+        let stale = Instant::now() - IDLE_TIMEOUT - Duration::from_secs(1);
+        state.session_started.set(Some(stale));
+        state.last_activity.set(Some(stale));
+
+        state.touch();
+
+        assert_eq!(
+            state.last_activity.get(),
+            Some(stale),
+            "a heartbeat after the idle timeout must not refresh the clock"
+        );
     }
 
     // ============ Session switching ============

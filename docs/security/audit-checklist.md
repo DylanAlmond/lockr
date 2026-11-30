@@ -38,10 +38,10 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Date | 2026-11-30 |
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
-| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 110 passed (106 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
+| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 112 passed (108 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
 | Release artefacts | Unsigned MSI + NSIS at `2d17b7e` (hashes in `release-verification.md`); both `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
-| Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 22/1/0/1/0 · g3 13/0/0/0/0 · g4 13/0/2/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 5/0/2/0/0 — **total ✅ 92 · ⚠️ 2 · ❌ 5 · ➖ 6 · ⬜ 0** |
+| Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 22/1/0/1/0 · g3 13/0/0/0/0 · g4 12/1/2/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 5/0/2/0/0 — **total ✅ 91 · ⚠️ 3 · ❌ 5 · ➖ 6 · ⬜ 0** |
 
 ---
 
@@ -141,7 +141,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` | ✅ | Persistent backoff, capped at 15 min (F-15) |
 | 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | Accepted standing deviation: the secret key is encrypted under the master password and is not independent possession (`security-level.md` §4, *6.3.3 in plain words*) |
 | 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | ✅ | `auth-policy.md` §3 records 15 min idle and 12 h absolute, with rationale (F-20) |
-| 7.3.1 | Inactivity timeout forces re-authentication | `rust:session-timeout` | ✅ | Core enforces 15 min idle (`test_session_expires_after_the_idle_timeout`) (F-19, `28d9c77`) |
+| 7.3.1 | Inactivity timeout forces re-authentication | `rust:session-timeout` | ⚠️ | Core enforces 15 min idle (`test_session_expires_after_the_idle_timeout`, `test_touch_does_not_revive_an_expired_session`) (F-19, `28d9c77`). **Residual:** the renderer heartbeat can keep a *live* session alive, so the idle clock assumes a non-compromised renderer; a heartbeat after expiry is refused, and the 12 h absolute cap (7.3.2) is the hard bound. Disclosed in `auth-policy.md` §5-6 |
 | 7.3.2 | Absolute maximum session lifetime | `rust:session-timeout` | ✅ | Core enforces 12 h absolute (`test_absolute_lifetime_expires_even_while_active`) (F-19) |
 | 7.4.1 | A terminated session cannot be used again | `rust:session-termination` | ✅ | `logout` flushes, locks every vault and zeroizes credentials (`test_end_session_locks_vaults_and_clears_credentials`) |
 | 7.4.2 | Terminating an account terminates its sessions | `rust:profile-switch-lock` | ✅ | `delete_user` clears the session before removing the profile; `end_session` is shared with logout |
@@ -233,3 +233,4 @@ AS6).
 | 2026-11-30 | `11eaee7` | Release follow-up: T-09/13.4.1/13.4.2 met by a launch and payload check; T-15 deferred (no signing pipeline in this branch); 92 met, 2 partial, 4 deviated, 6 n/a, 1 unchecked |
 | 2026-11-30 | `76bd962` | Review fixes (#84–#86): T-15 recorded as ❌ deviated (a deferred control is a deviation, not an unmeasured row); F-30 safe user view; `rust:uuid-traversal`, `rust:password-verbatim` and `rust:crypto-attrs` implemented; 92 met, 2 partial, 5 deviated, 6 n/a, 0 unchecked |
 | 2026-11-30 | `2d17b7e` | Review follow-ups #87/#88/#90/#92: clipboard claim matches its tests; four doc corrections; SBOM check compares parsed JSON and a CI workflow runs the suites; release build rebuilt at this commit and rehashed |
+| 2026-11-30 | (this commit) | Review follow-ups #89/#91/#93: an expired session is not revived by a heartbeat, 7.3.1 recorded as ⚠️ (renderer-extendable live clock); `get_user` builds the path from the requested id; clipboard failures cross IPC as `Clipboard unavailable`; 91 met, 3 partial, 5 deviated, 6 n/a, 0 unchecked |

@@ -102,8 +102,9 @@ state.
 
 ## 6. Limits
 
-- **Activity is advisory.** A compromised renderer can extend the idle clock,
-  but not the absolute clock.
+- **Activity is advisory.** A heartbeat after the idle timeout is refused, so a
+  compromised renderer cannot revive an expired session; it can still keep a
+  live one alive by reporting activity. The absolute clock is unaffected.
 - **The throttle is a local file.** Deleting `login-throttle.dat` or moving the
   system clock can clear or shorten a block; a local actor with that access
   already has the vault files.
