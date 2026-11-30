@@ -4,6 +4,7 @@ mod crypto;
 mod error;
 mod icons;
 mod models;
+mod session;
 pub mod user_manager;
 mod validation;
 mod vault_manager;

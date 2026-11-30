@@ -1,15 +1,11 @@
-use std::{
-    cell::Cell,
-    sync::Mutex,
-    thread,
-    time::{Duration, Instant},
-};
+use std::{sync::Mutex, thread};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 use zxcvbn::{zxcvbn, Entropy};
 
+use crate::session::{Session, CHECK_INTERVAL};
 use crate::user_manager::{validate_master_password, UserManager};
 use crate::vault_manager::VaultManager;
 use crate::{
@@ -27,10 +23,8 @@ pub struct ManagerState {
     pub master_password: Option<String>,
     pub secret_key: Option<Vec<u8>>,
 
-    /// When the session began and when it was last active. Used by the
-    /// background monitor to enforce the idle and absolute timeouts.
-    session_started: Cell<Option<Instant>>,
-    last_activity: Cell<Option<Instant>>,
+    /// Idle and absolute session clock (docs/security/auth-policy.md).
+    pub session: Session,
 }
 
 type AppState<'a> = State<'a, Mutex<ManagerState>>;
@@ -38,11 +32,6 @@ type AppState<'a> = State<'a, Mutex<ManagerState>>;
 /// Defaults for the vault created with a new profile.
 const DEFAULT_VAULT_NAME: &str = "Personal";
 const DEFAULT_VAULT_COLOUR: &str = "#6240BF";
-
-/// Session policy (docs/security/auth-policy.md).
-const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-const ABSOLUTE_TIMEOUT: Duration = Duration::from_secs(12 * 60 * 60);
-const SESSION_CHECK_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Parse an IPC id into a `Uuid`.
 ///
@@ -66,8 +55,7 @@ impl ManagerState {
             user_manager,
             master_password: None,
             secret_key: None,
-            session_started: Cell::new(None),
-            last_activity: Cell::new(None),
+            session: Session::new(),
         }
     }
 
@@ -115,8 +103,7 @@ impl ManagerState {
         self.clear_credentials();
         // Do not leave a copied secret on the clipboard after logout.
         crate::clipboard::clear();
-        self.session_started.set(None);
-        self.last_activity.set(None);
+        self.session.clear();
     }
 
     /// Drop everything that belongs to the session. Infallible so a timeout
@@ -127,38 +114,20 @@ impl ManagerState {
     }
 
     fn start_session(&self) {
-        let now = Instant::now();
-        self.session_started.set(Some(now));
-        self.last_activity.set(Some(now));
+        self.session.start();
     }
 
-    /// Record activity for the idle timeout. Does nothing when no session is
-    /// open or when the session has already expired, so a late heartbeat cannot
-    /// revive a dead session. The monitor tears an expired session down within
-    /// `SESSION_CHECK_INTERVAL`.
+    /// Record activity for the idle timeout. Delegates to the clock, which
+    /// refuses to refresh an expired session.
     fn touch(&self) {
-        if self.session_started.get().is_none() || self.session_timed_out() {
-            return;
-        }
-        self.last_activity.set(Some(Instant::now()));
-    }
-
-    fn session_timed_out(&self) -> bool {
-        let Some(started) = self.session_started.get() else {
-            return false;
-        };
-        let last = self.last_activity.get().unwrap_or(started);
-        let now = Instant::now();
-
-        now.saturating_duration_since(last) >= IDLE_TIMEOUT
-            || now.saturating_duration_since(started) >= ABSOLUTE_TIMEOUT
+        self.session.touch();
     }
 
     /// End the session if the idle or absolute timeout has passed. Returns
     /// whether it ended one. Flushing is best-effort: a timeout must not be
     /// blocked by a disk error.
     fn expire_session(&mut self) -> bool {
-        if !self.session_timed_out() {
+        if !self.session.timed_out() {
             return false;
         }
 
@@ -446,7 +415,7 @@ pub fn session_activity(state: AppState) -> Result<(), String> {
 /// timeout, notifying the renderer so it can return to the auth screen.
 pub fn spawn_session_monitor(handle: AppHandle) {
     thread::spawn(move || loop {
-        thread::sleep(SESSION_CHECK_INTERVAL);
+        thread::sleep(CHECK_INTERVAL);
 
         let expired = {
             let app_state = handle.state::<Mutex<ManagerState>>();
@@ -832,7 +801,9 @@ pub fn update_item_secret(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::{ABSOLUTE_TIMEOUT, IDLE_TIMEOUT};
     use std::path::PathBuf;
+    use std::time::{Duration, Instant};
 
     const MASTER_PW: &str = "CorrectHorseBattery";
     const SECRET_KEY: [u8; 32] = [7u8; 32];
@@ -860,13 +831,15 @@ mod tests {
             .unwrap();
         user_manager.add_vault_to_user(vault.id).unwrap();
 
+        let session = Session::new();
+        session.start();
+
         let state = ManagerState {
             vault_manager,
             user_manager,
             master_password: Some(MASTER_PW.to_string()),
             secret_key: Some(SECRET_KEY.to_vec()),
-            session_started: Cell::new(Some(Instant::now())),
-            last_activity: Cell::new(Some(Instant::now())),
+            session,
         };
 
         (state, vault.id, temp_dir)
@@ -1126,9 +1099,8 @@ mod tests {
     #[test]
     fn test_session_expires_after_the_idle_timeout() {
         let (mut state, owned, _) = setup();
-        state
-            .last_activity
-            .set(Some(Instant::now() - IDLE_TIMEOUT - Duration::from_secs(1)));
+        let stale = Instant::now() - IDLE_TIMEOUT - Duration::from_secs(1);
+        state.session.force_clock(stale, stale);
 
         assert!(state.expire_session());
         assert!(state.master_password.is_none());
@@ -1148,44 +1120,45 @@ mod tests {
     #[test]
     fn test_recent_activity_keeps_the_session_alive() {
         let (state, _, _) = setup();
-        state.last_activity.set(Some(Instant::now()));
+        state
+            .session
+            .force_clock(Instant::now(), Instant::now());
 
-        assert!(!state.session_timed_out());
+        assert!(!state.session.timed_out());
     }
 
     #[test]
     fn test_absolute_lifetime_expires_even_while_active() {
         let (state, _, _) = setup();
-        state
-            .session_started
-            .set(Some(Instant::now() - ABSOLUTE_TIMEOUT - Duration::from_secs(1)));
-        state.last_activity.set(Some(Instant::now()));
+        state.session.force_clock(
+            Instant::now() - ABSOLUTE_TIMEOUT - Duration::from_secs(1),
+            Instant::now(),
+        );
 
-        assert!(state.session_timed_out());
+        assert!(state.session.timed_out());
     }
 
     #[test]
     fn test_touch_extends_the_idle_clock() {
         let (state, _, _) = setup();
         let old = Instant::now() - Duration::from_secs(60);
-        state.last_activity.set(Some(old));
+        state.session.force_clock(Instant::now(), old);
 
         state.touch();
 
-        assert!(state.last_activity.get().unwrap() > old);
+        assert!(state.session.last_activity().unwrap() > old);
     }
 
     #[test]
     fn test_touch_does_not_revive_an_expired_session() {
         let (state, _, _) = setup();
         let stale = Instant::now() - IDLE_TIMEOUT - Duration::from_secs(1);
-        state.session_started.set(Some(stale));
-        state.last_activity.set(Some(stale));
+        state.session.force_clock(stale, stale);
 
         state.touch();
 
         assert_eq!(
-            state.last_activity.get(),
+            state.session.last_activity(),
             Some(stale),
             "a heartbeat after the idle timeout must not refresh the clock"
         );

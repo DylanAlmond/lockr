@@ -569,7 +569,9 @@ pub enum SafeItem {
 }
 
 impl SafeItem {
-    /// The vault this item belongs to.
+    /// The vault this item belongs to. Test-only: commands use the
+    /// `SafeItem` variant directly rather than the id accessor.
+    #[cfg(test)]
     pub fn vault_id(&self) -> VaultId {
         match self {
             SafeItem::Account(item) => item.vault_id,
