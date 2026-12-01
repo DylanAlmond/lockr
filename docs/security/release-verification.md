@@ -18,13 +18,13 @@ claim names the row it inspected, so a later build does not invalidate earlier
 evidence. For a published release the GitHub release asset digests are
 authoritative; this table records the local build an audit checked.
 
-| Date | Commit | MSI (bytes · SHA-256) | NSIS (bytes · SHA-256) | Signature |
+| Date | Commit | MSI (bytes) | NSIS (bytes) | Signature |
 |---|---|---|---|---|
-| 2026-11-30 | `e1cb9b2` | 4,452,352 · `07A9F9983CBFCD422AB315EA03BAD6D5A9203A56EBC3DE699461AF1B402BDFF6` | 3,095,064 · `8CD358174E9635EBECD04115F3191EB29E39587A5C0822936A6DC1378AF390E0` | `NotSigned` |
+| 2026-11-30 | `e1cb9b2` | 4,452,352 | 3,095,064 | `NotSigned` |
 
-Installer formats embed build timestamps, so a digest identifies one build
-rather than a reproducible artefact. §5 recomputes it for whatever is in
-`target/release/bundle/`; nothing here claims the next build will match.
+Installer formats embed build timestamps, so a size and signature identify one
+build rather than a reproducible artefact. Digests, where needed, come from the
+GitHub release assets; nothing here claims the next build will match.
 
 ## 2. Signing (T-15) — deferred
 
@@ -37,7 +37,7 @@ auto-update feed lands.
 
 ## 3. What the build does verify
 
-These hold for any build of this tree, not for one digest:
+These hold for any build of this tree, not for one build:
 
 - **Source maps (13.4.2, met):** `dist/` contains no `*.map` and no
   `sourceMappingURL`, and `static:bundle-sourcemaps` passes on the built
@@ -78,7 +78,6 @@ $nsis = Get-ChildItem 'src-tauri/target/release/bundle/nsis/*-setup.exe' |
           Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 Get-Item $msi, $nsis | Select-Object Name, Length
-Get-FileHash $msi, $nsis -Algorithm SHA256
 Get-AuthenticodeSignature $msi, $nsis
 
 # 13.4.1: administrative install, then list the payload.
