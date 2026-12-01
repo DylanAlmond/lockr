@@ -1177,13 +1177,40 @@ mod tests {
 
     #[test]
     fn rust_uuid_traversal_is_rejected_before_any_path_use() {
-        // rust:uuid-traversal — every command parses ids through `parse_id`;
-        // a traversal string is rejected before a `VaultId` exists.
+        // rust:uuid-traversal — vault-only commands parse ids through
+        // `parse_id`; item commands take `ItemRef`/`SecretFieldRef`, whose
+        // `Uuid` fields deserialize first. Either way a traversal string is
+        // rejected before a `VaultId` exists.
         for raw in ["../x", "..%2f", "../../etc/passwd", "not-a-uuid", ""] {
             assert!(parse_id(raw).is_err(), "{raw:?} must be rejected");
         }
 
         let id = Uuid::new_v4();
         assert_eq!(parse_id(&id.to_string()).unwrap(), id);
+
+        // The typed item boundary rejects the same strings during deserialization.
+        for raw in ["../x", "..%2f", "../../etc/passwd", "not-a-uuid", ""] {
+            let item = serde_json::json!({ "vaultId": raw, "itemId": id });
+            assert!(
+                serde_json::from_value::<ItemRef>(item).is_err(),
+                "{raw:?} must be rejected as a vault id"
+            );
+
+            let field = serde_json::json!({ "vaultId": id, "itemId": raw, "fieldKey": "password" });
+            assert!(
+                serde_json::from_value::<SecretFieldRef>(field).is_err(),
+                "{raw:?} must be rejected as an item id"
+            );
+        }
+
+        // The camelCase payload the renderer actually sends deserializes.
+        let field: SecretFieldRef = serde_json::from_value(serde_json::json!({
+            "vaultId": id,
+            "itemId": id,
+            "fieldKey": "password"
+        }))
+        .unwrap();
+        assert_eq!(field.item.vault_id, id);
+        assert_eq!(field.field_key, "password");
     }
 }
