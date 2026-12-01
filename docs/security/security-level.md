@@ -129,10 +129,11 @@ deviated rows remain recorded, not hidden.
 | 7.3.1 | partial | Core enforces 15 min idle, but any command refreshes the clock, including a read such as `list_vault_ids` (`commands.rs:225,233`); the renderer heartbeat is one path, not the cause, so removing it would not close the gap. A touch after expiry is refused, and the 12 h absolute cap (7.3.2) is the hard bound (`auth-policy.md` §5-6). **Accepted (#96):** narrowing touches would not close it, since writes are equally callable; the unattended case is tracked in #99 |
 | 6.3.3 | deviated | Standing deviation: one factor (the master password); the secret key is not independent possession |
 
-**Release artefacts (2026-12-01):** the audit inspected the newest row of the append-only build log
-in `release-verification.md` §1; both installers are `NotSigned`. T-09, 13.4.1 and 13.4.2 were closed
-by launching the release and inspecting the MSI payload. T-15 is deferred: no signing pipeline is part
-of this branch. See that log for the per-build sizes and signature.
+**Release artefacts (2026-12-01):** the audit inspected the `829dfd2` row of the append-only build log
+in `release-verification.md` §1; both installers are `NotSigned`. That build predates #97 and the
+1.3.0 bump, so T-09, 13.4.1 and 13.4.2 are evidenced by the manual launch and payload inspection on
+it, not by a build of HEAD. T-15 is deferred: no signing pipeline is part of this branch. See that
+log for the per-build sizes and signature.
 
 **Notable absence:** there is no HTML, script, navigation or `postMessage` sink in the renderer. The
 audit found no live cross-site-scripting path, which is why the missing CSP is P2 rather than P0.

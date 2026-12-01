@@ -672,9 +672,10 @@ policy saying so, and no way for a User to see that someone tried their master p
 
 **Evidence:** no `log`/`tracing` dependency; only two ad-hoc prints (`commands.rs:84`,
 `user_manager.rs:59`).
-**Fix:** applied in `9732f62` (auth log + policy) and completed in the residual review — authorisation
-denials write `denied user=<id> vault=<id>` and unexpected I/O/parse/crypto failures write
-`error class=<class>` to `auth.log`; item operations and IPC payloads are still not logged. The
+**Fix:** applied in `9732f62` (auth log + policy), completed in `829dfd2` (authorisation
+denials write `denied user=<id> vault=<id>`; unexpected I/O/parse/crypto failures write
+`error class=<class>` to `auth.log`) and extended in `6b5931b` (profile-save failures); item
+operations and IPC payloads are still not logged. The
 ad-hoc prints are gone (F-29).
 **Status:** fixed. Authentication events (16.3.1), authorisation denials (16.3.2) and unexpected
 errors (16.3.4) are all logged with identifiers and classes only; `logging-policy.md` §2 records what

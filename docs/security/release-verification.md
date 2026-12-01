@@ -27,6 +27,13 @@ Installer formats embed build timestamps, so a size and signature identify one
 build rather than a reproducible artefact. Digests, where needed, come from the
 GitHub release assets; nothing here claims the next build will match.
 
+The newest row (`829dfd2`) predates #97 (`92c079e`) and the 1.3.0 bump
+(`c631f76`). The §3 checks are static and hold at HEAD; the §4 manual checks
+were performed on that build and were not re-run after those commits, so they
+evidence the code at `829dfd2`, not at HEAD. No SHA-256 is kept: #88 asked for
+digests, and `0990cd2` superseded that request because a digest identifies one
+timestamped build rather than a reproducible artefact.
+
 ### Format compatibility
 
 From `92c079e` (#97) every save writes the tagged envelope
@@ -64,7 +71,7 @@ These hold for any build of this tree, not for one build:
 ## 4. Manual checks and residual
 
 The release-side unchecked rows were closed on 2026-11-30 and re-checked against
-the 2026-12-01 build in §1:
+the `829dfd2` build in §1 (not at HEAD after #97 or the 1.3.0 bump):
 
 | Row | Result |
 |---|---|

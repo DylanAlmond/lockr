@@ -61,7 +61,7 @@ and exits non-zero if any check failed.
 | `static:csp` | `app.security.csp` is not null; contains `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, `form-action 'none'`; `script-src` has no `'unsafe-inline'`/`'unsafe-eval'`; `connect-src` equals `ipc: http://ipc.localhost` |
 | `static:csp-dev` | `devCsp` is set; its `script-src` is no weaker than production's |
 | `static:csp-injection` | `dangerousDisableAssetCspModification` is absent or `false` |
-| `static:headers` | `headers` contains `X-Content-Type-Options: nosniff` |
+| `static:headers` | `headers` contains `X-Content-Type-Options: nosniff`, CORP/COOP `same-origin` and denies camera; `lib.rs` references `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, added at runtime |
 | `static:freeze-prototype` | `freezePrototype === true` |
 | `static:config-global-tauri` | `withGlobalTauri !== true` |
 
@@ -182,7 +182,9 @@ in `security-level.md`.
 
 ## 7. What is explicitly not included
 
-- **CI wiring**, dependency pinning and SBOM generation — out of scope for this map.
+- **CI wiring** is implemented (`.github/workflows/compliance.yml`); the **SBOM** is generated and
+  checked by `scripts/sbom.mjs`. A live advisory or breach feed stays out of scope: the suite runs
+  offline.
 - **Cryptanalysis** — `rust:crypto-attrs` asserts parameters, not correctness.
 - **Memory residency** — no test can prove a JS string was erased; `renderer:reveal-timeout` asserts
   the reference is dropped, which is the claim the policy actually makes.

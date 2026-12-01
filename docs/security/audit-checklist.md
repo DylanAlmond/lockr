@@ -39,7 +39,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
 | Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 119 passed (115 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
-| Release artefacts | Unsigned MSI + NSIS; the audited build is the newest row of the append-only build log in `release-verification.md` §1. Both `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
+| Release artefacts | Unsigned MSI + NSIS; the build inspected is the `829dfd2` row (2026-12-01) of the append-only log in `release-verification.md` §1, which predates #97 (`92c079e`) and the 1.3.0 bump (`c631f76`) — the manual rows were not re-run afterwards. Both `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
 | Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 23/0/0/1/0 · g3 13/0/0/0/0 · g4 12/2/1/0/0 · g5 13/0/0/2/0 · g6 8/0/0/0/0 · g7 7/0/0/0/0 — **total ✅ 95 · ⚠️ 2 · ❌ 2 · ➖ 6 · ⬜ 0** |
 
@@ -90,7 +90,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 3.2.2 | Text rendered with text APIs, not HTML sinks | `static:source-injection-sinks` | ✅ | Same evidence as 1.2.1 |
 | 3.4.3 | CSP sets `object-src`, `base-uri`, and an allowlist | `static:csp` | ✅ | `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, explicit source allowlists (F-01) |
 | 3.4.4 | `X-Content-Type-Options: nosniff` on responses | `static:headers` | ✅ | Header set (F-06) |
-| 3.4.5 | Referrer policy limits path/query leakage | `static:headers` | ✅ | `app.security.headers` has no `Referrer-Policy` field in Tauri 2.11, so the window is created in `lib.rs` with `on_web_resource_request` adding `Referrer-Policy: no-referrer` (and `Cache-Control: no-store`) to every `tauri:` response; `static:headers` asserts both |
+| 3.4.5 | Referrer policy limits path/query leakage | `static:headers` | ✅ | `app.security.headers` has no `Referrer-Policy` field in Tauri 2.11, so the window is created in `lib.rs` with `on_web_resource_request` adding `Referrer-Policy: no-referrer` (and `Cache-Control: no-store`) to every `tauri:` response; `static:headers` asserts the `REFERRER_POLICY`/`no-referrer` and `CACHE_CONTROL`/`no-store` strings are present in `lib.rs`, and the insertion is verified by review (E1) |
 | 3.5.5 | `postMessage` dropped unless origin trusted and syntax valid | `static:source-postmessage` | ✅ | 0 listeners in `src/`; IPC is `invoke` only |
 | 3.7.2 | Automatic redirects only to allowlisted destinations | `static:source-navigation` | ✅ | 0 `href`/`action`/`formaction`/`window.open`; router targets are constants or encoded params |
 | 14.2.1 | Sensitive data never placed in a URL or query | `static:source-url-secrets` | ✅ | 0 secret tokens in `src/router`, `useSearch`, `useRouterHistory` |
