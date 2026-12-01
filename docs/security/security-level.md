@@ -182,4 +182,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-30 | `5cba645` | Review follow-ups #89/#91/#93: no heartbeat revival of an expired session and 7.3.1 partial; `get_user` reads the requested profile; clipboard errors are generic; 91 met / 3 partial / 5 deviated / 6 n/a / 0 unchecked |
 | 2026-11-30 | `e1cb9b2` | Review follow-up #94: session clock extracted to `session.rs`; test-only unscoped reads removed from the production build; release build rebuilt at that commit |
 | 2026-12-01 | 829dfd2 | Residual review: 3.4.5 met by a runtime `Referrer-Policy`; 16.3.2/16.3.4 met by id-only denial and error-class logging (F-27 fixed); 6.2.12 partial; 94 met / 3 partial / 2 deviated / 6 n/a / 0 unchecked |
-| 2026-12-01 | `<this commit>` | #97: 11.2.2 met by a tagged envelope; pre-tag files open unchanged and upgrade on save; 95 met / 2 partial / 2 deviated / 6 n/a / 0 unchecked |
+| 2026-12-01 | `0116778` | #97: 11.2.2 met by a tagged envelope; pre-tag files open unchanged and upgrade on save; 95 met / 2 partial / 2 deviated / 6 n/a / 0 unchecked |
