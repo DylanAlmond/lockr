@@ -89,9 +89,11 @@ state.
 ## 5. Why these choices
 
 - **Backend enforcement.** A security property may not depend on the renderer
-  behaving (threat-model R1). A compromised renderer can report false activity,
-  but it cannot stop the core's absolute timeout, and the idle timer is driven
-  by real commands as well.
+  behaving (threat-model R1). The absolute timeout holds whatever the renderer
+  reports. The idle clock is the exception: its input is renderer-supplied, so a
+  compromised renderer can keep a live session open to the 12 h cap. That is
+  recorded as 7.3.1 partial (#96), and ending the session on OS lock is tracked
+  in #99.
 - **Full logout, not a lock screen.** The app has no separate unlock flow, and
   a lock that leaves the master password cached in RAM would not bound the
   decrypted vaults. Ending the session is the control that does.
@@ -106,7 +108,8 @@ state.
   read such as `list_vault_ids` (`commands.rs:225,233`), so a compromised
   renderer can keep a *live* session alive without the heartbeat. A touch after
   the idle timeout is refused, so it cannot revive an expired session. The
-  absolute clock is unaffected.
+  absolute clock is unaffected. Accepted as a recorded residual (7.3.1, #96): no
+  cheap fix exists, because a write command is as callable as a read.
 - **The throttle is a local file.** Deleting `login-throttle.dat` or moving the
   system clock can clear or shorten a block; a local actor with that access
   already has the vault files.
@@ -116,7 +119,7 @@ state.
   vaults for the whole session; the timeout closes the window, it does not
   scrub memory.
 - **OS screen lock is separate.** This policy does not observe the OS lock
-  state.
+  state; ending the session on OS lock is tracked in #99.
 - **Flush is best-effort when the session ends.** Unsaved changes may be lost
   if the disk is unavailable on logout or timeout; the alternative is keeping
   the session open.
