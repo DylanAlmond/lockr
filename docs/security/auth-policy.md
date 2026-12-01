@@ -105,7 +105,8 @@ state.
 ## 6. Limits
 
 - **Activity is advisory.** Any command refreshes the idle clock, including a
-  read such as `list_vault_ids` (`commands.rs:225,233`), so a compromised
+  read such as `list_vault_ids` (`ManagerState::list_vault_ids`,
+  `get_unlocked_vaults`), so a compromised
   renderer can keep a *live* session alive without the heartbeat. A touch after
   the idle timeout is refused, so it cannot revive an expired session. The
   absolute clock is unaffected. Accepted as a recorded residual (7.3.1, #96): no

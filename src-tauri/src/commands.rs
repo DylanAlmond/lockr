@@ -5,12 +5,13 @@ use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 use zxcvbn::{zxcvbn, Entropy};
 
+use crate::acl::Acl;
 use crate::session::{Session, CHECK_INTERVAL};
 use crate::user_manager::{validate_master_password, UserManager};
 use crate::vault_manager::VaultManager;
 use crate::{
-    IntoSafe, ItemFilter, ItemId, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId,
-    VaultError, VaultId,
+    IntoSafe, ItemFilter, ItemId, ItemRef, NewItemData, SafeItem, SafeUser, SafeVault,
+    SecretFieldRef, SecretInput, UserId, VaultError, VaultId,
 };
 
 pub struct ManagerState {
@@ -35,16 +36,12 @@ const DEFAULT_VAULT_COLOUR: &str = "#6240BF";
 
 /// Parse an IPC id into a `Uuid`.
 ///
-/// Every filesystem-facing command funnels ids through here, so a raw string —
-/// including a traversal attempt — cannot reach `vault_path`. `vault_path`
-/// takes a `VaultId`, which makes the bypass a type error.
+/// Vault-only commands funnel ids through here. Item commands take
+/// `ItemRef`/`SecretFieldRef`, whose `Uuid` fields deserialize before any path
+/// use. Either way, `vault_path` takes a `VaultId`, so a raw string —
+/// including a traversal attempt — cannot reach it.
 fn parse_id(value: &str) -> Result<Uuid, String> {
     Uuid::parse_str(value).map_err(|e| e.to_string())
-}
-
-/// Parse the vault/item id pair shared by the item commands.
-fn parse_vault_item(vault_id: &str, item_id: &str) -> Result<(VaultId, ItemId), String> {
-    Ok((parse_id(vault_id)?, parse_id(item_id)?))
 }
 
 impl ManagerState {
@@ -59,6 +56,11 @@ impl ManagerState {
         }
     }
 
+    /// The ownership ACL for the active session.
+    fn acl(&self) -> Acl<'_> {
+        Acl::new(&self.user_manager, &self.session)
+    }
+
     /// Delete a vault the active user owns, after re-checking the master
     /// password.
     ///
@@ -70,7 +72,7 @@ impl ManagerState {
         vault_id: VaultId,
         master_password: &str,
     ) -> Result<(), VaultError> {
-        self.require_owned_vault(vault_id)?;
+        self.acl().require_owned(vault_id)?;
         self.user_manager.verify_password(master_password)?;
 
         // Move the file aside first, then record the deletion. If recording
@@ -220,29 +222,9 @@ impl ManagerState {
         self.get_unlocked_vaults()
     }
 
-    /// The vault ids the active user owns, from the profile's `vault_ids`.
-    fn owned_vault_ids(&self) -> Result<Vec<VaultId>, VaultError> {
-        self.touch();
-        Ok(self.user_manager.active_user()?.vault_ids)
-    }
-
-    /// Reject a vault the active user does not own. Commands that read or
-    /// mutate vault data call this first; locking and creating a vault do not
-    /// need it.
-    fn require_owned_vault(&self, vault_id: VaultId) -> Result<(), VaultError> {
-        self.touch();
-
-        if self.user_manager.owns_vault(vault_id)? {
-            Ok(())
-        } else {
-            self.user_manager.log_denied(&vault_id);
-            Err(VaultError::Unauthorised)
-        }
-    }
-
     /// Vault ids on disk that the active user owns.
     pub fn list_vault_ids(&self) -> Result<Vec<String>, VaultError> {
-        let owned = self.owned_vault_ids()?;
+        let owned = self.acl().owned_vault_ids()?;
         Ok(self
             .vault_manager
             .list_vault_ids()?
@@ -254,7 +236,7 @@ impl ManagerState {
 
     /// Unlocked vaults the active user owns.
     pub fn get_unlocked_vaults(&self) -> Result<Vec<SafeVault>, VaultError> {
-        let owned = self.owned_vault_ids()?;
+        let owned = self.acl().owned_vault_ids()?;
         let mut vaults = self.vault_manager.get_unlocked_vaults();
         vaults.retain(|vault| owned.contains(&vault.id));
         Ok(vaults)
@@ -263,15 +245,7 @@ impl ManagerState {
     /// Items in the active user's vaults. A filter naming a vault outside
     /// that set is rejected; an unfiltered scan only visits owned vaults.
     pub fn get_all_items(&self, filter: ItemFilter) -> Result<Vec<SafeItem>, VaultError> {
-        let owned = self.owned_vault_ids()?;
-
-        if let Some(vault_id) = filter.vault_id {
-            if !owned.contains(&vault_id) {
-                self.user_manager.log_denied(&vault_id);
-                return Err(VaultError::Unauthorised);
-            }
-        }
-
+        let owned = self.acl().scoped_vault_ids(&filter)?;
         self.vault_manager.get_all_items_in(&owned, filter)
     }
 
@@ -279,29 +253,24 @@ impl ManagerState {
     /// unowned vault is not found rather than forbidden, so the response does
     /// not reveal that it exists.
     pub fn get_item_by_id(&self, item_id: ItemId) -> Result<SafeItem, VaultError> {
-        let owned = self.owned_vault_ids()?;
+        let owned = self.acl().owned_vault_ids()?;
         self.vault_manager.get_item_by_id_in(&owned, item_id)
     }
 
     /// The secret value a copy command needs, after ownership and field
     /// validation. Kept out of the command so the checks are testable without
     /// touching the OS clipboard.
-    fn item_secret_for_copy(
-        &self,
-        vault_id: VaultId,
-        item_id: ItemId,
-        field_key: &str,
-    ) -> Result<String, VaultError> {
-        self.require_owned_vault(vault_id)?;
+    fn item_secret_for_copy(&self, field: &SecretFieldRef) -> Result<String, VaultError> {
+        self.acl().require_owned(field.item.vault_id)?;
 
         self.vault_manager
-            .get_item_secret(vault_id, item_id, field_key)?
-            .ok_or_else(|| VaultError::Validation("This field has no value".to_string()))
+            .get_item_secret(field)?
+            .ok_or(VaultError::NoValue)
     }
 
     /// Flush unsaved changes for the active user's vaults only.
     pub fn flush_all(&mut self) -> Result<(), VaultError> {
-        for vault_id in self.owned_vault_ids()? {
+        for vault_id in self.acl().owned_vault_ids()? {
             self.vault_manager.flush_vault(vault_id)?;
         }
 
@@ -496,7 +465,7 @@ pub fn get_vault_by_id(state: AppState, vault_id: String) -> Result<SafeVault, S
     let state = state.lock().map_err(|e| e.to_string())?;
     let id = parse_id(&vault_id)?;
 
-    state.require_owned_vault(id).map_err(|e| e.to_string())?;
+    state.acl().require_owned(id).map_err(|e| e.to_string())?;
 
     let vault = state
         .vault_manager
@@ -513,7 +482,7 @@ pub fn unlock_vault(state: AppState, vault_id: String) -> Result<SafeVault, Stri
     // Vue sends a string but Rust needs a Uuid
     let id = parse_id(&vault_id)?;
 
-    state.require_owned_vault(id).map_err(|e| e.to_string())?;
+    state.acl().require_owned(id).map_err(|e| e.to_string())?;
 
     let ManagerState {
         vault_manager,
@@ -538,7 +507,7 @@ pub fn lock_vault(state: AppState, vault_id: Option<String>) -> Result<(), Strin
     let id = vault_id.map(|vid| parse_id(&vid)).transpose()?;
 
     if let Some(id) = id {
-        state.require_owned_vault(id).map_err(|e| e.to_string())?;
+        state.acl().require_owned(id).map_err(|e| e.to_string())?;
     }
 
     state.vault_manager.lock_vault(id);
@@ -555,7 +524,7 @@ pub fn update_vault(
     let mut state = state.lock().map_err(|e| e.to_string())?;
     let id = parse_id(&vault_id)?;
 
-    state.require_owned_vault(id).map_err(|e| e.to_string())?;
+    state.acl().require_owned(id).map_err(|e| e.to_string())?;
 
     state
         .vault_manager
@@ -578,19 +547,17 @@ pub fn delete_vault(
 }
 
 #[tauri::command]
-pub fn get_item_password_strength(
-    state: AppState,
-    vault_id: String,
-    item_id: String,
-) -> Result<Entropy, String> {
+pub fn get_item_password_strength(state: AppState, item: ItemRef) -> Result<Entropy, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let (vid, iid) = parse_vault_item(&vault_id, &item_id)?;
 
-    state.require_owned_vault(vid).map_err(|e| e.to_string())?;
+    state
+        .acl()
+        .require_owned(item.vault_id)
+        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
-        .get_item_password_strength(vid, iid)
+        .get_item_password_strength(item)
         .map_err(|e| e.to_string())
 }
 
@@ -605,7 +572,7 @@ pub fn get_password_strength(password: String) -> Result<Entropy, String> {
 pub fn flush_vault(state: AppState, vault_id: String) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
     let id = parse_id(&vault_id)?;
-    state.require_owned_vault(id).map_err(|e| e.to_string())?;
+    state.acl().require_owned(id).map_err(|e| e.to_string())?;
     state
         .vault_manager
         .flush_vault(id)
@@ -635,7 +602,7 @@ pub fn set_autosave(state: AppState, enabled: bool) -> Result<(), String> {
 pub fn is_vault_dirty(state: AppState, vault_id: String) -> Result<bool, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
     let id = parse_id(&vault_id)?;
-    state.require_owned_vault(id).map_err(|e| e.to_string())?;
+    state.acl().require_owned(id).map_err(|e| e.to_string())?;
     Ok(state.vault_manager.is_dirty(id))
 }
 
@@ -653,7 +620,7 @@ pub fn add_item(
     let mut state = state.lock().map_err(|e| e.to_string())?;
     let id = parse_id(&vault_id)?;
 
-    state.require_owned_vault(id).map_err(|e| e.to_string())?;
+    state.acl().require_owned(id).map_err(|e| e.to_string())?;
 
     state
         .vault_manager
@@ -664,8 +631,7 @@ pub fn add_item(
 #[tauri::command]
 pub fn update_item(
     state: AppState,
-    vault_id: String,
-    item_id: String,
+    item: ItemRef,
     display_name: Option<String>,
     icon: Option<String>,
     favourite: Option<bool>,
@@ -674,47 +640,54 @@ pub fn update_item(
     data: Option<NewItemData>,
 ) -> Result<SafeItem, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let (vid, iid) = parse_vault_item(&vault_id, &item_id)?;
 
-    state.require_owned_vault(vid).map_err(|e| e.to_string())?;
+    state
+        .acl()
+        .require_owned(item.vault_id)
+        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
-        .update_item(vid, iid, display_name, icon, favourite, tags, color, data)
+        .update_item(item, display_name, icon, favourite, tags, color, data)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn delete_item(state: AppState, vault_id: String, item_id: String) -> Result<(), String> {
+pub fn delete_item(state: AppState, item: ItemRef) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let (vid, iid) = parse_vault_item(&vault_id, &item_id)?;
 
-    state.require_owned_vault(vid).map_err(|e| e.to_string())?;
+    state
+        .acl()
+        .require_owned(item.vault_id)
+        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
-        .delete_item(vid, iid)
+        .delete_item(item)
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn move_item(
     state: AppState,
-    vault_id: String,
-    item_id: String,
+    item: ItemRef,
     target_vault_id: String,
 ) -> Result<SafeItem, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let vid = parse_id(&vault_id)?;
-    let iid = parse_id(&item_id)?;
-    let tid = parse_id(&target_vault_id)?;
+    let target_vault_id = parse_id(&target_vault_id)?;
 
-    state.require_owned_vault(vid).map_err(|e| e.to_string())?;
-    state.require_owned_vault(tid).map_err(|e| e.to_string())?;
+    state
+        .acl()
+        .require_owned(item.vault_id)
+        .map_err(|e| e.to_string())?;
+    state
+        .acl()
+        .require_owned(target_vault_id)
+        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
-        .move_item(vid, iid, tid)
+        .move_item(item, target_vault_id)
         .map_err(|e| e.to_string())
 }
 
@@ -740,20 +713,17 @@ pub fn get_all_items(state: AppState, filter: ItemFilter) -> Result<Vec<SafeItem
 // ============ Per-field secrets ============
 
 #[tauri::command]
-pub fn get_item_secret(
-    state: AppState,
-    vault_id: String,
-    item_id: String,
-    field_key: String,
-) -> Result<Option<String>, String> {
+pub fn get_item_secret(state: AppState, field: SecretFieldRef) -> Result<Option<String>, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let (vid, iid) = parse_vault_item(&vault_id, &item_id)?;
 
-    state.require_owned_vault(vid).map_err(|e| e.to_string())?;
+    state
+        .acl()
+        .require_owned(field.item.vault_id)
+        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
-        .get_item_secret(vid, iid, &field_key)
+        .get_item_secret(&field)
         .map_err(|e| e.to_string())
 }
 
@@ -761,19 +731,13 @@ pub fn get_item_secret(
 /// renderer. The clipboard is cleared after 30 seconds if it still holds the
 /// copied value (secret-lifetime R-S4).
 #[tauri::command]
-pub fn copy_item_secret(
-    state: AppState,
-    vault_id: String,
-    item_id: String,
-    field_key: String,
-) -> Result<(), String> {
+pub fn copy_item_secret(state: AppState, field: SecretFieldRef) -> Result<(), String> {
     // Fetch under the state lock, then release it before the clipboard work
     // so a slow clipboard does not stall every other command.
     let value = {
         let state = state.lock().map_err(|e| e.to_string())?;
-        let (vid, iid) = parse_vault_item(&vault_id, &item_id)?;
         let value = state
-            .item_secret_for_copy(vid, iid, &field_key)
+            .item_secret_for_copy(&field)
             .map_err(|e| e.to_string())?;
 
         Zeroizing::new(value)
@@ -785,19 +749,19 @@ pub fn copy_item_secret(
 #[tauri::command]
 pub fn update_item_secret(
     state: AppState,
-    vault_id: String,
-    item_id: String,
-    field_key: String,
+    field: SecretFieldRef,
     value: Option<String>,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
-    let (vid, iid) = parse_vault_item(&vault_id, &item_id)?;
 
-    state.require_owned_vault(vid).map_err(|e| e.to_string())?;
+    state
+        .acl()
+        .require_owned(field.item.vault_id)
+        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
-        .update_item_secret(vid, iid, &field_key, value)
+        .update_item_secret(&field, value)
         .map_err(|e| e.to_string())
 }
 
@@ -951,56 +915,21 @@ mod tests {
             .id
     }
 
-    #[test]
-    fn test_require_owned_vault_rejects_an_unowned_vault_id() {
-        let (state, owned, temp_dir) = setup();
-
-        state.require_owned_vault(owned).unwrap();
-
-        let foreign = Uuid::new_v4();
-        let result = state.require_owned_vault(foreign);
-        assert!(
-            matches!(result, Err(VaultError::Unauthorised)),
-            "got {result:?}"
-        );
-
-        // rust:auth-logging — the denial is recorded with ids only.
-        let log = std::fs::read_to_string(temp_dir.join("auth.log")).unwrap();
-        assert!(log.contains("denied user="), "got: {log}");
-        assert!(log.contains(&format!("vault={foreign}")), "got: {log}");
-
-        std::fs::remove_dir_all(temp_dir).ok();
-    }
-
-    #[test]
-    fn test_require_owned_vault_needs_an_active_user() {
-        let (mut state, owned, _) = setup();
-        state.user_manager.clear_active_user();
-
-        let result = state.require_owned_vault(owned);
-        assert!(
-            matches!(result, Err(VaultError::UserNotFound(_))),
-            "got {result:?}"
-        );
+    fn field(vault_id: VaultId, item_id: ItemId, key: &str) -> SecretFieldRef {
+        SecretFieldRef::new(ItemRef { vault_id, item_id }, key)
     }
 
     #[test]
     fn test_item_secret_for_copy_returns_the_value_of_an_owned_field() {
         let (mut state, owned, _) = setup();
         let item = add_account(&mut state, owned, "copy-user");
+        let field = field(owned, item, crate::SECRET_FIELD_PASSWORD);
         state
             .vault_manager
-            .update_item_secret(
-                owned,
-                item,
-                crate::SECRET_FIELD_PASSWORD,
-                Some("s3cret".to_string()),
-            )
+            .update_item_secret(&field, Some("s3cret".to_string()))
             .unwrap();
 
-        let value = state
-            .item_secret_for_copy(owned, item, crate::SECRET_FIELD_PASSWORD)
-            .unwrap();
+        let value = state.item_secret_for_copy(&field).unwrap();
 
         assert_eq!(value, "s3cret");
     }
@@ -1010,17 +939,13 @@ mod tests {
         let (mut state, _, _) = setup();
         let foreign = add_unowned_unlocked_vault(&mut state);
         let item = add_account(&mut state, foreign, "foreign-user");
+        let field = field(foreign, item, crate::SECRET_FIELD_PASSWORD);
         state
             .vault_manager
-            .update_item_secret(
-                foreign,
-                item,
-                crate::SECRET_FIELD_PASSWORD,
-                Some("s3cret".to_string()),
-            )
+            .update_item_secret(&field, Some("s3cret".to_string()))
             .unwrap();
 
-        let result = state.item_secret_for_copy(foreign, item, crate::SECRET_FIELD_PASSWORD);
+        let result = state.item_secret_for_copy(&field);
 
         assert!(
             matches!(result, Err(VaultError::Unauthorised)),
@@ -1032,13 +957,11 @@ mod tests {
     fn test_item_secret_for_copy_reports_a_missing_value() {
         let (mut state, owned, _) = setup();
         let item = add_account(&mut state, owned, "no-secret");
+        let field = field(owned, item, crate::SECRET_FIELD_PASSWORD);
 
-        let result = state.item_secret_for_copy(owned, item, crate::SECRET_FIELD_PASSWORD);
+        let result = state.item_secret_for_copy(&field);
 
-        assert!(
-            matches!(result, Err(VaultError::Validation(ref msg)) if msg.contains("no value")),
-            "got {result:?}"
-        );
+        assert!(matches!(result, Err(VaultError::NoValue)), "got {result:?}");
     }
 
     #[test]
@@ -1049,12 +972,14 @@ mod tests {
         let foreign = add_unowned_unlocked_vault(&mut state);
         add_account(&mut state, foreign, "foreign-user");
 
-        let items = state
-            .get_all_items(ItemFilter::default())
-            .unwrap();
+        let items = state.get_all_items(ItemFilter::default()).unwrap();
 
         assert_eq!(items.len(), 1, "only the owned vault's items are visible");
-        assert_eq!(items[0].vault_id(), owned);
+        assert!(
+            matches!(&items[0], SafeItem::Account(item) if item.vault_id == owned),
+            "got {:?}",
+            items[0]
+        );
     }
 
     #[test]

@@ -1,3 +1,4 @@
+mod acl;
 mod clipboard;
 mod commands;
 mod crypto;

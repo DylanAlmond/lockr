@@ -24,6 +24,11 @@ pub enum VaultError {
     #[error("Not authorised")]
     Unauthorised,
 
+    /// The item has no value for the requested secret field. Distinct from a
+    /// failed fetch, so 'not set' and 'fetch failed' are never conflated.
+    #[error("This field has no value")]
+    NoValue,
+
     #[error("Encryption failed")]
     Encryption(String),
 

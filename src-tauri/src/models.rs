@@ -12,6 +12,35 @@ pub type VaultId = Uuid;
 pub type ItemId = Uuid;
 pub type SecretId = Uuid;
 
+/// The identity of one item inside one vault.
+///
+/// Item commands take the pair together so a vault id and an item id cannot
+/// drift apart between the ACL check and the vault mutation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRef {
+    pub vault_id: VaultId,
+    pub item_id: ItemId,
+}
+
+/// One secret field of one vault-scoped item.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecretFieldRef {
+    #[serde(flatten)]
+    pub item: ItemRef,
+    pub field_key: String,
+}
+
+impl SecretFieldRef {
+    pub fn new(item: ItemRef, field_key: impl Into<String>) -> Self {
+        Self {
+            item,
+            field_key: field_key.into(),
+        }
+    }
+}
+
 /// The current on-disk vault schema version.
 pub const CURRENT_SCHEMA_VERSION: u32 = 2;
 
@@ -566,20 +595,6 @@ pub enum SafeItem {
     Card(SafeCard),
     Note(SafeNote),
     Identity(SafeIdentity),
-}
-
-impl SafeItem {
-    /// The vault this item belongs to. Test-only: commands use the
-    /// `SafeItem` variant directly rather than the id accessor.
-    #[cfg(test)]
-    pub fn vault_id(&self) -> VaultId {
-        match self {
-            SafeItem::Account(item) => item.vault_id,
-            SafeItem::Card(item) => item.vault_id,
-            SafeItem::Note(item) => item.vault_id,
-            SafeItem::Identity(item) => item.vault_id,
-        }
-    }
 }
 
 /// The Safe View of an item: only account-kind items have an account view.

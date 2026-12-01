@@ -15,9 +15,9 @@ use crate::crypto::{
 use crate::icons::validate_icon;
 use crate::validation;
 use crate::{
-    ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemSecrets,
-    LegacyVault, NewItemData, SecretInput, SECRET_FIELD_PASSWORD, SafeItem, SafeVault, Vault,
-    VaultError, VaultId, VaultItem, allowed_secret_keys, item_to_safe,
+    ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemRef, ItemSecrets,
+    LegacyVault, NewItemData, SecretFieldRef, SecretInput, SECRET_FIELD_PASSWORD, SafeItem,
+    SafeVault, Vault, VaultError, VaultId, VaultItem, allowed_secret_keys, item_to_safe,
 };
 
 /// Normalizes an optional text field: empty strings mean "not set".
@@ -509,18 +509,18 @@ impl VaultManager {
     }
 
     /// Delete an item of any kind and its secret entry, if any.
-    pub fn delete_item(&mut self, vault_id: VaultId, item_id: ItemId) -> Result<(), VaultError> {
+    pub fn delete_item(&mut self, item: ItemRef) -> Result<(), VaultError> {
         {
-            let vault = self.get_vault_mut(vault_id)?;
-            let exists = vault.items.iter().any(|i| i.id == item_id);
+            let vault = self.get_vault_mut(item.vault_id)?;
+            let exists = vault.items.iter().any(|i| i.id == item.item_id);
             if !exists {
-                return Err(VaultError::ItemNotFound(item_id.to_string()));
+                return Err(VaultError::ItemNotFound(item.item_id.to_string()));
             }
-            vault.items.retain(|i| i.id != item_id);
-            vault.secrets.retain(|s| s.item_id != item_id);
+            vault.items.retain(|i| i.id != item.item_id);
+            vault.secrets.retain(|s| s.item_id != item.item_id);
         }
 
-        self.maybe_save(vault_id)?;
+        self.maybe_save(item.vault_id)?;
         Ok(())
     }
 
@@ -623,27 +623,29 @@ impl VaultManager {
 
         self.maybe_save(vault_id)?;
 
-        self.safe_view_of(vault_id, item.id)
+        self.safe_view_of(ItemRef {
+            vault_id,
+            item_id: item.id,
+        })
     }
 
     /// Builds the safe view of an item against its vault's current state
     /// (card items derive last4 from the vault's secret store).
-    fn safe_view_of(&self, vault_id: VaultId, item_id: ItemId) -> Result<SafeItem, VaultError> {
-        let vault = self.get_vault(vault_id)?;
-        let item = vault
+    fn safe_view_of(&self, item: ItemRef) -> Result<SafeItem, VaultError> {
+        let vault = self.get_vault(item.vault_id)?;
+        let stored = vault
             .items
             .iter()
-            .find(|i| i.id == item_id)
-            .ok_or(VaultError::ItemNotFound(item_id.to_string()))?;
-        Ok(item_to_safe(item, &vault.secrets))
+            .find(|i| i.id == item.item_id)
+            .ok_or(VaultError::ItemNotFound(item.item_id.to_string()))?;
+        Ok(item_to_safe(stored, &vault.secrets))
     }
 
     /// Update an item's metadata, and for supported kinds its kind data.
     /// Kind data may not change an item's kind.
     pub fn update_item(
         &mut self,
-        vault_id: VaultId,
-        item_id: ItemId,
+        item: ItemRef,
         display_name: Option<String>,
         icon: Option<String>,
         favourite: Option<bool>,
@@ -651,6 +653,8 @@ impl VaultManager {
         color: Option<String>,
         data: Option<NewItemData>,
     ) -> Result<SafeItem, VaultError> {
+        let vault_id = item.vault_id;
+        let item_id = item.item_id;
         // Validate before mutating: a rejected field must not leave the other
         // fields half-applied in memory.
         let icon = validate_icon(icon)?;
@@ -716,32 +720,25 @@ impl VaultManager {
 
         // Card items pull their last4 from the secret store, so the safe
         // view is built after the mutable section against fresh vault state
-        let updated = self.safe_view_of(vault_id, item_id)?;
+        let updated = self.safe_view_of(item)?;
 
         self.maybe_save(vault_id)?;
         Ok(updated)
     }
 
-    /// Retrieve a specific item of any sendable kind by id (all unlocked vaults).
-    /// Commands use the scoped `_in` variant; this is a test-only convenience.
-    #[cfg(test)]
-    pub fn get_item_by_id(&self, item_id: ItemId) -> Result<SafeItem, VaultError> {
-        let unlocked: Vec<VaultId> = self.unlocked_vaults.keys().copied().collect();
-        self.get_item_by_id_in(&unlocked, item_id)
-    }
-
     /// Retrieve an item by id from one of the `allowed` vaults only. The
-    /// check is against the containing vault, not the item's own `vault_id`
-    /// field, which a tampered vault could mislabel.
+    /// caller has already authorised `allowed`; this method never looks
+    /// outside it. The check is against the containing vault, not the item's
+    /// own `vault_id` field, which a tampered vault could mislabel.
     pub fn get_item_by_id_in(
         &self,
         allowed: &[VaultId],
         item_id: ItemId,
     ) -> Result<SafeItem, VaultError> {
-        for uv in self.unlocked_vaults.values() {
-            if !allowed.contains(&uv.vault.id) {
+        for vault_id in allowed {
+            let Some(uv) = self.unlocked_vaults.get(vault_id) else {
                 continue;
-            }
+            };
 
             if let Some(item) = uv.vault.items.iter().find(|i| i.id == item_id) {
                 return Ok(item_to_safe(item, &uv.vault.secrets));
@@ -755,10 +752,14 @@ impl VaultManager {
     /// vault as one atomic mutation. The moved item gets a fresh id.
     pub fn move_item(
         &mut self,
-        vault_id: VaultId,
-        item_id: ItemId,
+        item: ItemRef,
         target_vault_id: VaultId,
     ) -> Result<SafeItem, VaultError> {
+        let ItemRef {
+            vault_id,
+            item_id,
+        } = item;
+
         if vault_id == target_vault_id {
             return Err(VaultError::Validation(
                 "Item is already in this vault".to_string(),
@@ -770,14 +771,14 @@ impl VaultManager {
         self.get_vault(target_vault_id)?;
 
         // Remove the item and its secret entry from the source vault
-        let (item, mut secret) = {
+        let (moved_item, mut secret) = {
             let source = self.get_vault_mut(vault_id)?;
             let idx = source
                 .items
                 .iter()
                 .position(|i| i.id == item_id)
                 .ok_or(VaultError::ItemNotFound(item_id.to_string()))?;
-            let mut item = source.items.remove(idx);
+            let mut moved_item = source.items.remove(idx);
 
             let secret = source
                 .secrets
@@ -785,41 +786,37 @@ impl VaultManager {
                 .position(|s| s.item_id == item_id)
                 .map(|s_idx| source.secrets.remove(s_idx));
 
-            item.id = Uuid::new_v4();
-            item.vault_id = target_vault_id;
-            item.updated_at = Utc::now();
+            moved_item.id = Uuid::new_v4();
+            moved_item.vault_id = target_vault_id;
+            moved_item.updated_at = Utc::now();
 
-            (item, secret)
+            (moved_item, secret)
         };
 
         // Insert into the target vault with the secret entry remapped
         {
             let target = self.get_vault_mut(target_vault_id)?;
             if let Some(secret) = secret.as_mut() {
-                secret.item_id = item.id;
+                secret.item_id = moved_item.id;
                 target.secrets.push(secret.clone());
             }
-            target.items.push(item.clone());
+            target.items.push(moved_item.clone());
         }
 
         self.maybe_save(vault_id)?;
         self.maybe_save(target_vault_id)?;
 
         // Card items pull their last4 from the (remapped) secret entry
-        self.safe_view_of(target_vault_id, item.id)
+        self.safe_view_of(ItemRef {
+            vault_id: target_vault_id,
+            item_id: moved_item.id,
+        })
     }
 
-    /// Retrieves items of all kinds across one or all vaults, applying filters.
-    /// Commands use the scoped `_in` variant; this is a test-only convenience.
-    #[cfg(test)]
-    pub fn get_all_items(&self, filter: ItemFilter) -> Result<Vec<SafeItem>, VaultError> {
-        let unlocked: Vec<VaultId> = self.unlocked_vaults.keys().copied().collect();
-        self.get_all_items_in(&unlocked, filter)
-    }
-
-    /// Retrieves items from the `allowed` vaults only. A filter naming a
-    /// vault outside that set is rejected, and an unfiltered scan iterates
-    /// the allowed vaults rather than every unlocked one.
+    /// Retrieves items from the `allowed` vaults only. The caller has already
+    /// authorised the filter's vault; an explicit filter selects that vault
+    /// directly, while an unfiltered scan iterates the allowed set rather than
+    /// every unlocked vault.
     pub fn get_all_items_in(
         &self,
         allowed: &[VaultId],
@@ -828,9 +825,6 @@ impl VaultManager {
         let mut results: Vec<SafeItem> = Vec::new();
 
         let vaults_to_scan: Vec<&Vault> = if let Some(id) = filter.vault_id {
-            if !allowed.contains(&id) {
-                return Err(VaultError::Unauthorised);
-            }
             vec![self.get_vault(id)?]
         } else {
             allowed
@@ -892,10 +886,14 @@ impl VaultManager {
     /// 'fetch failed'.
     pub fn get_item_secret(
         &self,
-        vault_id: VaultId,
-        item_id: ItemId,
-        field_key: &str,
+        field: &SecretFieldRef,
     ) -> Result<Option<String>, VaultError> {
+        let ItemRef {
+            vault_id,
+            item_id,
+        } = field.item;
+        let field_key = field.field_key.as_str();
+
         let vault = self.get_vault(vault_id)?;
 
         let item = vault
@@ -926,11 +924,15 @@ impl VaultManager {
     /// value) removes the field, and an entry left with no fields is dropped.
     pub fn update_item_secret(
         &mut self,
-        vault_id: VaultId,
-        item_id: ItemId,
-        field_key: &str,
+        field: &SecretFieldRef,
         value: Option<String>,
     ) -> Result<(), VaultError> {
+        let ItemRef {
+            vault_id,
+            item_id,
+        } = field.item;
+        let field_key = field.field_key.as_str();
+
         if let Some(value) = &value {
             validation::secret_value("secret value", value)?;
         }
@@ -1001,17 +1003,14 @@ impl VaultManager {
 
     /// Get the strength of an item's password-style secret (the `password`
     /// field key; kind-aware through the single per-field fetch surface)
-    pub fn get_item_password_strength(
-        &self,
-        vault_id: VaultId,
-        item_id: ItemId,
-    ) -> Result<Entropy, VaultError> {
-        match self.get_item_secret(vault_id, item_id, SECRET_FIELD_PASSWORD)? {
-            // Passwordless items surface as a failed lookup (the frontend
-            // wrapper turns that into 'no strength'), matching the
-            // pre-rename behaviour
+    pub fn get_item_password_strength(&self, item: ItemRef) -> Result<Entropy, VaultError> {
+        let field = SecretFieldRef::new(item, SECRET_FIELD_PASSWORD);
+
+        match self.get_item_secret(&field)? {
+            // Passwordless items surface as 'no value' (the frontend wrapper
+            // turns that into 'no strength'), distinct from a failed lookup
             Some(pw) => Ok(zxcvbn(&pw, &[])),
-            None => Err(VaultError::Validation("Item has no password".to_string())),
+            None => Err(VaultError::NoValue),
         }
     }
 
@@ -1043,6 +1042,31 @@ mod tests {
 
     const MASTER_PW: &str = "SuperSecret123";
     const KEY: [u8; 32] = [0u8; 32];
+
+    fn item(vault_id: VaultId, item_id: ItemId) -> ItemRef {
+        ItemRef {
+            vault_id,
+            item_id,
+        }
+    }
+
+    fn field(vault_id: VaultId, item_id: ItemId, key: &str) -> SecretFieldRef {
+        SecretFieldRef::new(item(vault_id, item_id), key)
+    }
+
+    /// The unscoped reads exist only for tests; production callers pass the
+    /// owned vault set explicitly.
+    fn unlocked_ids(manager: &VaultManager) -> Vec<VaultId> {
+        manager.unlocked_vaults.keys().copied().collect()
+    }
+
+    fn all_items(manager: &VaultManager, filter: ItemFilter) -> Result<Vec<SafeItem>, VaultError> {
+        manager.get_all_items_in(&unlocked_ids(manager), filter)
+    }
+
+    fn item_by_id(manager: &VaultManager, item_id: ItemId) -> Result<SafeItem, VaultError> {
+        manager.get_item_by_id_in(&unlocked_ids(manager), item_id)
+    }
 
     // ============ Legacy (v1) vault file fixtures ============
 
@@ -1181,8 +1205,7 @@ mod tests {
         assert!(manager.is_dirty(vault_id), "Migrated vault must be flagged dirty");
 
         // Every account migrated with identical metadata
-        let all = manager
-            .get_all_items(ItemFilter::default())
+        let all = all_items(&manager, ItemFilter::default())
             .unwrap();
         assert_eq!(all.len(), 2);
         for legacy in &accounts {
@@ -1208,7 +1231,7 @@ mod tests {
         // Passwords come through the existing secret-fetch path
         assert_eq!(
             manager
-                .get_item_secret(vault_id, full_id, SECRET_FIELD_PASSWORD)
+                .get_item_secret(&field(vault_id, full_id, SECRET_FIELD_PASSWORD))
                 .unwrap()
                 .as_deref(),
             Some("legacy_pw_full")
@@ -1240,7 +1263,7 @@ mod tests {
         );
         assert_eq!(
             manager
-                .get_item_secret(vault_id, full_id, SECRET_FIELD_PASSWORD)
+                .get_item_secret(&field(vault_id, full_id, SECRET_FIELD_PASSWORD))
                 .unwrap()
                 .as_deref(),
             Some("legacy_pw_full")
@@ -1371,14 +1394,14 @@ mod tests {
         assert_eq!(account.username, "octocat");
         assert_eq!(
             manager
-                .get_item_secret(vault.id, account.id, SECRET_FIELD_PASSWORD)
+                .get_item_secret(&field(vault.id, account.id, SECRET_FIELD_PASSWORD))
                 .unwrap()
                 .as_deref(),
             Some("secret123")
         );
         // ...and unknown keys are rejected for the account kind too
         assert!(manager
-            .get_item_secret(vault.id, account.id, SECRET_FIELD_CARD_NUMBER)
+            .get_item_secret(&field(vault.id, account.id, SECRET_FIELD_CARD_NUMBER))
             .is_err());
     }
 
@@ -1390,16 +1413,15 @@ mod tests {
             .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
             .unwrap();
 
-        let item = add_test_account_item(&mut manager, vault.id, "rspencil", "hunter2");
-        let id = match &item {
+        let account_view = add_test_account_item(&mut manager, vault.id, "rspencil", "hunter2");
+        let id = match &account_view {
             SafeItem::Account(v) => v.id,
             _ => unreachable!(),
         };
 
         let updated = match manager
             .update_item(
-                vault.id,
-                id,
+                item(vault.id, id),
                 Some("Octo renamed".to_string()),
                 None,
                 Some(true),
@@ -1424,8 +1446,7 @@ mod tests {
         // An emptied email persists as 'not set' (shared text-field rule)
         let cleared = match manager
             .update_item(
-                vault.id,
-                id,
+                item(vault.id, id),
                 None,
                 None,
                 None,
@@ -1446,7 +1467,7 @@ mod tests {
         // The password did not change (it rides update_item_secret only)
         assert_eq!(
             manager
-                .get_item_secret(vault.id, id, SECRET_FIELD_PASSWORD)
+                .get_item_secret(&field(vault.id, id, SECRET_FIELD_PASSWORD))
                 .unwrap()
                 .as_deref(),
             Some("hunter2")
@@ -1462,12 +1483,12 @@ mod tests {
             .unwrap();
 
         // With a stored password: strength derives
-        let item = add_test_account_item(&mut manager, vault.id, "rspencil", "hunter2");
-        let id = match &item {
+        let account_view = add_test_account_item(&mut manager, vault.id, "rspencil", "hunter2");
+        let id = match &account_view {
             SafeItem::Account(v) => v.id,
             _ => unreachable!(),
         };
-        assert!(manager.get_item_password_strength(vault.id, id).is_ok());
+        assert!(manager.get_item_password_strength(item(vault.id, id)).is_ok());
 
         // Passwordless account: a failed lookup, surfaced to the UI as
         // 'no strength' (the frontend wrapper catches it)
@@ -1488,8 +1509,8 @@ mod tests {
             _ => unreachable!(),
         };
         assert!(matches!(
-            manager.get_item_password_strength(vault.id, no_password_id),
-            Err(VaultError::Validation(ref msg)) if msg.contains("no password")
+            manager.get_item_password_strength(item(vault.id, no_password_id)),
+            Err(VaultError::NoValue)
         ));
     }
 
@@ -1654,8 +1675,7 @@ mod tests {
         let note = add_test_note_id(&mut manager, vault.id);
         let too_many_tags = vec!["tag".to_string(); validation::MAX_TAGS + 1];
         let result = manager.update_item(
-            vault.id,
-            note,
+            item(vault.id, note),
             None,
             None,
             None,
@@ -1686,9 +1706,7 @@ mod tests {
         };
         let long_secret = "x".repeat(validation::MAX_SECRET + 1);
         let result = manager.update_item_secret(
-            vault.id,
-            account,
-            crate::SECRET_FIELD_PASSWORD,
+            &field(vault.id, account, crate::SECRET_FIELD_PASSWORD),
             Some(long_secret),
         );
         assert!(
@@ -1893,8 +1911,7 @@ mod tests {
         add_test_account_item(&mut manager, vault.id, "octocat", "pw");
         add_test_note(&mut manager, vault.id, "Recipe", "Pasta carbonara for two");
 
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
+        let items = all_items(&manager, crate::ItemFilter::default())
             .unwrap();
         assert_eq!(items.len(), 2);
         let kinds: Vec<&str> = items
@@ -1910,8 +1927,7 @@ mod tests {
         assert!(kinds.contains(&"note"));
 
         // Search reaches the account's own kind fields
-        let by_username = manager
-            .get_all_items(crate::ItemFilter {
+        let by_username = all_items(&manager, crate::ItemFilter {
                 search_query: Some("octocat".to_string()),
                 ..Default::default()
             })
@@ -1935,11 +1951,13 @@ mod tests {
 
         let updated = manager
             .update_item(
-                vault.id,
-                match &note {
-                    crate::SafeItem::Note(n) => n.id,
-                    _ => panic!("expected note"),
-                },
+                item(
+                    vault.id,
+                    match &note {
+                        crate::SafeItem::Note(n) => n.id,
+                        _ => panic!("expected note"),
+                    },
+                ),
                 Some("Cookbook".to_string()),
                 None,
                 Some(true),
@@ -1964,8 +1982,7 @@ mod tests {
         // Persists across unlock
         manager.lock_vault(Some(vault.id));
         manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
+        let items = all_items(&manager, crate::ItemFilter::default())
             .unwrap();
         let crate::SafeItem::Note(view) = &items[0] else {
             panic!("expected note view");
@@ -1990,17 +2007,17 @@ mod tests {
         };
         let note = add_test_note(&mut manager, vault.id, "Recipe", "Body");
 
-        let by_id = manager.get_item_by_id(account_id).unwrap();
+        let by_id = item_by_id(&manager, account_id).unwrap();
         assert!(matches!(by_id, crate::SafeItem::Account(_)));
 
         let note_id = match &note {
             crate::SafeItem::Note(n) => n.id,
             _ => panic!("expected note"),
         };
-        let by_id = manager.get_item_by_id(note_id).unwrap();
+        let by_id = item_by_id(&manager, note_id).unwrap();
         assert!(matches!(by_id, crate::SafeItem::Note(_)));
 
-        let missing = manager.get_item_by_id(Uuid::new_v4());
+        let missing = item_by_id(&manager, Uuid::new_v4());
         assert!(matches!(missing, Err(VaultError::ItemNotFound(_))));
     }
 
@@ -2017,9 +2034,9 @@ mod tests {
             crate::SafeItem::Note(n) => n.id,
             _ => panic!("expected note"),
         };
-        manager.delete_item(vault.id, note_id).unwrap();
+        manager.delete_item(item(vault.id, note_id)).unwrap();
         assert_eq!(manager.get_vault(vault.id).unwrap().items.len(), 0);
-        assert!(manager.get_item_by_id(note_id).is_err());
+        assert!(item_by_id(&manager, note_id).is_err());
 
         // delete_item is kind-generic: works on accounts too
         let account = add_test_account_item(&mut manager, vault.id, "octocat", "pw");
@@ -2027,7 +2044,7 @@ mod tests {
             SafeItem::Account(a) => a.id,
             _ => unreachable!(),
         };
-        manager.delete_item(vault.id, account_id).unwrap();
+        manager.delete_item(item(vault.id, account_id)).unwrap();
         let vault_ref = manager.get_vault(vault.id).unwrap();
         assert!(vault_ref.items.is_empty());
         assert!(vault_ref.secrets.is_empty(), "Deleting must drop secrets too");
@@ -2052,8 +2069,7 @@ mod tests {
         // Make the note searchable metadata we expect to survive the move
         manager
             .update_item(
-                vault_a.id,
-                note_id,
+                item(vault_a.id, note_id),
                 None,
                 None,
                 Some(true),
@@ -2070,20 +2086,20 @@ mod tests {
         };
 
         // Same-vault and missing-item moves are rejected
-        let same = manager.move_item(vault_a.id, note_id, vault_a.id);
+        let same = manager.move_item(item(vault_a.id, note_id), vault_a.id);
         assert!(matches!(same, Err(VaultError::Validation(_))));
-        let missing = manager.move_item(vault_a.id, Uuid::new_v4(), vault_b.id);
+        let missing = manager.move_item(item(vault_a.id, Uuid::new_v4()), vault_b.id);
         assert!(matches!(missing, Err(VaultError::ItemNotFound(_))));
 
         // Move the note
-        let moved_note = manager.move_item(vault_a.id, note_id, vault_b.id).unwrap();
+        let moved_note = manager.move_item(item(vault_a.id, note_id), vault_b.id).unwrap();
         let crate::SafeItem::Note(note_view) = &moved_note else {
             panic!("expected note view");
         };
         assert_eq!(note_view.vault_id, vault_b.id);
         assert!(note_view.favourite, "metadata must survive the move");
         assert_eq!(note_view.tags, vec!["kitchen".to_string()]);
-        assert!(manager.get_item_by_id(note_id).is_err());
+        assert!(item_by_id(&manager, note_id).is_err());
         assert!(manager
             .get_vault(vault_a.id)
             .unwrap()
@@ -2092,7 +2108,7 @@ mod tests {
             .all(|i| i.id != note_id));
 
         // Move the account: its secret must be remapped, not dropped
-        let moved_account = manager.move_item(vault_a.id, account_id, vault_b.id).unwrap();
+        let moved_account = manager.move_item(item(vault_a.id, account_id), vault_b.id).unwrap();
         let account_view = match &moved_account {
             crate::SafeItem::Account(view) => view.clone(),
             _ => panic!("expected account view"),
@@ -2100,7 +2116,7 @@ mod tests {
         assert_eq!(account_view.vault_id, vault_b.id);
 
         let secret = manager
-            .get_item_secret(vault_b.id, account_view.id, SECRET_FIELD_PASSWORD)
+            .get_item_secret(&field(vault_b.id, account_view.id, SECRET_FIELD_PASSWORD))
             .unwrap();
         assert_eq!(secret.as_deref(), Some("hunter2"), "secret entry must move with the item");
 
@@ -2154,7 +2170,8 @@ mod tests {
         assert!(vault_ref.secrets.is_empty());
 
         // Tagged correctly when fetched by id
-        let by_id = match manager.get_item_by_id(
+        let by_id = match item_by_id(
+            &manager,
             match &identity {
                 crate::SafeItem::Identity(i) => i.id,
                 _ => panic!("expected identity"),
@@ -2182,8 +2199,7 @@ mod tests {
 
         manager
             .update_item(
-                vault.id,
-                identity_id,
+                item(vault.id, identity_id),
                 Some("Emergency contact".to_string()),
                 None,
                 Some(true),
@@ -2205,8 +2221,7 @@ mod tests {
         manager.lock_vault(Some(vault.id));
         manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
 
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
+        let items = all_items(&manager, crate::ItemFilter::default())
             .unwrap();
         let crate::SafeItem::Identity(view) = &items[0] else {
             panic!("expected identity view");
@@ -2233,8 +2248,7 @@ mod tests {
         add_test_identity(&mut manager, vault.id);
 
         for query in ["alex doe", "example.com", "555 0100", "1 main st", "US"] {
-            let matches = manager
-                .get_all_items(crate::ItemFilter {
+            let matches = all_items(&manager, crate::ItemFilter {
                     vault_id: Some(vault.id),
                     search_query: Some(query.to_string()),
                     ..Default::default()
@@ -2243,8 +2257,7 @@ mod tests {
             assert_eq!(matches.len(), 1, "query '{query}' must match identity");
         }
 
-        let misses = manager
-            .get_all_items(crate::ItemFilter {
+        let misses = all_items(&manager, crate::ItemFilter {
                 vault_id: Some(vault.id),
                 search_query: Some("unrelated".to_string()),
                 ..Default::default()
@@ -2270,7 +2283,7 @@ mod tests {
             _ => panic!("expected identity"),
         };
 
-        let moved = manager.move_item(vault_a.id, identity_id, vault_b.id).unwrap();
+        let moved = manager.move_item(item(vault_a.id, identity_id), vault_b.id).unwrap();
         assert!(matches!(moved, crate::SafeItem::Identity(_)));
         assert_eq!(manager.get_vault(vault_a.id).unwrap().items.len(), 0);
 
@@ -2278,7 +2291,7 @@ mod tests {
             crate::SafeItem::Identity(i) => i.id,
             _ => unreachable!(),
         };
-        manager.delete_item(vault_b.id, new_id).unwrap();
+        manager.delete_item(item(vault_b.id, new_id)).unwrap();
         assert!(manager.get_vault(vault_b.id).unwrap().items.is_empty());
     }
 
@@ -2308,8 +2321,7 @@ mod tests {
             .unwrap();
         add_test_note(&mut manager, vault.id, "Recipe", "Pasta carbonara for two");
 
-        let matches_body = manager
-            .get_all_items(crate::ItemFilter {
+        let matches_body = all_items(&manager, crate::ItemFilter {
                 vault_id: Some(vault.id),
                 search_query: Some("CARBONARA".to_string()),
                 ..Default::default()
@@ -2317,8 +2329,7 @@ mod tests {
             .unwrap();
         assert_eq!(matches_body.len(), 1, "body text must be searchable");
 
-        let matches_title = manager
-            .get_all_items(crate::ItemFilter {
+        let matches_title = all_items(&manager, crate::ItemFilter {
                 vault_id: Some(vault.id),
                 search_query: Some("recipe".to_string()),
                 ..Default::default()
@@ -2326,8 +2337,7 @@ mod tests {
             .unwrap();
         assert_eq!(matches_title.len(), 1, "title must be searchable");
 
-        let matches_account = manager
-            .get_all_items(crate::ItemFilter {
+        let matches_account = all_items(&manager, crate::ItemFilter {
                 vault_id: Some(vault.id),
                 search_query: Some("octo@example.com".to_string()),
                 ..Default::default()
@@ -2433,21 +2443,21 @@ mod tests {
         };
         assert_eq!(
             manager
-                .get_item_secret(vault.id, card_id, SECRET_FIELD_CARD_NUMBER)
+                .get_item_secret(&field(vault.id, card_id, SECRET_FIELD_CARD_NUMBER))
                 .unwrap()
                 .as_deref(),
             Some("4111 1111 1111 1234")
         );
         assert_eq!(
             manager
-                .get_item_secret(vault.id, card_id, SECRET_FIELD_SECURITY_CODE)
+                .get_item_secret(&field(vault.id, card_id, SECRET_FIELD_SECURITY_CODE))
                 .unwrap()
                 .as_deref(),
             Some("123")
         );
         assert_eq!(
             manager
-                .get_item_secret(vault.id, card_id, SECRET_FIELD_PIN)
+                .get_item_secret(&field(vault.id, card_id, SECRET_FIELD_PIN))
                 .unwrap()
                 .as_deref(),
             Some("4321")
@@ -2499,10 +2509,10 @@ mod tests {
 
         // Adding a secret afterwards reflects in the next safe view
         manager
-            .update_item_secret(vault.id, card_id, SECRET_FIELD_PIN, Some("9999".to_string()))
+            .update_item_secret(&field(vault.id, card_id, SECRET_FIELD_PIN), Some("9999".to_string()))
             .unwrap();
         assert!(matches!(
-            manager.get_item_by_id(card_id).unwrap(),
+            item_by_id(&manager, card_id).unwrap(),
             SafeItem::Card(c) if c.secrets_present == [SECRET_FIELD_PIN]
         ));
     }
@@ -2522,7 +2532,7 @@ mod tests {
         };
 
         // Unknown key on a card
-        let unknown = manager.get_item_secret(vault.id, card_id, "cvv2");
+        let unknown = manager.get_item_secret(&field(vault.id, card_id, "cvv2"));
         match unknown {
             Err(VaultError::Validation(msg)) => {
                 assert!(msg.contains("Unknown secret field 'cvv2'"))
@@ -2548,7 +2558,7 @@ mod tests {
             _ => panic!("expected note view"),
         };
         let secretless = manager
-            .get_item_secret(vault.id, note_id, SECRET_FIELD_CARD_NUMBER)
+            .get_item_secret(&field(vault.id, note_id, SECRET_FIELD_CARD_NUMBER))
             .unwrap_err();
         assert!(
             matches!(secretless, VaultError::Validation(ref msg) if msg.contains("no secret fields")),
@@ -2556,7 +2566,7 @@ mod tests {
         );
 
         // Nonexistent item
-        let missing = manager.get_item_secret(vault.id, Uuid::new_v4(), SECRET_FIELD_PIN);
+        let missing = manager.get_item_secret(&field(vault.id, Uuid::new_v4(), SECRET_FIELD_PIN));
         assert!(matches!(missing, Err(VaultError::ItemNotFound(_))));
     }
 
@@ -2576,11 +2586,11 @@ mod tests {
 
         // Set replaces the value...
         manager
-            .update_item_secret(vault.id, card_id, SECRET_FIELD_PIN, Some("9999".to_string()))
+            .update_item_secret(&field(vault.id, card_id, SECRET_FIELD_PIN), Some("9999".to_string()))
             .unwrap();
         assert_eq!(
             manager
-                .get_item_secret(vault.id, card_id, SECRET_FIELD_PIN)
+                .get_item_secret(&field(vault.id, card_id, SECRET_FIELD_PIN))
                 .unwrap()
                 .as_deref(),
             Some("9999")
@@ -2588,31 +2598,31 @@ mod tests {
 
         // ...and None clears the field entirely
         manager
-            .update_item_secret(vault.id, card_id, SECRET_FIELD_SECURITY_CODE, None)
+            .update_item_secret(&field(vault.id, card_id, SECRET_FIELD_SECURITY_CODE), None)
             .unwrap();
         assert_eq!(
             manager
-                .get_item_secret(vault.id, card_id, SECRET_FIELD_SECURITY_CODE)
+                .get_item_secret(&field(vault.id, card_id, SECRET_FIELD_SECURITY_CODE))
                 .unwrap(),
             None
         );
         // Other fields of the entry survive the clear
         assert_eq!(
             manager
-                .get_item_secret(vault.id, card_id, SECRET_FIELD_CARD_NUMBER)
+                .get_item_secret(&field(vault.id, card_id, SECRET_FIELD_CARD_NUMBER))
                 .unwrap()
                 .as_deref(),
             Some("4111 1111 1111 1234")
         );
         // secrets_present drops the cleared key
         assert!(matches!(
-            manager.get_item_by_id(card_id).unwrap(),
+            item_by_id(&manager, card_id).unwrap(),
             SafeItem::Card(c) if !c.secrets_present.iter().any(|k| k == SECRET_FIELD_SECURITY_CODE)
         ));
 
         // Unknown key rejected on update too
         assert!(manager
-            .update_item_secret(vault.id, card_id, "cvv2", Some("x".to_string()))
+            .update_item_secret(&field(vault.id, card_id, "cvv2"), Some("x".to_string()))
             .is_err());
 
         // Persisted across unlock
@@ -2620,7 +2630,7 @@ mod tests {
         manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
         assert_eq!(
             manager
-                .get_item_secret(vault.id, card_id, SECRET_FIELD_PIN)
+                .get_item_secret(&field(vault.id, card_id, SECRET_FIELD_PIN))
                 .unwrap()
                 .as_deref(),
             Some("9999")
@@ -2644,7 +2654,7 @@ mod tests {
             _ => panic!("expected card view"),
         };
 
-        let moved = manager.move_item(vault_a.id, card_id, vault_b.id).unwrap();
+        let moved = manager.move_item(item(vault_a.id, card_id), vault_b.id).unwrap();
         assert!(matches!(moved, SafeItem::Card(_)));
         assert_eq!(manager.get_vault(vault_a.id).unwrap().secrets.len(), 0);
 
@@ -2654,7 +2664,7 @@ mod tests {
         };
         assert_eq!(
             manager
-                .get_item_secret(vault_b.id, moved_id, SECRET_FIELD_CARD_NUMBER)
+                .get_item_secret(&field(vault_b.id, moved_id, SECRET_FIELD_CARD_NUMBER))
                 .unwrap()
                 .as_deref(),
             Some("4111 1111 1111 1234")
@@ -2679,8 +2689,7 @@ mod tests {
         add_test_card(&mut manager, vault.id);
 
         // By cardholder name
-        let by_name = manager
-            .get_all_items(ItemFilter {
+        let by_name = all_items(&manager, ItemFilter {
                 search_query: Some("alex doe".to_string()),
                 ..Default::default()
             })
@@ -2688,8 +2697,7 @@ mod tests {
         assert_eq!(by_name.len(), 1);
 
         // By brand
-        let by_brand = manager
-            .get_all_items(ItemFilter {
+        let by_brand = all_items(&manager, ItemFilter {
                 search_query: Some("visa".to_string()),
                 ..Default::default()
             })
@@ -2697,8 +2705,7 @@ mod tests {
         assert_eq!(by_brand.len(), 1);
 
         // No false positives
-        let no_match = manager
-            .get_all_items(ItemFilter {
+        let no_match = all_items(&manager, ItemFilter {
                 search_query: Some("mastercard".to_string()),
                 ..Default::default()
             })
@@ -2882,8 +2889,7 @@ mod tests {
         let item_id = add_test_note_id(&mut manager, vault.id);
 
         let result = manager.update_item(
-            vault.id,
-            item_id,
+            item(vault.id, item_id),
             Some("Renamed".to_string()),
             Some("https://attacker.example/x.png".to_string()),
             None,
@@ -2927,7 +2933,7 @@ mod tests {
             .unwrap()
             .icon = Some("https://attacker.example/x.png".to_string());
 
-        let view = manager.get_item_by_id(item_id).unwrap();
+        let view = item_by_id(&manager, item_id).unwrap();
         let icon = match view {
             SafeItem::Note(note) => note.icon,
             other => panic!("expected note safe view, got {other:?}"),

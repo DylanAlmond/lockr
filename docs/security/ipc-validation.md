@@ -12,8 +12,9 @@ caller's authority and every field's shape in Rust.**
   to the main window one `allow-<command>` at a time. With an app manifest
   present, Tauri denies any app command the capability does not grant, so a new
   command that is not declared and granted fails closed.
-- Every vault/item command calls `ManagerState::require_owned_vault`, which
-  asserts `vault_id ∈ active_user.vault_ids` before touching vault data.
+- Every vault/item command consults the ownership ACL
+  (`acl.rs::Acl::require_owned`), which asserts `vault_id ∈
+  active_user.vault_ids` before touching vault data.
 - Scan commands (`get_all_items`, `get_item_by_id`, `get_unlocked_vaults`,
   `list_vault_ids`) are scoped to the active user's vaults by the **containing
   vault id**, not by an item's own `vault_id` field.
@@ -23,8 +24,9 @@ caller's authority and every field's shape in Rust.**
   and `vault_ids` never cross IPC.
 - `login_user` and `register_user` end the prior session first; logout, user
   deletion and the idle/absolute timeouts tear the session down.
-- The renderer never supplies ids, timestamps or ownership: `update_item` takes
-  named fields only, and `vault_ids` stays server-side.
+- The renderer never supplies an item's stored id, timestamps or ownership:
+  item mutations take an `ItemRef` selector plus named metadata fields, the
+  stored id is assigned server-side, and `vault_ids` stays server-side.
 
 ## 2. Command categories
 

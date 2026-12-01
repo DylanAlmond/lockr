@@ -144,7 +144,9 @@ export function useVault() {
     fieldKey: string
   ): Promise<string | null> {
     try {
-      return await invoke<string>('get_item_secret', { vaultId, itemId, fieldKey });
+      return await invoke<string>('get_item_secret', {
+        field: { vaultId, itemId, fieldKey }
+      });
     } catch (e) {
       error.value = String(e);
       // Errors propagate: null must mean 'no value exists' only, so
@@ -160,7 +162,9 @@ export function useVault() {
     fieldKey: string
   ): Promise<boolean> {
     try {
-      await invoke('copy_item_secret', { vaultId, itemId, fieldKey });
+      await invoke('copy_item_secret', {
+        field: { vaultId, itemId, fieldKey }
+      });
       return true;
     } catch (e) {
       error.value = String(e);
@@ -175,7 +179,10 @@ export function useVault() {
     value: string | null
   ): Promise<boolean> {
     try {
-      await invoke('update_item_secret', { vaultId, itemId, fieldKey, value });
+      await invoke('update_item_secret', {
+        field: { vaultId, itemId, fieldKey },
+        value
+      });
       return true;
     } catch (e) {
       error.value = String(e);
@@ -190,8 +197,7 @@ export function useVault() {
   ): Promise<SafeItem | null> {
     try {
       return await invoke<SafeItem>('update_item', {
-        vaultId,
-        itemId,
+        item: { vaultId, itemId },
         displayName: data.displayName ?? undefined,
         icon: data.icon ?? undefined,
         favourite: data.favourite ?? undefined,
@@ -207,7 +213,7 @@ export function useVault() {
 
   async function deleteItem(vaultId: string, itemId: string): Promise<boolean> {
     try {
-      await invoke('delete_item', { vaultId, itemId });
+      await invoke('delete_item', { item: { vaultId, itemId } });
       return true;
     } catch (e) {
       error.value = String(e);
@@ -221,7 +227,10 @@ export function useVault() {
     targetVaultId: string
   ): Promise<SafeItem | null> {
     try {
-      return await invoke<SafeItem>('move_item', { vaultId, itemId, targetVaultId });
+      return await invoke<SafeItem>('move_item', {
+        item: { vaultId, itemId },
+        targetVaultId
+      });
     } catch (e) {
       error.value = String(e);
       return null;
@@ -235,7 +244,9 @@ export function useVault() {
    */
   async function getItemPasswordStrength(vaultId: string, itemId: string): Promise<Entropy | null> {
     try {
-      return await invoke<Entropy>('get_item_password_strength', { vaultId, itemId });
+      return await invoke<Entropy>('get_item_password_strength', {
+        item: { vaultId, itemId }
+      });
     } catch (e) {
       error.value = String(e);
       return null;
