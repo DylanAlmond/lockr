@@ -57,6 +57,11 @@ begins with `LKRV` followed by `0x02` would be read as a tagged blob and fail
 authentication — a 2⁻⁴⁰ chance per file. That is the price of not carrying a
 tag in the old format.
 
+The reverse direction is not supported: a build from before the tag reads the
+magic as salt, derives the wrong key and reports a wrong password. The file is
+intact, but downgrading is one-way for any vault that has been saved
+(`release-verification.md` §1, *Format compatibility*).
+
 The decrypted payload carries a `schema_version` (currently 2), which describes
 the JSON, not the envelope.
 

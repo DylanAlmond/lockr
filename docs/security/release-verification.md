@@ -27,6 +27,17 @@ Installer formats embed build timestamps, so a size and signature identify one
 build rather than a reproducible artefact. Digests, where needed, come from the
 GitHub release assets; nothing here claims the next build will match.
 
+### Format compatibility
+
+From `92c079e` (#97) every save writes the tagged envelope
+`Base64("LKRV" ‖ version(2) ‖ salt ‖ nonce ‖ ciphertext)`. A vault re-saved by
+this build cannot be opened by v1.2.0 or earlier: the old reader takes the magic
+as salt, derives the wrong key and reports "Wrong master password". The file is
+intact and re-upgrading opens it, and a read alone does not rewrite the file, so
+only vaults that have been written are affected. This is a one-way format change
+and the next release note must say so. Details: `crypto-inventory.md` §3 and
+ADR-0004.
+
 ## 2. Signing (T-15) — deferred
 
 Every row in §1 reports `NotSigned` from `Get-AuthenticodeSignature`; there is
