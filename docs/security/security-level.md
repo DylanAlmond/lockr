@@ -135,10 +135,10 @@ deviated rows remain recorded, not hidden.
 | 16.3.2 | deviated | Authorisation denials are deliberately not logged (`logging-policy.md` §2) — accepted omission |
 | 16.3.4 | deviated | Unexpected errors are deliberately not logged (`logging-policy.md` §2) — accepted omission |
 
-**Release artefacts (2026-11-30):** the unsigned release build at `e1cb9b2` produced MSI and NSIS
-installers; both are `NotSigned`. T-09, 13.4.1 and 13.4.2 were closed by launching the release and
-inspecting the MSI payload. T-15 is deferred: no signing pipeline is part of this branch. See
-`release-verification.md` for hashes and the exact commands.
+**Release artefacts (2026-11-30):** the audit inspected the `e1cb9b2` row of the append-only build
+log in `release-verification.md` §1; both installers are `NotSigned`. T-09, 13.4.1 and 13.4.2 were
+closed by launching the release and inspecting the MSI payload. T-15 is deferred: no signing pipeline
+is part of this branch. See that log for the per-build sizes and digests.
 
 **Notable absence:** there is no HTML, script, navigation or `postMessage` sink in the renderer. The
 audit found no live cross-site-scripting path, which is why the missing CSP is P2 rather than P0.
