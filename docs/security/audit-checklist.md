@@ -34,11 +34,11 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `d66130a` (audit remediation head at this run; per-commit record in the change log) — automated checks re-run on this tree; manual rows are the builds named in the release-artefacts row |
+| Commit | `532b52b` (audit remediation head at this run; per-commit record in the change log) — automated checks re-run on this tree; manual rows are the builds named in the release-artefacts row |
 | Date | 2026-12-01 |
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
-| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 116 passed (112 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
+| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 118 passed (114 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
 | Release artefacts | Unsigned MSI + NSIS. The newest build row is `829dfd2` (2026-12-01); T-09's launch/inspector check is recorded against `bdea025` of the same lineage. Both predate #97 (`92c079e`) and the 1.3.0 bump (`c631f76`), so the manual rows evidence those builds, not HEAD. Both installers `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
 | Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 23/0/0/1/0 · g3 13/0/0/0/0 · g4 12/2/1/0/0 · g5 13/0/0/2/0 · g6 8/0/0/0/0 · g7 7/0/0/0/0 — **total ✅ 95 · ⚠️ 2 · ❌ 2 · ➖ 6 · ⬜ 0** |
@@ -239,3 +239,5 @@ AS6).
 | 2026-12-01 | `0116778` | #97: 11.2.2 met by a tagged envelope (`"LKRV"` + version byte outside the ciphertext); pre-tag files still open and upgrade on save; 95 met, 2 partial, 2 deviated, 6 n/a, 0 unchecked |
 | 2026-12-01 | `406cfcd` | Re-review status evidence: the release row names the inspected build and records the #88 digest deviation; F-27 cites `829dfd2`/`6b5931b`; 3.4.5 states what `static:headers` asserts; CI wiring no longer listed as absent. Totals unchanged: 95 met, 2 partial, 2 deviated, 6 n/a, 0 unchecked |
 | 2026-12-01 | `d66130a` | #93 `VaultError::Clipboard` keeps OS detail in `Debug`; `log_dir` renamed and the `unlock_vault` doc restored; duplicated clock tests removed (116 tests: 112 unit + 4 integration); `#94` reopened for the ownership ACL. Totals unchanged: 95 met, 2 partial, 2 deviated, 6 n/a, 0 unchecked |
+| 2026-12-01 | `f83bb38` | #94: ownership ACL extracted to `acl.rs`; `ItemRef`/`SecretFieldRef` replace loose item ids; unscoped test-only reads removed; `NoValue` separates an unset secret from a failed fetch. Totals unchanged: 95 met, 2 partial, 2 deviated, 6 n/a, 0 unchecked |
+| 2026-12-01 | `532b52b` | `rust:uuid-traversal` pins the typed item boundary (item ids deserialize before any path use) as well as `parse_id`; 118 tests (114 unit + 4 integration). Totals unchanged |
