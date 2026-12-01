@@ -21,7 +21,7 @@ authoritative; this table records the local build an audit checked.
 | Date | Commit | MSI (bytes) | NSIS (bytes) | Signature |
 |---|---|---|---|---|
 | 2026-11-30 | `e1cb9b2` | 4,452,352 | 3,095,064 | `NotSigned` |
-| 2026-12-01 | (this commit) | 4,481,024 | 3,114,424 | `NotSigned` |
+| 2026-12-01 | 829dfd2 | 4,481,024 | 3,114,424 | `NotSigned` |
 
 Installer formats embed build timestamps, so a size and signature identify one
 build rather than a reproducible artefact. Digests, where needed, come from the

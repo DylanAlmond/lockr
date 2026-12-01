@@ -34,7 +34,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `e1cb9b2` (audit remediation head; per-commit record in the change log) — automated checks re-run on this tree; manual rows carried from `11eaee7` |
+| Commit | `829dfd2` (audit remediation head; per-commit record in the change log) — automated checks re-run on this tree; manual rows carried from `11eaee7` |
 | Date | 2026-11-30 |
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
@@ -235,4 +235,4 @@ AS6).
 | 2026-11-30 | `2d17b7e` | Review follow-ups #87/#88/#90/#92: clipboard claim matches its tests; four doc corrections; SBOM check compares parsed JSON and a CI workflow runs the suites; release build rebuilt at this commit |
 | 2026-11-30 | `5cba645` | Review follow-ups #89/#91/#93: an expired session is not revived by a heartbeat, 7.3.1 recorded as ⚠️ (renderer-extendable live clock); `get_user` builds the path from the requested id; clipboard failures cross IPC as `Clipboard unavailable`; 91 met, 3 partial, 5 deviated, 6 n/a, 0 unchecked |
 | 2026-11-30 | `e1cb9b2` | Review follow-up #94: session clock extracted to `session.rs`; test-only unscoped reads and `SafeItem::vault_id` narrowed to `#[cfg(test)]`; release build rebuilt at this commit |
-| 2026-12-01 | (this commit) | Residual review: 3.4.5 met by a runtime `Referrer-Policy`; 16.3.2/16.3.4 met by id-only denial and error-class logging (F-27 now fully fixed); 6.2.12 partial (zxcvbn's bundled breach-derived dictionary); 94 met, 3 partial, 2 deviated, 6 n/a, 0 unchecked |
+| 2026-12-01 | 829dfd2 | Residual review: 3.4.5 met by a runtime `Referrer-Policy`; 16.3.2/16.3.4 met by id-only denial and error-class logging (F-27 now fully fixed); 6.2.12 partial (zxcvbn's bundled breach-derived dictionary); 94 met, 3 partial, 2 deviated, 6 n/a, 0 unchecked |
