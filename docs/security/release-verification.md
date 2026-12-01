@@ -63,7 +63,7 @@ the 2026-12-01 build in §1:
 | T-15 | **Deferred (deviated).** Unsigned artefacts; a code-signing certificate and a signed build are required. Recorded as ❌ in `audit-checklist.md`. |
 
 The audit rung stays **assessed against L2**: T-15 is deviated (deferred),
-6.2.12/7.3.1/11.2.2 are partial, and the single-factor choice (6.3.3) remains.
+6.2.12/7.3.1 are partial, and the single-factor choice (6.3.3) remains.
 No higher claim is made.
 
 ## 5. Reproduce

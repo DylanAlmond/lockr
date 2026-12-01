@@ -733,11 +733,12 @@ the threat model agree.
 ## Complete
 
 All seven sweep groups are recorded. The re-run at `a41cde1` (2026-11-28), plus the release follow-up
-and review fixes, totals across 105 rows: **94 met, 3 partial, 2 deviated, 6 n/a, 0 unchecked**. The
+and review fixes, totals across 105 rows: **95 met, 2 partial, 2 deviated, 6 n/a, 0 unchecked**. The
 full set is 30 findings: one P0 (F-14), two P1 (F-09, F-12), and the rest P2/P3. All 30 are fixed.
 
 The release follow-up closed T-09, 13.4.1 and 13.4.2 by launching the release and inspecting the MSI
 payload. T-15 is recorded as deviated and is deferred to a later change: no signing pipeline is part
-of this branch. The two deviated rows are T-15 and the single-factor choice (6.3.3); the three partial
-rows are 6.2.12 (bundled breach-derived dictionary), 7.3.1 (renderer-reported activity) and 11.2.2
-(no per-file algorithm id). See `security-level.md` §4 for their reasons.
+of this branch. The two deviated rows are T-15 and the single-factor choice (6.3.3); the two partial
+rows are 6.2.12 (bundled breach-derived dictionary) and 7.3.1 (any command, including a read,
+refreshes the idle clock). 11.2.2 is met by the tagged envelope (`crypto-inventory.md` §3). See
+`security-level.md` §4 for the remaining reasons.

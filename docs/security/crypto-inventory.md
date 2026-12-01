@@ -34,14 +34,25 @@ master password ─── Argon2id(…, profile salt) ─→ profile key ─→ 
 - The vault master key is cached in RAM while the vault is unlocked and
   zeroized when it is locked.
 
-## 3. Vault file format
+## 3. Vault and profile file format
 
-`Base64(salt(32) ‖ nonce(12) ‖ ciphertext)`
+`Base64("LKRV" ‖ version(1) ‖ salt(32) ‖ nonce(12) ‖ ciphertext)`
 
-The decrypted payload carries a `schema_version` (currently 2). The file has
-**no algorithm identifier**: changing the cipher or KDF requires a schema
-migration rather than a per-file tag. That is deliberate and recorded here
-rather than as a version field (ADR-0001 covers the schema).
+The four-byte magic and the version byte (currently `2`) are the envelope tag.
+They are the only plaintext in the file, and they decide how the body is read:
+version `2` is AES-256-GCM with a 32-byte salt and a 12-byte nonce. A body
+carrying the magic and an unknown version is refused rather than guessed
+(`crypto.rs` `split_envelope`).
+
+A file written before the tag has no magic and keeps the original
+`salt(32) ‖ nonce(12) ‖ ciphertext` layout. The reader falls back to it, and the
+next save writes the tagged form; there is no eager rewrite, so a read never
+changes an old file.
+
+The decrypted payload carries a `schema_version` (currently 2), which describes
+the JSON, not the envelope. Because the tag sits outside the ciphertext, a
+future cipher can be dispatched on it without decrypting first — the payload
+version alone could not do that. ADR-0001 covers the schema.
 
 ## 4. Parameters and rationale
 
@@ -57,3 +68,11 @@ rather than as a version field (ADR-0001 covers the schema).
 `static:deps-crypto` asserts that `argon2` and `aes-gcm` resolve in
 `src-tauri/Cargo.lock`. The parameter values are asserted by `rust:crypto-attrs`,
 implemented as `crypto::tests::rust_crypto_attrs_match_the_inventory`.
+
+The envelope is pinned by `test_envelope_carries_magic_and_version`; the legacy
+format and unknown-version handling by
+`test_untagged_v1_blob_decrypts_and_yields_its_salt` and
+`test_unknown_envelope_version_is_rejected`; the no-rewrite-on-read rule and the
+save-side upgrade by
+`vault_manager::tests::test_untagged_vault_opens_untouched_and_upgrades_on_save`
+(`rust:format-version`).

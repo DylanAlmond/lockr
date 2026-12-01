@@ -11,6 +11,14 @@ use zeroize::{Zeroize, Zeroizing};
 pub const SALT_LEN: usize = 32;
 pub const NONCE_LEN: usize = 12;
 
+/// Envelope tag written ahead of the salt: `"LKRV" ‖ version`. A blob without
+/// it is a pre-tag (v1) file and stays readable. See
+/// `docs/security/crypto-inventory.md` §3.
+pub const ENVELOPE_MAGIC: [u8; 4] = *b"LKRV";
+pub const ENVELOPE_VERSION: u8 = 2;
+
+const ENVELOPE_HEADER_LEN: usize = ENVELOPE_MAGIC.len() + 1;
+
 /// Argon2id parameters, recorded in `docs/security/crypto-inventory.md`.
 /// Argon2id v0x13, m=64 MiB, t=3, p=4, 32-byte output.
 pub const ARGON2_M_COST: u32 = 64 * 1024;
@@ -81,8 +89,26 @@ pub fn derive_key(master_password: &str, salt: &[u8]) -> Result<[u8; 32], VaultE
     Ok(key)
 }
 
+/// Writes the envelope: `"LKRV" ‖ version ‖ salt ‖ nonce ‖ ciphertext`,
+/// Base64-encoded.
+fn encode_envelope(
+    salt: &[u8; SALT_LEN],
+    nonce: &[u8; NONCE_LEN],
+    ciphertext: &[u8],
+) -> String {
+    let mut combined =
+        Vec::with_capacity(ENVELOPE_HEADER_LEN + SALT_LEN + NONCE_LEN + ciphertext.len());
+    combined.extend_from_slice(&ENVELOPE_MAGIC);
+    combined.push(ENVELOPE_VERSION);
+    combined.extend_from_slice(salt);
+    combined.extend_from_slice(nonce);
+    combined.extend_from_slice(ciphertext);
+
+    BASE64.encode(&combined)
+}
+
 /// Encrypts plaintext using an already-derived MasterKey.
-/// Format: `salt(32) + nonce(12) + ciphertext` → Base64
+/// Format: `"LKRV" ‖ version ‖ salt(32) ‖ nonce(12) ‖ ciphertext` → Base64
 pub fn encrypt_with_key(
     key: &MasterKey,
     salt: &[u8; SALT_LEN],
@@ -100,12 +126,47 @@ pub fn encrypt_with_key(
         .encrypt(&nonce, plaintext)
         .map_err(|e| VaultError::Encryption(e.to_string()))?;
 
-    let mut combined = Vec::with_capacity(SALT_LEN + NONCE_LEN + ciphertext.len());
-    combined.extend_from_slice(salt);
-    combined.extend_from_slice(&nonce_bytes);
-    combined.extend_from_slice(&ciphertext);
+    Ok(encode_envelope(salt, &nonce_bytes, &ciphertext))
+}
 
-    Ok(BASE64.encode(&combined))
+/// A decoded blob, split into its fields. The salt is copied out so callers
+/// can cache it; the rest borrows the decoded buffer.
+struct Envelope<'a> {
+    salt: [u8; SALT_LEN],
+    nonce: &'a [u8],
+    ciphertext: &'a [u8],
+}
+
+/// Splits a decoded blob into salt, nonce and ciphertext, dispatching on the
+/// envelope tag. A blob without the tag predates it and keeps the original
+/// `salt ‖ nonce ‖ ciphertext` layout, so existing vaults still open; the next
+/// save writes the tagged form.
+fn split_envelope(combined: &[u8]) -> Result<Envelope<'_>, VaultError> {
+    let body = match combined.strip_prefix(ENVELOPE_MAGIC.as_slice()) {
+        Some(tagged) => {
+            let (version, body) = tagged
+                .split_first()
+                .ok_or_else(|| VaultError::Decryption("Data too short".into()))?;
+            if *version != ENVELOPE_VERSION {
+                return Err(VaultError::Decryption("Unsupported envelope version".into()));
+            }
+            body
+        }
+        None => combined,
+    };
+
+    if body.len() < SALT_LEN + NONCE_LEN {
+        return Err(VaultError::Decryption("Data too short".into()));
+    }
+
+    let mut salt = [0u8; SALT_LEN];
+    salt.copy_from_slice(&body[..SALT_LEN]);
+
+    Ok(Envelope {
+        salt,
+        nonce: &body[SALT_LEN..SALT_LEN + NONCE_LEN],
+        ciphertext: &body[SALT_LEN + NONCE_LEN..],
+    })
 }
 
 /// Decrypts a Base64 payload using an already-derived MasterKey.
@@ -119,25 +180,19 @@ pub fn decrypt_with_key(
         .decode(encrypted_b64)
         .map_err(|e| VaultError::Decryption(e.to_string()))?;
 
-    if combined.len() < SALT_LEN + NONCE_LEN {
-        return Err(VaultError::Decryption("Data too short".into()));
-    }
+    let envelope = split_envelope(&combined)?;
 
-    let mut salt = [0u8; SALT_LEN];
-    salt.copy_from_slice(&combined[..SALT_LEN]);
-
-    let nonce = Nonce::try_from(&combined[SALT_LEN..SALT_LEN + NONCE_LEN])
+    let nonce = Nonce::try_from(envelope.nonce)
         .map_err(|e| VaultError::Encryption(e.to_string()))?;
-    let ciphertext = &combined[SALT_LEN + NONCE_LEN..];
 
     let cipher = Aes256Gcm::new_from_slice(key.as_bytes())
         .map_err(|e| VaultError::Decryption(e.to_string()))?;
 
     let plaintext = cipher
-        .decrypt(&nonce, ciphertext)
+        .decrypt(&nonce, envelope.ciphertext)
         .map_err(|_| VaultError::AuthenticationFailed)?;
 
-    Ok((plaintext, salt))
+    Ok((plaintext, envelope.salt))
 }
 
 /// Extracts just the salt from an encrypted payload without decrypting.
@@ -147,13 +202,7 @@ pub fn extract_salt(encrypted_b64: &str) -> Result<[u8; SALT_LEN], VaultError> {
         .decode(encrypted_b64)
         .map_err(|e| VaultError::Decryption(e.to_string()))?;
 
-    if combined.len() < SALT_LEN {
-        return Err(VaultError::Decryption("Data too short".into()));
-    }
-
-    let mut salt = [0u8; SALT_LEN];
-    salt.copy_from_slice(&combined[..SALT_LEN]);
-    Ok(salt)
+    Ok(split_envelope(&combined)?.salt)
 }
 
 /// Encrypts plaintext bytes, returns a Base64 string
@@ -175,12 +224,7 @@ pub fn encrypt(master_password: &str, plaintext: &[u8]) -> Result<String, VaultE
         .encrypt(&nonce, plaintext)
         .map_err(|e| VaultError::Encryption(e.to_string()))?;
 
-    let mut combined = Vec::with_capacity(SALT_LEN + NONCE_LEN + ciphertext.len());
-    combined.extend_from_slice(&salt);
-    combined.extend_from_slice(&nonce_bytes);
-    combined.extend_from_slice(&ciphertext);
-
-    Ok(BASE64.encode(&combined))
+    Ok(encode_envelope(&salt, &nonce_bytes, &ciphertext))
 }
 
 /// Decrypts a Base64 string back to plaintext bytes
@@ -189,22 +233,18 @@ pub fn decrypt(master_password: &str, encrypted_b64: &str) -> Result<Vec<u8>, Va
         .decode(encrypted_b64)
         .map_err(|e| VaultError::Encryption(e.to_string()))?;
 
-    if combined.len() < SALT_LEN + NONCE_LEN {
-        return Err(VaultError::Decryption("Data too short".into()));
-    }
+    let envelope = split_envelope(&combined)?;
 
-    let salt = &combined[..SALT_LEN];
-    let nonce = Nonce::try_from(&combined[SALT_LEN..SALT_LEN + NONCE_LEN])
+    let nonce = Nonce::try_from(envelope.nonce)
         .map_err(|e| VaultError::Encryption(e.to_string()))?;
-    let ciphertext = &combined[SALT_LEN + NONCE_LEN..];
 
-    let key = derive_key(master_password, salt)?;
+    let key = derive_key(master_password, &envelope.salt)?;
 
     let cipher =
         Aes256Gcm::new_from_slice(&key).map_err(|e| VaultError::Encryption(e.to_string()))?;
 
     let plaintext = cipher
-        .decrypt(&nonce, ciphertext)
+        .decrypt(&nonce, envelope.ciphertext)
         .map_err(|_| VaultError::AuthenticationFailed)?;
 
     Ok(plaintext)
@@ -257,6 +297,58 @@ mod tests {
 
         assert_eq!(secret_data.to_vec(), decrypted);
         assert_eq!(salt, extracted_salt);
+    }
+
+    #[test]
+    fn test_envelope_carries_magic_and_version() {
+        let encrypted = encrypt("envelope-password", b"payload").unwrap();
+        let raw = BASE64.decode(&encrypted).unwrap();
+
+        assert_eq!(&raw[..4], b"LKRV", "the blob must start with the magic");
+        assert_eq!(raw[4], 2, "the current envelope version");
+        assert_eq!(
+            raw.len(),
+            5 + SALT_LEN + NONCE_LEN + 7 + 16,
+            "header + salt + nonce + ciphertext + tag"
+        );
+    }
+
+    #[test]
+    fn test_unknown_envelope_version_is_rejected() {
+        let password = "envelope-password";
+        let mut raw = BASE64.decode(encrypt(password, b"payload").unwrap()).unwrap();
+        raw[4] = 9; // a version this build does not implement
+
+        let error = decrypt(password, &BASE64.encode(&raw)).unwrap_err();
+
+        assert!(
+            matches!(error, VaultError::Decryption(_)),
+            "an unknown envelope version must be refused, not guessed: {error:?}"
+        );
+        assert_eq!(error.to_string(), "Decryption failed", "generic over IPC");
+    }
+
+    #[test]
+    fn test_untagged_v1_blob_decrypts_and_yields_its_salt() {
+        // A blob written before the envelope tag: salt ‖ nonce ‖ ciphertext.
+        let password = "legacy-password";
+        let plaintext = b"legacy payload";
+        let salt = [7u8; SALT_LEN];
+        let nonce_bytes = [9u8; NONCE_LEN];
+
+        let key = derive_key(password, &salt).unwrap();
+        let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
+        let nonce = Nonce::try_from(nonce_bytes.as_slice()).unwrap();
+        let ciphertext = cipher.encrypt(&nonce, &plaintext[..]).unwrap();
+
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&salt);
+        raw.extend_from_slice(&nonce_bytes);
+        raw.extend_from_slice(&ciphertext);
+        let legacy = BASE64.encode(&raw);
+
+        assert_eq!(decrypt(password, &legacy).unwrap(), plaintext);
+        assert_eq!(extract_salt(&legacy).unwrap(), salt);
     }
 
     #[test]
@@ -336,6 +428,6 @@ mod tests {
         assert_ne!(enc_a, enc_b, "each nonce must be fresh");
 
         let raw = BASE64.decode(enc_a).unwrap();
-        assert_eq!(raw.len(), SALT_LEN + NONCE_LEN + 5 + 16);
+        assert_eq!(raw.len(), 5 + SALT_LEN + NONCE_LEN + 5 + 16);
     }
 }

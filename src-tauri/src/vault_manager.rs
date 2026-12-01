@@ -1119,6 +1119,48 @@ mod tests {
         std::fs::write(vaults_dir.join(format!("{}.vault", vault_id)), encrypted).unwrap();
     }
 
+    use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+
+    #[test]
+    fn test_untagged_vault_opens_untouched_and_upgrades_on_save() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+        manager.lock_vault(None);
+
+        let path = temp_dir.join("vaults").join(format!("{}.vault", vault.id));
+        let tagged = std::fs::read_to_string(&path).unwrap();
+        // A pre-tag file is the tagged blob minus the five-byte header.
+        let untagged = BASE64.encode(&BASE64.decode(&tagged).unwrap()[5..]);
+        std::fs::write(&path, &untagged).unwrap();
+
+        // A read opens it and leaves the file alone.
+        manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), untagged);
+
+        manager
+            .add_item(
+                vault.id,
+                Some("added".to_string()),
+                None,
+                crate::NewItemData::Account(crate::AccountData {
+                    username: "user".to_string(),
+                    email: None,
+                }),
+                Some(vec![crate::SecretInput::new(
+                    SECRET_FIELD_PASSWORD,
+                    "secret123".to_string(),
+                )]),
+            )
+            .unwrap();
+        manager.flush_vault(vault.id).unwrap();
+
+        let saved = BASE64.decode(std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(&saved[..4], b"LKRV", "the save must tag the envelope");
+    }
+
     #[test]
     fn test_migrates_legacy_vault_on_unlock() {
         let temp_dir = setup();

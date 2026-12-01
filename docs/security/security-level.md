@@ -49,18 +49,18 @@ installed. The bundle's only external string literals are `http://www.w3.org`
 **Status:** *assessed against L2.* The conformance sweep was re-run against `a41cde1` on 2026-11-28,
 with a release-side follow-up on 2026-11-30.
 **No ASVS level is claimed** — a compliance claim needs zero open deviations, and residual
-deviations remain (T-15 is deferred, plus 6.2.12/7.3.1/11.2.2 and the single-factor choice).
+deviations remain (T-15 is deferred, plus 6.2.12/7.3.1 and the single-factor choice).
 
 **Remediation status (2026-12-01):** all 30 findings are fixed; every finding in `findings.md` names
-its commit and tests. The checklist now stands at **94 rows met, 3 partial, 2 deviated, 6 n/a and 0
+its commit and tests. The checklist now stands at **95 rows met, 2 partial, 2 deviated, 6 n/a and 0
 unchecked**. The release-side follow-up closed T-09, 13.4.1 and 13.4.2; T-15 is deferred to a later
 change because no signing pipeline is part of this branch, and is recorded as a deviation rather than
 an unmeasured row. That is a measurement, not a relabelling: the artefacts were inspected and report
 `NotSigned`, so the control is *known unmet* (❌), not *unmeasured* (⬜). This does **not** move the
-rung: the three partial rows are 6.2.12 (bundled breach-derived dictionary, no full corpus), 7.3.1
-(renderer-reported activity) and 11.2.2 (no per-file algorithm id), and the two deviated rows are
-T-15 and the single-factor choice (6.3.3). The rung moves only when every applicable row is met or
-n/a and the residual is genuinely out of scope.
+rung: the two partial rows are 6.2.12 (bundled breach-derived dictionary, no full corpus) and 7.3.1
+(any command, including a read, refreshes the idle clock), and the two deviated rows are T-15 and the
+single-factor choice (6.3.3). The rung moves only when every applicable row is met or n/a and the
+residual is genuinely out of scope.
 
 | Rung | Meaning |
 |---|---|
@@ -87,7 +87,7 @@ re-pinned on every release.
 ## 4. Findings
 
 Across **105 checklist rows at `a41cde1`** (2026-11-28) plus the release follow-up and review fixes:
-94 met, 3 partial, 2 deviated, 6 not applicable, 0 unchecked. The release follow-up closed T-09,
+95 met, 2 partial, 2 deviated, 6 not applicable, 0 unchecked. The release follow-up closed T-09,
 13.4.1 and 13.4.2; T-15 is deferred and recorded as deviated. The original sweep against `f3d5c82` was
 40 met, 17 partial, 41 deviated, 6 not applicable, 1 unchecked.
 
@@ -127,7 +127,6 @@ deviated rows remain recorded, not hidden.
 | T-15 | deviated | **Deferred:** no signing pipeline is part of this branch. The MSI/NSIS are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
 | 6.2.12 | partial | `zxcvbn` rejects passwords below score 3 and its bundled dictionary is breach-derived, so common/breached passwords are refused offline; it is a static dictionary, not a full corpus. **Owner:** maintainer. **Revisit:** when an optional network path or a bundled offline corpus is acceptable |
 | 7.3.1 | partial | Core enforces 15 min idle, but any command refreshes the clock, including a read such as `list_vault_ids` (`commands.rs:225,233`); the renderer heartbeat is one path, not the cause, so removing it would not close the gap. A touch after expiry is refused, and the 12 h absolute cap (7.3.2) is the hard bound (`auth-policy.md` §5-6) |
-| 11.2.2 | partial | No per-file algorithm identifier, and `schema_version` sits inside the ciphertext so it cannot select a decryption algorithm; a cipher swap is a code change plus a schema migration (`crypto-inventory.md` §3) |
 | 6.3.3 | deviated | Standing deviation: one factor (the master password); the secret key is not independent possession |
 
 **Release artefacts (2026-12-01):** the audit inspected the newest row of the append-only build log
@@ -183,3 +182,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-30 | `5cba645` | Review follow-ups #89/#91/#93: no heartbeat revival of an expired session and 7.3.1 partial; `get_user` reads the requested profile; clipboard errors are generic; 91 met / 3 partial / 5 deviated / 6 n/a / 0 unchecked |
 | 2026-11-30 | `e1cb9b2` | Review follow-up #94: session clock extracted to `session.rs`; test-only unscoped reads removed from the production build; release build rebuilt at that commit |
 | 2026-12-01 | 829dfd2 | Residual review: 3.4.5 met by a runtime `Referrer-Policy`; 16.3.2/16.3.4 met by id-only denial and error-class logging (F-27 fixed); 6.2.12 partial; 94 met / 3 partial / 2 deviated / 6 n/a / 0 unchecked |
+| 2026-12-01 | `<this commit>` | #97: 11.2.2 met by a tagged envelope; pre-tag files open unchanged and upgrade on save; 95 met / 2 partial / 2 deviated / 6 n/a / 0 unchecked |

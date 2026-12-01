@@ -124,7 +124,7 @@ test names its checklist id in a comment and asserts one control.
 | `rust:session-timeout` | idle past 15 min / active past 12 h | session torn down: key and password dropped, vaults locked, clipboard cleared, active user cleared |
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
 | `rust:crypto-attrs` | Argon2 params and AEAD mode | Argon2id, m=64 MiB, t=3, p=4; AES-256-GCM |
-| `rust:format-version` | a saved vault | carries `schema_version` |
+| `rust:format-version` | a saved vault | carries the envelope tag and `schema_version` |
 | `rust:password-policy` | registration with a short/weak password | rejected (after F-18) |
 | `rust:password-verbatim` | leading/trailing spaces | preserved end to end |
 | `rust:no-rotation` | `User` shape | no expiry field |
