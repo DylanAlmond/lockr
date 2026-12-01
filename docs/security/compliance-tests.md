@@ -137,8 +137,12 @@ test names its checklist id in a comment and asserts one control.
 **Implemented:** `tests/compliance_auth.rs` covers `rust:password-policy`, `rust:login-rate-limit`,
 `rust:auth-logging` and `rust:password-verbatim`. `rust:command-bounds` and `rust:error-messages` are
 covered by the `validation` and `error` unit tests; `rust:uuid-traversal` by the `commands` and
-`vault_manager` unit tests; `rust:crypto-attrs` by the `crypto` unit tests; and the user-view half of
-`rust:secret-surface` by `models::tests::test_safe_user_omits_the_encrypted_secret_key_and_vault_ids`.
+`vault_manager` unit tests; `rust:crypto-attrs` by the `crypto` unit tests; `rust:format-version` by
+`crypto::tests::test_envelope_carries_magic_and_version`,
+`crypto::tests::test_unknown_envelope_version_is_rejected`,
+`crypto::tests::test_untagged_blob_decrypts_and_yields_its_salt` and
+`vault_manager::tests::test_untagged_vault_opens_untouched_and_upgrades_on_save`; and the user-view
+half of `rust:secret-surface` by `models::tests::test_safe_user_omits_the_encrypted_secret_key_and_vault_ids`.
 The managers are not exposed to integration tests, so a unit test may pin an id when the path is
 private.
 

@@ -38,21 +38,27 @@ master password ─── Argon2id(…, profile salt) ─→ profile key ─→ 
 
 `Base64("LKRV" ‖ version(1) ‖ salt(32) ‖ nonce(12) ‖ ciphertext)`
 
-The four-byte magic and the version byte (currently `2`) are the envelope tag.
-They are the only plaintext in the file, and they decide how the body is read:
-version `2` is AES-256-GCM with a 32-byte salt and a 12-byte nonce. A body
-carrying the magic and an unknown version is refused rather than guessed
-(`crypto.rs` `split_envelope`).
+The magic and the version byte are the envelope tag: the only plaintext in the
+file. Version `2` is AES-256-GCM with the salt and nonce lengths above.
+`split_envelope` accepts that version and refuses any other rather than
+guessing, so a future cipher can be added as a new version without ambiguity.
+Nothing is dispatched to a second cipher today; the point is that the selector
+is outside the ciphertext, which `schema_version` — inside it — can never be.
+This reverses the earlier decision to rely on schema migration alone (ADR-0004).
 
 A file written before the tag has no magic and keeps the original
 `salt(32) ‖ nonce(12) ‖ ciphertext` layout. The reader falls back to it, and the
-next save writes the tagged form; there is no eager rewrite, so a read never
-changes an old file.
+next save writes the tagged form. A read never rewrites the vault file itself;
+a payload that still needs a schema migration does take its `.vault.OLD` backup
+at unlock, as ADR-0001 specifies, independently of the envelope.
+
+The fallback has one ambiguity worth recording: a pre-tag blob whose random salt
+begins with `LKRV` followed by `0x02` would be read as a tagged blob and fail
+authentication — a 2⁻⁴⁰ chance per file. That is the price of not carrying a
+tag in the old format.
 
 The decrypted payload carries a `schema_version` (currently 2), which describes
-the JSON, not the envelope. Because the tag sits outside the ciphertext, a
-future cipher can be dispatched on it without decrypting first — the payload
-version alone could not do that. ADR-0001 covers the schema.
+the JSON, not the envelope.
 
 ## 4. Parameters and rationale
 
@@ -71,7 +77,7 @@ implemented as `crypto::tests::rust_crypto_attrs_match_the_inventory`.
 
 The envelope is pinned by `test_envelope_carries_magic_and_version`; the legacy
 format and unknown-version handling by
-`test_untagged_v1_blob_decrypts_and_yields_its_salt` and
+`test_untagged_blob_decrypts_and_yields_its_salt` and
 `test_unknown_envelope_version_is_rejected`; the no-rewrite-on-read rule and the
 save-side upgrade by
 `vault_manager::tests::test_untagged_vault_opens_untouched_and_upgrades_on_save`

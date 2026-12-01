@@ -523,7 +523,8 @@ a reasonable choice; it is recorded here rather than in a document a reviewer ca
 **Evidence:** `crypto.rs:43-57,95`; `vault_manager.rs` save/load; `ADR-0001`.
 **Fix:** applied in `9732f62` — `crypto-inventory.md` lists every primitive, parameter, key use, the
 key hierarchy, the file format and the no-algorithm-id choice. `static:deps-crypto` asserts that
-`argon2` and `aes-gcm` resolve in the lockfile.
+`argon2` and `aes-gcm` resolve in the lockfile. The envelope now carries a format tag (#97, ADR-0004),
+so 11.2.2 is met rather than partial.
 **Status:** fixed.
 
 ### F-23 — Per-tier protection requirements are incomplete · P3

@@ -1123,6 +1123,8 @@ mod tests {
 
     #[test]
     fn test_untagged_vault_opens_untouched_and_upgrades_on_save() {
+        // rust:format-version — a read leaves the file byte-identical; a save
+        // tags it.
         let temp_dir = setup();
         let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
         let vault = manager

@@ -31,6 +31,14 @@ The name under which a single secret value is stored for an item — for example
 
 The version stamp on a vault's on-disk format (`schema_version`). It tells the app which shape the decrypted vault content has, so old files can be recognized and migrated instead of failing to parse. Files written before versioning existed omit the field and default to version 1.
 
+## Envelope
+
+The outer, always-plaintext frame of a vault or profile blob: `Base64("LKRV" ‖ version ‖ salt ‖ nonce ‖ ciphertext)`. The magic and version are the only bytes readable without a key (ADR-0004). Files written before the tag have no envelope and keep the bare `salt ‖ nonce ‖ ciphertext` layout.
+
+## Envelope Version
+
+The one-byte version inside the envelope tag (currently `2`). It selects how the body is read — version 2 is AES-256-GCM — and is distinct from the [Schema Version](#schema-version), which describes the decrypted JSON. The reader refuses a version it does not implement rather than guessing.
+
 ## Session
 
 The in-memory state between login and logout: the active user, the cached master password and secret key, and the unlocked vaults. A session ends at logout, at user deletion, at the start of any successful login or registration (a rejected registration leaves the current session intact), and when the idle (15 min) or absolute (12 h) timeout expires (`auth-policy.md`). Switching users never leaves the previous session's vaults unlocked. Ending a session flushes unsaved changes (best-effort when a timeout forces it), drops every unlocked vault, zeroizes the cached password and secret key, and clears the clipboard.

@@ -38,10 +38,10 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Date | 2026-11-30 |
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
-| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 115 passed (111 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
+| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 119 passed (115 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
 | Release artefacts | Unsigned MSI + NSIS; the audited build is the newest row of the append-only build log in `release-verification.md` §1. Both `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
-| Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 23/0/0/1/0 · g3 13/0/0/0/0 · g4 12/2/1/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 7/0/0/0/0 — **total ✅ 94 · ⚠️ 3 · ❌ 2 · ➖ 6 · ⬜ 0** |
+| Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 23/0/0/1/0 · g3 13/0/0/0/0 · g4 12/2/1/0/0 · g5 13/0/0/2/0 · g6 8/0/0/0/0 · g7 7/0/0/0/0 — **total ✅ 95 · ⚠️ 2 · ❌ 2 · ➖ 6 · ⬜ 0** |
 
 ---
 
@@ -158,7 +158,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 5.4.1 | Download filenames validated or app-generated | `manual:no export/download feature in 1.2.0` | ➖ | Import/export are disabled "coming soon" in Settings |
 | 11.1.2 | Cryptographic inventory lists keys, algorithms, uses | `manual:document review (crypto inventory)` | ✅ | `crypto-inventory.md` lists primitives, parameters, key hierarchy, uses and the file format (F-22, `9732f62`) |
 | 11.2.1 | Industry-validated crypto implementations | `static:deps-crypto` | ✅ | `argon2` 0.5 and `aes-gcm` 0.11, both maintained RustCrypto crates |
-| 11.2.2 | Crypto agility: algorithms/keys can be swapped | `rust:format-version` | ✅ | The envelope is `Base64("LKRV" ‖ version(1) ‖ salt ‖ nonce ‖ ciphertext)`, so the cipher is selected by the tag before decryption; a pre-tag file still opens and upgrades on its next save (`crypto.rs` `split_envelope`). Pinned by `test_envelope_carries_magic_and_version`, `test_unknown_envelope_version_is_rejected`, `test_untagged_v1_blob_decrypts_and_yields_its_salt` and `test_untagged_vault_opens_untouched_and_upgrades_on_save` (`crypto-inventory.md` §3) |
+| 11.2.2 | Crypto agility: algorithms/keys can be swapped | `rust:format-version` | ✅ | The envelope carries `"LKRV"` + a version byte outside the ciphertext; the reader accepts version 2 and refuses unknown versions rather than guessing, so a new cipher can be added as a version without ambiguity (`crypto.rs` `split_envelope`; `crypto-inventory.md` §3, ADR-0004). A pre-tag file opens unchanged and is tagged by its next save. Pinned by `test_envelope_carries_magic_and_version`, `test_unknown_envelope_version_is_rejected`, `test_untagged_blob_decrypts_and_yields_its_salt` and `test_untagged_vault_opens_untouched_and_upgrades_on_save` |
 | 11.3.2 | Approved ciphers and modes (AEAD) | `rust:crypto-attrs` | ✅ | AES-256-GCM, fresh 12-byte nonce per encryption (`crypto.rs:91,94`; `test_fresh_nonce_each_encryption`). Pinned by `rust_crypto_attrs_match_the_inventory` |
 | 11.4.1 | Approved hash functions | `rust:crypto-attrs` | ✅ | Argon2id v0x13 is the only password-hashing primitive; no `md5`/`sha1` crate resolves and no MD5/SHA-1 call exists in `src-tauri` (E0 search). `rust_crypto_attrs_match_the_inventory` pins the algorithm and version |
 | 11.4.2 | Passwords stored with a computationally intensive KDF | `rust:crypto-attrs` | ✅ | Argon2id v0x13, m=64 MiB, t=3, p=4 — above the OWASP minimum (`crypto.rs:43-51`). Pinned by `rust_crypto_attrs_match_the_inventory` |

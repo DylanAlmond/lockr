@@ -12,8 +12,7 @@ pub const SALT_LEN: usize = 32;
 pub const NONCE_LEN: usize = 12;
 
 /// Envelope tag written ahead of the salt: `"LKRV" ‖ version`. A blob without
-/// it is a pre-tag (v1) file and stays readable. See
-/// `docs/security/crypto-inventory.md` §3.
+/// it predates the tag and stays readable. See `docs/adr/0004-tag-the-blob-envelope.md`.
 pub const ENVELOPE_MAGIC: [u8; 4] = *b"LKRV";
 pub const ENVELOPE_VERSION: u8 = 2;
 
@@ -169,6 +168,20 @@ fn split_envelope(combined: &[u8]) -> Result<Envelope<'_>, VaultError> {
     })
 }
 
+/// Decrypts one envelope with a raw key. Shared by the password and cached-key
+/// paths so the AEAD choice and its error mapping live in one place.
+fn open_envelope(key: &[u8], envelope: &Envelope<'_>) -> Result<Vec<u8>, VaultError> {
+    let nonce = Nonce::try_from(envelope.nonce)
+        .map_err(|e| VaultError::Encryption(e.to_string()))?;
+
+    let cipher =
+        Aes256Gcm::new_from_slice(key).map_err(|e| VaultError::Decryption(e.to_string()))?;
+
+    cipher
+        .decrypt(&nonce, envelope.ciphertext)
+        .map_err(|_| VaultError::AuthenticationFailed)
+}
+
 /// Decrypts a Base64 payload using an already-derived MasterKey.
 /// Returns `(plaintext, salt)` so the caller can cache the salt for
 /// future `encrypt_with_key` calls.
@@ -182,17 +195,7 @@ pub fn decrypt_with_key(
 
     let envelope = split_envelope(&combined)?;
 
-    let nonce = Nonce::try_from(envelope.nonce)
-        .map_err(|e| VaultError::Encryption(e.to_string()))?;
-
-    let cipher = Aes256Gcm::new_from_slice(key.as_bytes())
-        .map_err(|e| VaultError::Decryption(e.to_string()))?;
-
-    let plaintext = cipher
-        .decrypt(&nonce, envelope.ciphertext)
-        .map_err(|_| VaultError::AuthenticationFailed)?;
-
-    Ok((plaintext, envelope.salt))
+    Ok((open_envelope(key.as_bytes(), &envelope)?, envelope.salt))
 }
 
 /// Extracts just the salt from an encrypted payload without decrypting.
@@ -235,19 +238,9 @@ pub fn decrypt(master_password: &str, encrypted_b64: &str) -> Result<Vec<u8>, Va
 
     let envelope = split_envelope(&combined)?;
 
-    let nonce = Nonce::try_from(envelope.nonce)
-        .map_err(|e| VaultError::Encryption(e.to_string()))?;
-
     let key = derive_key(master_password, &envelope.salt)?;
 
-    let cipher =
-        Aes256Gcm::new_from_slice(&key).map_err(|e| VaultError::Encryption(e.to_string()))?;
-
-    let plaintext = cipher
-        .decrypt(&nonce, envelope.ciphertext)
-        .map_err(|_| VaultError::AuthenticationFailed)?;
-
-    Ok(plaintext)
+    open_envelope(&key, &envelope)
 }
 
 #[cfg(test)]
@@ -301,6 +294,7 @@ mod tests {
 
     #[test]
     fn test_envelope_carries_magic_and_version() {
+        // rust:format-version — every save writes the tagged envelope.
         let encrypted = encrypt("envelope-password", b"payload").unwrap();
         let raw = BASE64.decode(&encrypted).unwrap();
 
@@ -315,6 +309,7 @@ mod tests {
 
     #[test]
     fn test_unknown_envelope_version_is_rejected() {
+        // rust:format-version — an unimplemented version is refused, not guessed.
         let password = "envelope-password";
         let mut raw = BASE64.decode(encrypt(password, b"payload").unwrap()).unwrap();
         raw[4] = 9; // a version this build does not implement
@@ -329,8 +324,9 @@ mod tests {
     }
 
     #[test]
-    fn test_untagged_v1_blob_decrypts_and_yields_its_salt() {
-        // A blob written before the envelope tag: salt ‖ nonce ‖ ciphertext.
+    fn test_untagged_blob_decrypts_and_yields_its_salt() {
+        // rust:format-version — a blob written before the tag still opens.
+        // Format: salt ‖ nonce ‖ ciphertext, as the app wrote it before #97.
         let password = "legacy-password";
         let plaintext = b"legacy payload";
         let salt = [7u8; SALT_LEN];
