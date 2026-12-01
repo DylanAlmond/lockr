@@ -550,6 +550,16 @@ impl UserManager {
     }
 
     fn save_user(&self, user: &User) -> Result<(), VaultError> {
+        let result = self.save_user_inner(user);
+        if let Err(error) = &result {
+            if let Some(class) = error.unexpected_class() {
+                self.log_error(class);
+            }
+        }
+        result
+    }
+
+    fn save_user_inner(&self, user: &User) -> Result<(), VaultError> {
         let path = self
             .active_path
             .as_ref()

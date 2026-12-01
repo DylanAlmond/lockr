@@ -90,13 +90,9 @@ impl ManagerState {
     /// vaults unlocked or credentials cached.
     fn end_session(&mut self) -> Result<(), VaultError> {
         // Persist every unlocked vault, not only the active user's: the
-        // session is ending and all RAM state must reach disk first.
+        // session is ending and all RAM state must reach disk first. The
+        // vault manager already logs a failure class at the save boundary.
         let flush = self.vault_manager.flush_all();
-        if let Err(error) = &flush {
-            if let Some(class) = error.unexpected_class() {
-                self.user_manager.log_error(class);
-            }
-        }
         self.teardown_session();
         flush
     }
