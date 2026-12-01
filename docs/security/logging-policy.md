@@ -7,19 +7,23 @@ Decision record for F-27.
 
 `auth.log` in the app data directory records one line per event:
 
-```
+```text
 <timestamp> registered user=<id>
 <timestamp> login_success user=<id>
 <timestamp> login_failed user=<id>
 <timestamp> login_blocked user=<id>
 <timestamp> reauth_failed user=<id>
 <timestamp> reauth_blocked user=<id>
+<timestamp> denied user=<id> vault=<id>
+<timestamp> error class=<io|serde|encryption|decryption>
 ```
 
-- Contains identifiers and timestamps only — never a password, key, secret,
-  item name or filesystem path.
-- Append-only, best-effort: a logging failure never blocks authentication.
-- The User can read it to see that someone tried their master password.
+- Contains identifiers, event names and error classes only — never a password,
+  key, secret, item name, payload or filesystem path.
+- Append-only, best-effort: a logging failure never blocks authentication or a
+  vault operation.
+- The User can read it to see that someone tried their master password or a
+  vault they do not own.
 - An attempt for an unknown user id returns before decryption and is not
   recorded; only registered-user attempts are counted and logged.
 
@@ -28,20 +32,22 @@ Decision record for F-27.
 | Event | Why not |
 |---|---|
 | Item reads, writes, deletes, moves | No log sink; the vault file is the record |
-| Authorisation denials (ownership/throttle) | The denial is returned to the caller; logging it would add a second identifier store |
-| Unexpected errors (I/O, serialization) | The UI gets a generic message; the path/parser detail stays in `Debug` and is not written anywhere |
 | IPC payloads | Would risk secret values |
 | Telemetry / analytics | None; the app makes no outbound request |
 
+Authorisation denials and unexpected errors **are** logged, as ids and classes
+only (`denied`, `error class=`). The detail that would make a denial or error
+useful to an attacker — the path, the identifier in the error, the payload —
+stays out of the log.
+
 ## 3. Consequences
 
-- **No post-incident forensics beyond authentication attempts.** If a vault is
-  tampered with on disk, the app does not record when or by whom.
-- **No operational error log.** A failed save surfaces to the User; a failure
-  after the UI has moved on is not retained.
-- **The log is local and unencrypted.** It contains user ids and timestamps,
-  which are T2 metadata; it must not be added to a backup or sync path without
-  review.
+- **Forensics cover authentication, denials and error classes.** If a vault is
+  tampered with on disk, the app records the resulting parse/decrypt failure but
+  not who caused it or which item was touched.
+- **The log is local and unencrypted.** It contains user ids, vault ids and
+  timestamps, which are T2 metadata; it must not be added to a backup or sync
+  path without review.
 
 These are accepted for a local-first, single-user-at-a-time desktop app. If a
 sync, updater or multi-user feature lands, this decision must be revisited.

@@ -129,7 +129,7 @@ test names its checklist id in a comment and asserts one control.
 | `rust:password-verbatim` | leading/trailing spaces | preserved end to end |
 | `rust:no-rotation` | `User` shape | no expiry field |
 | `rust:login-rate-limit` | repeated failures | backoff after N (after F-15) |
-| `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
+| `rust:auth-logging` | success, failure, denial, error class | one record each; ids and classes only (after F-27) |
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
 | `rust:command-bounds` | strings beyond the per-field maximum | rejected (after F-17) |
@@ -169,8 +169,8 @@ in `security-level.md`.
 | T-15 | Deferred; installer signing needs a signed release artefact and is not part of this branch |
 | 13.4.1 | Manual: the MSI payload was inspected with `msiexec /a` (2026-11-30); the result is `lockr.exe` only |
 | 13.4.2 / T-09 | Manual: devtools absence is confirmed by launching a release build (2026-11-30) |
-| 3.4.5 | Tauri 2.11 cannot set `Referrer-Policy`; the residual is argued, not tested |
-| 14.3.2 | No sensitive HTTP response exists to mark `no-store` |
+| 3.4.5 | Automated: `static:headers` asserts the runtime `Referrer-Policy`/`Cache-Control` hook |
+| 14.3.2 | No sensitive HTTP response exists to mark `no-store`; the header is set anyway |
 | 12.3.2 | No external TLS call exists |
 | 5.4.1 | No export/download feature exists |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |

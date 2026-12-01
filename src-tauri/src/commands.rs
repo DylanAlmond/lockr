@@ -92,6 +92,11 @@ impl ManagerState {
         // Persist every unlocked vault, not only the active user's: the
         // session is ending and all RAM state must reach disk first.
         let flush = self.vault_manager.flush_all();
+        if let Err(error) = &flush {
+            if let Some(class) = error.unexpected_class() {
+                self.user_manager.log_error(class);
+            }
+        }
         self.teardown_session();
         flush
     }
@@ -234,6 +239,7 @@ impl ManagerState {
         if self.user_manager.owns_vault(vault_id)? {
             Ok(())
         } else {
+            self.user_manager.log_denied(&vault_id);
             Err(VaultError::Unauthorised)
         }
     }
@@ -265,6 +271,7 @@ impl ManagerState {
 
         if let Some(vault_id) = filter.vault_id {
             if !owned.contains(&vault_id) {
+                self.user_manager.log_denied(&vault_id);
                 return Err(VaultError::Unauthorised);
             }
         }
@@ -950,15 +957,23 @@ mod tests {
 
     #[test]
     fn test_require_owned_vault_rejects_an_unowned_vault_id() {
-        let (state, owned, _) = setup();
+        let (state, owned, temp_dir) = setup();
 
         state.require_owned_vault(owned).unwrap();
 
-        let result = state.require_owned_vault(Uuid::new_v4());
+        let foreign = Uuid::new_v4();
+        let result = state.require_owned_vault(foreign);
         assert!(
             matches!(result, Err(VaultError::Unauthorised)),
             "got {result:?}"
         );
+
+        // rust:auth-logging — the denial is recorded with ids only.
+        let log = std::fs::read_to_string(temp_dir.join("auth.log")).unwrap();
+        assert!(log.contains("denied user="), "got: {log}");
+        assert!(log.contains(&format!("vault={foreign}")), "got: {log}");
+
+        std::fs::remove_dir_all(temp_dir).ok();
     }
 
     #[test]

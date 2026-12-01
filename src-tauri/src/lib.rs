@@ -3,6 +3,7 @@ mod commands;
 mod crypto;
 mod error;
 mod icons;
+mod logging;
 mod models;
 mod session;
 pub mod user_manager;
@@ -36,6 +37,31 @@ pub fn run() {
             // Bundle them into our shared state
             app.manage(Mutex::new(ManagerState::new(vault_manager, user_manager)));
             commands::spawn_session_monitor(app.handle().clone());
+
+            // The window is created here, not by the config (`create: false`),
+            // so response headers can be added: `app.security.headers` is a
+            // closed set in Tauri 2.11 and has no `Referrer-Policy` or
+            // `Cache-Control` field.
+            let window_config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .expect("one window is configured")
+                .clone();
+            tauri::WebviewWindowBuilder::from_config(app, &window_config)?
+                .on_web_resource_request(|_request, response| {
+                    let headers = response.headers_mut();
+                    headers.insert(
+                        tauri::http::header::REFERRER_POLICY,
+                        tauri::http::HeaderValue::from_static("no-referrer"),
+                    );
+                    headers.insert(
+                        tauri::http::header::CACHE_CONTROL,
+                        tauri::http::HeaderValue::from_static("no-store"),
+                    );
+                })
+                .build()?;
 
             Ok(())
         })

@@ -86,15 +86,20 @@ cannot set either** through `app.security.headers`: `HeaderConfig` is a closed s
 (`additionalProperties: false`) and contains neither name. Writing them would make the config
 schema-invalid.
 
-Substitutes, and why the underlying requirements are still met:
+Both are set at runtime instead: the window is declared with `create: false` and built in
+`lib.rs` with `on_web_resource_request`, which adds `Referrer-Policy: no-referrer` and
+`Cache-Control: no-store` to every `tauri:` response. `static:headers` asserts that the hook is
+present. If the window is ever created from config again, both rows revert to their earlier
+statuses.
 
-- **ASVS 3.4.5 (referrer policy)** — residual referrer egress requires an outbound request. With
-  `connect-src` and `img-src` closed and the opener capability removed (§4), the renderer has no
-  path to make one. The requirement is met by exclusion rather than by a header. Record it that way
-  in the checklist; do not record it as satisfied by configuration.
-- **ASVS 14.3.2 (anti-caching)** — the custom protocol serves only static bundle assets. Vault data
-  reaches the renderer over IPC, which is not an HTTP cache participant. No sensitive response
-  exists to mark `no-store`. Record as not applicable, with that reason.
+The exclusion argument still holds as defence in depth: `connect-src` and `img-src` are closed and
+the opener capability is removed (§4), so the renderer has no path to make a request that could
+carry a referrer.
+
+- **ASVS 3.4.5 (referrer policy)** — **met** by the runtime header on every `tauri:` response.
+- **ASVS 14.3.2 (anti-caching)** — still **not applicable**: the custom protocol serves only static
+  bundle assets, and vault data reaches the renderer over IPC, which is not an HTTP cache
+  participant. `Cache-Control: no-store` is set anyway as defence in depth.
 
 If a custom protocol handler is ever added that serves vault-derived bytes, both rows must be
 revisited immediately.

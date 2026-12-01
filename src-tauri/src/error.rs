@@ -42,6 +42,23 @@ pub enum VaultError {
     Validation(String),
 }
 
+impl VaultError {
+    /// The class of an unexpected failure, for the operational log.
+    ///
+    /// `None` for errors the caller can act on (validation, authentication,
+    /// not-found, lock, authorisation): those are expected and already
+    /// surfaced to the UI.
+    pub fn unexpected_class(&self) -> Option<&'static str> {
+        match self {
+            VaultError::Io(_) => Some("io"),
+            VaultError::Serialization(_) => Some("serde"),
+            VaultError::Encryption(_) => Some("encryption"),
+            VaultError::Decryption(_) => Some("decryption"),
+            _ => None,
+        }
+    }
+}
+
 // Tauri requires errors returned from commands to be serializable.
 // This converts any VaultError into a generic, non-leaking string.
 impl serde::Serialize for VaultError {

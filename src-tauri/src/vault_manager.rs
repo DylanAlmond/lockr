@@ -237,11 +237,36 @@ impl VaultManager {
     /// Load vault file from disk, derive master key (Argon2id — expensive),
     /// cache it, and decrypt the vault contents.
     ///
+    /// The app data directory (the parent of `vaults/`).
+    fn log_dir(&self) -> &Path {
+        self.vaults_dir.parent().unwrap_or(&self.vaults_dir)
+    }
+
+    /// Record the class of an unexpected failure. Best-effort, no detail.
+    fn log_unexpected(&self, error: &VaultError) {
+        if let Some(class) = error.unexpected_class() {
+            crate::logging::error(self.log_dir(), class);
+        }
+    }
+
     /// Pre-versioning (v1) accounts-only files are migrated here: the raw
     /// file is backed up to `<id>.vault.OLD`, the accounts are transformed
     /// into items, and the vault is marked dirty so the next save persists
     /// the versioned format.
     pub fn unlock_vault(
+        &mut self,
+        vault_id: VaultId,
+        master_password: &str,
+        secret_key: &[u8],
+    ) -> Result<Vault, VaultError> {
+        let result = self.unlock_vault_inner(vault_id, master_password, secret_key);
+        if let Err(error) = &result {
+            self.log_unexpected(error);
+        }
+        result
+    }
+
+    fn unlock_vault_inner(
         &mut self,
         vault_id: VaultId,
         master_password: &str,
@@ -321,6 +346,14 @@ impl VaultManager {
     /// Save a specific vault to disk using its cached master key.
     /// This is FAST. no Argon2id, just AES-GCM + disk write.
     fn save_vault(&mut self, vault_id: VaultId) -> Result<(), VaultError> {
+        let result = self.save_vault_inner(vault_id);
+        if let Err(error) = &result {
+            self.log_unexpected(error);
+        }
+        result
+    }
+
+    fn save_vault_inner(&mut self, vault_id: VaultId) -> Result<(), VaultError> {
         // Borrow immutably to read data needed for encryption
         let (_, encrypted) = {
             let uv = self
@@ -1225,6 +1258,10 @@ mod tests {
             .join("vaults")
             .join(format!("{}.vault.OLD", vault_id))
             .exists());
+
+        // rust:auth-logging — the failure class is logged, not the detail.
+        let log = std::fs::read_to_string(temp_dir.join("auth.log")).unwrap();
+        assert!(log.contains("error class=serde"), "got: {log}");
     }
 
     #[test]

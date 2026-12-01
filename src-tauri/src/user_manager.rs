@@ -2,7 +2,6 @@ use argon2::password_hash::rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    io::Write,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -213,14 +212,21 @@ impl UserManager {
     /// Append one authentication event to `auth.log`. Best-effort and never
     /// contains secret material.
     fn log_auth_event(&self, event: &str, user: &UserId) {
-        let timestamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-        let line = format!("{timestamp} {event} user={user}\n");
+        crate::logging::event(&self.app_data_dir, event, &user.to_string());
+    }
 
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.app_data_dir.join("auth.log"))
-            .and_then(|mut file| file.write_all(line.as_bytes()));
+    /// Record a denied ownership check. Ids only, no paths or values.
+    pub fn log_denied(&self, vault: &VaultId) {
+        let user = self
+            .active_user_id
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| "none".to_string());
+        crate::logging::denied(&self.app_data_dir, &user, &vault.to_string());
+    }
+
+    /// Record the class of an unexpected error (no path, identifier or payload).
+    pub fn log_error(&self, class: &str) {
+        crate::logging::error(&self.app_data_dir, class);
     }
 
     fn check_login_allowed(&self, id: &UserId) -> Result<(), VaultError> {

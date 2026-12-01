@@ -4,7 +4,7 @@
 // failure. Ids match the rows in docs/security/compliance-tests.md.
 
 import assert from 'node:assert/strict';
-import { readJson } from './lib.mjs';
+import { readJson, readText } from './lib.mjs';
 
 const config = readJson('src-tauri', 'tauri.conf.json');
 const security = config.app?.security ?? {};
@@ -89,6 +89,19 @@ export const checks = [
       assert.ok(
         (headers['Permissions-Policy'] ?? '').includes('camera=()'),
         'Permissions-Policy must deny camera'
+      );
+
+      // `app.security.headers` is a closed set in Tauri 2.11 and has no
+      // Referrer-Policy/Cache-Control field, so those two are added at
+      // runtime when the window is created.
+      const lib = readText('src-tauri', 'src', 'lib.rs');
+      assert.ok(
+        lib.includes('REFERRER_POLICY') && lib.includes('no-referrer'),
+        'Referrer-Policy: no-referrer must be set on tauri: responses'
+      );
+      assert.ok(
+        lib.includes('CACHE_CONTROL') && lib.includes('no-store'),
+        'Cache-Control: no-store must be set on tauri: responses'
       );
     },
   },

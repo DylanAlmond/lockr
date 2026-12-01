@@ -16,8 +16,8 @@ Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), a
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
 **State: complete.** All seven sweep groups are recorded, and every finding is dispositioned:
-**29 fixed, 1 accepted (F-27), 0 open.** Each finding's `Status` names the commit, the tests that pin
-it, or the reason the residual is accepted.
+**30 fixed, 0 accepted, 0 open.** Each finding's `Status` names the commit and the tests that pin
+it.
 
 ---
 
@@ -462,13 +462,13 @@ session lifetime. Without it, F-18 and F-19 cannot be judged as defects rather t
 and lock triggers, and session lifetime.
 **Status:** fixed.
 
-### Two standing deviations, not new findings
+### One standing deviation and one partial
 
-- **6.2.12 (breached-password check)** — a breach lookup needs a call to a corpus the app does not
-  ship. Bundling one adds tens of megabytes and a second data store to keep current, contrary to the
-  local-first premise. Recorded in `security-level.md` §4 as a standing deviation.
-  **Owner:** the maintainer. **Revisit:** when the app gains an optional network path, or when a
-  bundled offline corpus becomes an acceptable trade.
+- **6.2.12 (breached-password check)** — `zxcvbn` rejects passwords below score 3 and its bundled
+  dictionary is derived from breach corpora, so common/breached passwords are refused offline.
+  Recorded in `security-level.md` §4 as **partial**: a static dictionary, not a full corpus.
+  **Owner:** the maintainer. **Revisit:** when an optional network path or a bundled corpus is
+  acceptable.
 - **6.3.3 (MFA)** — the only factor is the master password; the secret key is encrypted under it and
   is not independent possession. Recorded in `security-level.md` §4, *6.3.3 in plain words*.
 
@@ -671,15 +671,13 @@ policy saying so, and no way for a User to see that someone tried their master p
 
 **Evidence:** no `log`/`tracing` dependency; only two ad-hoc prints (`commands.rs:84`,
 `user_manager.rs:59`).
-**Fix:** applied in `9732f62` — `logging-policy.md` records the auth log (registration, login
-success/failure/blocked, re-auth; identifiers only) and the deliberate decision not to log item
-operations, authorisation denials or unexpected errors, with the consequences. The ad-hoc prints are
-gone (F-29).
-**Status:** accepted (owner: DylanAlmond). Authentication events are logged, so 16.3.1 is met.
-Authorisation denials (16.3.2) and unexpected errors (16.3.4) are knowingly not logged: the app is
-local-first, and a second identifier store would add risk without a reader who can act on it. The
-consequence — no post-incident forensics beyond authentication attempts — is recorded in
-`logging-policy.md` §3. Revisit if sync, an updater or multi-user support lands.
+**Fix:** applied in `9732f62` (auth log + policy) and completed in the residual review — authorisation
+denials write `denied user=<id> vault=<id>` and unexpected I/O/parse/crypto failures write
+`error class=<class>` to `auth.log`; item operations and IPC payloads are still not logged. The
+ad-hoc prints are gone (F-29).
+**Status:** fixed. Authentication events (16.3.1), authorisation denials (16.3.2) and unexpected
+errors (16.3.4) are all logged with identifiers and classes only; `logging-policy.md` §2 records what
+is still deliberately not logged and why.
 
 ### F-29 — Error strings and debug prints leak paths and identifiers · P3
 
@@ -735,12 +733,11 @@ the threat model agree.
 ## Complete
 
 All seven sweep groups are recorded. The re-run at `a41cde1` (2026-11-28), plus the release follow-up
-on 2026-11-30, totals across 105 rows: **91 met, 3 partial, 5 deviated, 6 n/a, 0 unchecked**. The full
-set is 30 findings: one P0 (F-14), two P1 (F-09, F-12), and the rest P2/P3. 29 are fixed; F-27 is
-accepted for its deliberately unlogged authorisation denials and unexpected errors.
+and review fixes, totals across 105 rows: **94 met, 3 partial, 2 deviated, 6 n/a, 0 unchecked**. The
+full set is 30 findings: one P0 (F-14), two P1 (F-09, F-12), and the rest P2/P3. All 30 are fixed.
 
 The release follow-up closed T-09, 13.4.1 and 13.4.2 by launching the release and inspecting the MSI
 payload. T-15 is recorded as deviated and is deferred to a later change: no signing pipeline is part
-of this branch. The five deviated rows are T-15, the two standing deviations (6.2.12, 6.3.3) and the
-two deliberate logging omissions (16.3.2, 16.3.4); the three partial rows are 3.4.5, 7.3.1 and 11.2.2. See
-`security-level.md` §4 for their reasons.
+of this branch. The two deviated rows are T-15 and the single-factor choice (6.3.3); the three partial
+rows are 6.2.12 (bundled breach-derived dictionary), 7.3.1 (renderer-reported activity) and 11.2.2
+(no per-file algorithm id). See `security-level.md` §4 for their reasons.

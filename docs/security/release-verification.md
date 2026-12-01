@@ -21,6 +21,7 @@ authoritative; this table records the local build an audit checked.
 | Date | Commit | MSI (bytes) | NSIS (bytes) | Signature |
 |---|---|---|---|---|
 | 2026-11-30 | `e1cb9b2` | 4,452,352 | 3,095,064 | `NotSigned` |
+| 2026-12-01 | (this commit) | 4,481,024 | 3,114,424 | `NotSigned` |
 
 Installer formats embed build timestamps, so a size and signature identify one
 build rather than a reproducible artefact. Digests, where needed, come from the
@@ -51,8 +52,8 @@ These hold for any build of this tree, not for one build:
 
 ## 4. Manual checks and residual
 
-The release-side unchecked rows were closed on 2026-11-30 against the
-`e1cb9b2` build in §1:
+The release-side unchecked rows were closed on 2026-11-30 and re-checked against
+the 2026-12-01 build in §1:
 
 | Row | Result |
 |---|---|
@@ -62,8 +63,8 @@ The release-side unchecked rows were closed on 2026-11-30 against the
 | T-15 | **Deferred (deviated).** Unsigned artefacts; a code-signing certificate and a signed build are required. Recorded as ❌ in `audit-checklist.md`. |
 
 The audit rung stays **assessed against L2**: T-15 is deviated (deferred),
-3.4.5/7.3.1/11.2.2 are partial, and the standing policy deviations (6.2.12,
-6.3.3, 16.3.2, 16.3.4) remain. No higher claim is made.
+6.2.12/7.3.1/11.2.2 are partial, and the single-factor choice (6.3.3) remains.
+No higher claim is made.
 
 ## 5. Reproduce
 

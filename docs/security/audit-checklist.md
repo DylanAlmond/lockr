@@ -39,9 +39,9 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
 | Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 115 passed (111 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
-| Release artefacts | Unsigned MSI + NSIS; the audited build is the `e1cb9b2` row of the append-only build log in `release-verification.md` §1. Both `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
+| Release artefacts | Unsigned MSI + NSIS; the audited build is the newest row of the append-only build log in `release-verification.md` §1. Both `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
-| Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 22/1/0/1/0 · g3 13/0/0/0/0 · g4 12/1/2/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 5/0/2/0/0 — **total ✅ 91 · ⚠️ 3 · ❌ 5 · ➖ 6 · ⬜ 0** |
+| Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 23/0/0/1/0 · g3 13/0/0/0/0 · g4 12/2/1/0/0 · g5 12/1/0/2/0 · g6 8/0/0/0/0 · g7 7/0/0/0/0 — **total ✅ 94 · ⚠️ 3 · ❌ 2 · ➖ 6 · ⬜ 0** |
 
 ---
 
@@ -90,7 +90,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 3.2.2 | Text rendered with text APIs, not HTML sinks | `static:source-injection-sinks` | ✅ | Same evidence as 1.2.1 |
 | 3.4.3 | CSP sets `object-src`, `base-uri`, and an allowlist | `static:csp` | ✅ | `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, explicit source allowlists (F-01) |
 | 3.4.4 | `X-Content-Type-Options: nosniff` on responses | `static:headers` | ✅ | Header set (F-06) |
-| 3.4.5 | Referrer policy limits path/query leakage | `manual:not settable via app.security.headers in Tauri 2.11` | ⚠️ | No header is possible. Residual referrer egress is closed by `connect-src`/`img-src` and opener removal (`tauri-config-baseline.md` §3); this is a mitigated absence, not a configured control |
+| 3.4.5 | Referrer policy limits path/query leakage | `static:headers` | ✅ | `app.security.headers` has no `Referrer-Policy` field in Tauri 2.11, so the window is created in `lib.rs` with `on_web_resource_request` adding `Referrer-Policy: no-referrer` (and `Cache-Control: no-store`) to every `tauri:` response; `static:headers` asserts both |
 | 3.5.5 | `postMessage` dropped unless origin trusted and syntax valid | `static:source-postmessage` | ✅ | 0 listeners in `src/`; IPC is `invoke` only |
 | 3.7.2 | Automatic redirects only to allowlisted destinations | `static:source-navigation` | ✅ | 0 `href`/`action`/`formaction`/`window.open`; router targets are constants or encoded params |
 | 14.2.1 | Sensitive data never placed in a URL or query | `static:source-url-secrets` | ✅ | 0 secret tokens in `src/router`, `useSearch`, `useRouterHistory` |
@@ -137,7 +137,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 6.2.8 | Passwords verified exactly, no truncation/case change | `rust:password-verbatim` | ✅ | The exact string is fed to the KDF; `user_manager.login`/`decrypt_secret_key` do not trim or fold. Pinned by `rust_password_verbatim_is_preserved_end_to_end` |
 | 6.2.10 | No forced periodic credential rotation | `rust:no-rotation` | ✅ | `User` has no expiry or rotation field; no prompt exists |
 | 6.2.11 | Context-specific word list blocks guessable passwords | `rust:password-policy` | ✅ | zxcvbn inputs include the user's name and `lockr`/`vault`/`password` (`user_manager.rs:22,85-99`) (F-18) |
-| 6.2.12 | Breached-password check | `manual:standing deviation (local-first)` | ❌ | Accepted standing deviation: a breach lookup needs a corpus the app does not ship; bundling one adds size and a second data store (`security-level.md` §4). Owner: maintainer; revisit when a network path or bundled corpus is acceptable |
+| 6.2.12 | Breached-password check | `rust:password-policy` | ⚠️ | `zxcvbn` rejects anything below score 3, and its bundled dictionary is derived from breach corpora, so common/breached passwords are refused offline (`user_manager.rs:85-104`). **Residual:** a static dictionary, not a full-corpus or live lookup. Owner: maintainer; revisit when a network path or bundled corpus is acceptable |
 | 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` | ✅ | Persistent backoff, capped at 15 min (F-15) |
 | 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | Accepted standing deviation: the secret key is encrypted under the master password and is not independent possession (`security-level.md` §4, *6.3.3 in plain words*) |
 | 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | ✅ | `auth-policy.md` §3 records 15 min idle and 12 h absolute, with rationale (F-20) |
@@ -196,8 +196,8 @@ AS6).
 | 16.1.1 | A log inventory covers events, format, storage, access, retention | `manual:document review (logging policy)` | ✅ | `logging-policy.md` §1–4 records the auth-log events, format, location, reader and retention (F-27, `9732f62`) |
 | 16.2.5 | Logging of sensitive data follows its protection level | `static:source-logs` | ✅ | No secret is written to stdout, stderr or the console; `auth.log` carries identifiers and timestamps only |
 | 16.3.1 | Authentication success and failure are logged | `rust:auth-logging` | ✅ | `registered`, `login_success`, `login_failed`, `login_blocked`, `reauth_*` (`test_auth_log_records_events_without_secrets`) (F-15, F-27) |
-| 16.3.2 | Failed authorisation attempts are logged | `rust:auth-logging` + `manual:logging-policy.md §2` | ❌ | Authentication failures are logged, but ownership/authorisation denials are deliberately not logged (`logging-policy.md` §2). Accepted omission; the row is not met as written |
-| 16.3.4 | Unexpected errors and control failures are logged | `manual:document review (logging policy)` | ❌ | Unexpected I/O and serialization errors are not logged; the UI gets a generic message only (`logging-policy.md` §2). Accepted omission; the row is not met as written |
+| 16.3.2 | Failed authorisation attempts are logged | `rust:auth-logging` | ✅ | Ownership denials write `denied user=<id> vault=<id>` to `auth.log` (`commands.rs::require_owned_vault`); ids only, no paths or values. Pinned by `test_require_owned_vault_rejects_an_unowned_vault_id` |
+| 16.3.4 | Unexpected errors and control failures are logged | `rust:auth-logging` | ✅ | Unexpected I/O, parse, encryption and decryption failures write `error class=<class>` to `auth.log` at the vault save/load boundary and on session-teardown flush; the UI still gets a generic message. Pinned by `test_corrupt_vault_fails_unlock_without_modification` |
 | 16.5.1 | Generic error messages, no stack traces or secrets | `rust:error-messages` | ✅ | I/O, serialization and not-found errors Display a generic message (`test_io_display_does_not_leak_the_path`, `test_not_found_display_hides_the_identifier`) (F-29) |
 | 16.5.3 | Application fails closed on exceptions | `rust:atomic-write` | ✅ | Temp file + `sync_all` + rename (`vault_manager.rs:349`); `test_failed_save_leaves_the_existing_vault_intact`, `test_failed_rename_keeps_the_existing_vault_and_cleans_up`, `test_save_leaves_no_temp_file_and_persists_the_new_content` (F-28, `da46178`) |
 
@@ -235,3 +235,4 @@ AS6).
 | 2026-11-30 | `2d17b7e` | Review follow-ups #87/#88/#90/#92: clipboard claim matches its tests; four doc corrections; SBOM check compares parsed JSON and a CI workflow runs the suites; release build rebuilt at this commit |
 | 2026-11-30 | `5cba645` | Review follow-ups #89/#91/#93: an expired session is not revived by a heartbeat, 7.3.1 recorded as ⚠️ (renderer-extendable live clock); `get_user` builds the path from the requested id; clipboard failures cross IPC as `Clipboard unavailable`; 91 met, 3 partial, 5 deviated, 6 n/a, 0 unchecked |
 | 2026-11-30 | `e1cb9b2` | Review follow-up #94: session clock extracted to `session.rs`; test-only unscoped reads and `SafeItem::vault_id` narrowed to `#[cfg(test)]`; release build rebuilt at this commit |
+| 2026-12-01 | (this commit) | Residual review: 3.4.5 met by a runtime `Referrer-Policy`; 16.3.2/16.3.4 met by id-only denial and error-class logging (F-27 now fully fixed); 6.2.12 partial (zxcvbn's bundled breach-derived dictionary); 94 met, 3 partial, 2 deviated, 6 n/a, 0 unchecked |
