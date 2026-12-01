@@ -102,9 +102,11 @@ state.
 
 ## 6. Limits
 
-- **Activity is advisory.** A heartbeat after the idle timeout is refused, so a
-  compromised renderer cannot revive an expired session; it can still keep a
-  live one alive by reporting activity. The absolute clock is unaffected.
+- **Activity is advisory.** Any command refreshes the idle clock, including a
+  read such as `list_vault_ids` (`commands.rs:225,233`), so a compromised
+  renderer can keep a *live* session alive without the heartbeat. A touch after
+  the idle timeout is refused, so it cannot revive an expired session. The
+  absolute clock is unaffected.
 - **The throttle is a local file.** Deleting `login-throttle.dat` or moving the
   system clock can clear or shorten a block; a local actor with that access
   already has the vault files.

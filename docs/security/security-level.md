@@ -126,8 +126,8 @@ deviated rows remain recorded, not hidden.
 |---|---|---|
 | T-15 | deviated | **Deferred:** no signing pipeline is part of this branch. The MSI/NSIS are unsigned; a code-signing certificate and a signed build are required (`release-verification.md` §2) |
 | 6.2.12 | partial | `zxcvbn` rejects passwords below score 3 and its bundled dictionary is breach-derived, so common/breached passwords are refused offline; it is a static dictionary, not a full corpus. **Owner:** maintainer. **Revisit:** when an optional network path or a bundled offline corpus is acceptable |
-| 7.3.1 | partial | Core enforces 15 min idle, but the renderer heartbeat can keep a *live* session alive; a heartbeat after expiry is refused, and the 12 h absolute cap (7.3.2) is the hard bound (`auth-policy.md` §5-6) |
-| 11.2.2 | partial | No per-file algorithm identifier; a cipher swap is a schema migration (`crypto-inventory.md` §3) |
+| 7.3.1 | partial | Core enforces 15 min idle, but any command refreshes the clock, including a read such as `list_vault_ids` (`commands.rs:225,233`); the renderer heartbeat is one path, not the cause, so removing it would not close the gap. A touch after expiry is refused, and the 12 h absolute cap (7.3.2) is the hard bound (`auth-policy.md` §5-6) |
+| 11.2.2 | partial | No per-file algorithm identifier, and `schema_version` sits inside the ciphertext so it cannot select a decryption algorithm; a cipher swap is a code change plus a schema migration (`crypto-inventory.md` §3) |
 | 6.3.3 | deviated | Standing deviation: one factor (the master password); the secret key is not independent possession |
 
 **Release artefacts (2026-12-01):** the audit inspected the newest row of the append-only build log
