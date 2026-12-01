@@ -14,7 +14,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 
 | | |
 |---|---|
-| **Product** | Lockr 1.2.0, Tauri 2 desktop application |
+| **Product** | Lockr 1.3.0, Tauri 2 desktop application |
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |

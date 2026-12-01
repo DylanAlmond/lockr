@@ -60,9 +60,9 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | T-09 | Devtools unavailable in release builds | `manual:release build, attempt inspector` | ✅ | Launched the release build (2026-11-30); F12, Ctrl+Shift+I and the context menu produced no inspector. `static:devtools-absent` confirms no `devtools` Cargo feature (`release-verification.md` §4) |
 | T-10 | No source maps in the release bundle | `static:sourcemap-config` + `static:bundle-sourcemaps` | ✅ | Maps tied to `TAURI_ENV_DEBUG`; built `dist/` has 0 `.map` files and no `sourceMappingURL` (F-07, `303b778`) |
 | T-11 | `withGlobalTauri` is `false` | `static:config-global-tauri` | ✅ | Unset → default `false` |
-| T-12 | Single-instance plugin first, `argv`/`cwd` treated as untrusted | `manual:not present in 1.2.0` | ➖ | No single-instance plugin; row stays for a future addition |
-| T-13 | Deep links statically configured; URL shape validated | `manual:not present in 1.2.0` | ➖ | No deep-link plugin |
-| T-14 | Updater artifacts signed, key pinned, HTTPS endpoints | `manual:not present in 1.2.0` | ➖ | No updater |
+| T-12 | Single-instance plugin first, `argv`/`cwd` treated as untrusted | `manual:not present in 1.3.0` | ➖ | No single-instance plugin; row stays for a future addition |
+| T-13 | Deep links statically configured; URL shape validated | `manual:not present in 1.3.0` | ➖ | No deep-link plugin |
+| T-14 | Updater artifacts signed, key pinned, HTTPS endpoints | `manual:not present in 1.3.0` | ➖ | No updater |
 | T-15 | Installers code-signed per platform | `manual:signtool/codesign on release artifact` | ❌ | **Deferred (2026-11-30):** no signing pipeline is part of this branch; the artefacts are unsigned. Recorded as a deviation, not an unchecked row, so the rung's "complete sweep" definition holds. A code-signing certificate and a signed build are required (`release-verification.md` §2); **revisit when a signing pipeline or an auto-update feed lands** |
 | T-16 | Headers supply nosniff and the supported security set | `static:headers` | ✅ | `nosniff`, CORP/COOP `same-origin`, device-denying `Permissions-Policy` (F-06, `bcce2f5`) |
 | T-17 | Opener scope narrower than `opener:default` | `static:capabilities-opener` | ✅ | No `opener:*`; Cargo and npm plugin removed (F-02, `bcce2f5`) |
@@ -155,7 +155,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 5.1.1 | Permitted file types, extensions and max sizes documented | `manual:document review (upload spec)` | ✅ | `uploads.md` §1 records PNG/JPEG/WebP/GIF, 8 MiB input, 128 × 128 PNG output (F-21, `9732f62`) |
 | 5.2.2 | Accepted files checked so content matches extension | `manual:source review (imageUpload.ts)` | ✅ | The file is decoded as an image, drawn to canvas and re-encoded PNG; a non-image polyglot fails to decode (`uploads.md` §2). No renderer test is implemented |
 | 5.3.2 | File paths built from trusted/internal data | `rust:uuid-traversal` | ✅ | Every command parses ids through `commands::parse_id` before a `VaultId` exists, and `vault_path()` takes a `VaultId` (`vault_manager.rs:74`); free text never reaches a path. Pinned by `rust_uuid_traversal_is_rejected_before_any_path_use` (parse boundary) and `rust_uuid_traversal_path_is_built_only_from_a_uuid` (path shape) |
-| 5.4.1 | Download filenames validated or app-generated | `manual:no export/download feature in 1.2.0` | ➖ | Import/export are disabled "coming soon" in Settings |
+| 5.4.1 | Download filenames validated or app-generated | `manual:no export/download feature in 1.3.0` | ➖ | Import/export are disabled "coming soon" in Settings |
 | 11.1.2 | Cryptographic inventory lists keys, algorithms, uses | `manual:document review (crypto inventory)` | ✅ | `crypto-inventory.md` lists primitives, parameters, key hierarchy, uses and the file format (F-22, `9732f62`) |
 | 11.2.1 | Industry-validated crypto implementations | `static:deps-crypto` | ✅ | `argon2` 0.5 and `aes-gcm` 0.11, both maintained RustCrypto crates |
 | 11.2.2 | Crypto agility: algorithms/keys can be swapped | `rust:format-version` | ✅ | The envelope carries `"LKRV"` + a version byte outside the ciphertext; the reader accepts version 2 and refuses unknown versions rather than guessing, so a new cipher can be added as a version without ambiguity (`crypto.rs` `split_envelope`; `crypto-inventory.md` §3, ADR-0004). A pre-tag file opens unchanged and is tagged by its next save. Pinned by `test_envelope_carries_magic_and_version`, `test_unknown_envelope_version_is_rejected`, `test_untagged_blob_decrypts_and_yields_its_salt` and `test_untagged_vault_opens_untouched_and_upgrades_on_save` |
@@ -164,7 +164,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 11.4.2 | Passwords stored with a computationally intensive KDF | `rust:crypto-attrs` | ✅ | Argon2id v0x13, m=64 MiB, t=3, p=4 — above the OWASP minimum (`crypto.rs:43-51`). Pinned by `rust_crypto_attrs_match_the_inventory` |
 | 11.5.1 | Non-guessable values from a CSPRNG with ≥128 bits | `rust:crypto-attrs` | ✅ | `OsRng` fills the 32-byte salt, 12-byte nonce and 32-byte secret key (`crypto.rs:26-29,94-95`; `user_manager.rs:315-321`). Freshness is pinned by `rust_crypto_attrs_match_the_inventory` (salt and nonce) |
 | 12.2.1 | TLS for all external HTTP, no insecure fallback | `static:bundle-external-hosts` | ✅ | The shipped app makes no external HTTP call; the only host literals are `w3.org` and `vuejs.org`, neither fetched |
-| 12.3.2 | TLS clients validate certificates | `manual:no external TLS calls in 1.2.0` | ➖ | Nothing to validate; revisit with any updater or network feature |
+| 12.3.2 | TLS clients validate certificates | `manual:no external TLS calls in 1.3.0` | ➖ | Nothing to validate; revisit with any updater or network feature |
 | 14.1.1 | Sensitive data identified and classified | `manual:document review (threat-model.md §2)` | ✅ | A1–A6 in three tiers |
 | 14.1.2 | Each protection level has documented requirements | `manual:document review (asset-tiers.md)` | ✅ | Per-tier at-rest, safe-view, masking, clipboard, logging, retention and network rules (F-23, `9732f62`) |
 

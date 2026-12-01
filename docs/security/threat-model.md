@@ -1,13 +1,13 @@
 # Renderer threat model
 
-**Status:** accepted 2026-11-27 · **Scope:** Lockr 1.2.0, the Vue renderer and the renderer↔Rust
+**Status:** accepted 2026-11-27 · **Scope:** Lockr 1.3.0, the Vue renderer and the renderer↔Rust
 seam · **Companions:** `docs/security/audit-checklist.md`, `docs/security/findings.md`
 
 Every finding in this audit must cite a node from this document: an asset (`A#`), an entry point
 (`E#`), and an adversary (`ADV#`). A finding that cannot name all three is not yet a finding.
 
 Vocabulary follows `GLOSSARY.md` — **Vault**, **Item**, **Item Kind**, **Field Key**, **Safe View
-Pattern**. There is no Device, Pairing or sync in 1.2.0; see §10.
+Pattern**. There is no Device, Pairing or sync in 1.3.0; see §10.
 
 ---
 
