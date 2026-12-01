@@ -38,7 +38,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Date | 2026-12-01 |
 | Runner | OpenCode subagent |
 | Toolchain | Node 24.7.0 · Rust 1.99.1 stable · Tauri 2.11.4 |
-| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 119 passed (115 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
+| Automated checks | `yarn test:compliance` 31/31 static passed (after `yarn build`) · `cargo test` 116 passed (112 unit + 4 integration) · `yarn test` 13 passed (3 files) · `yarn build` succeeded |
 | Release artefacts | Unsigned MSI + NSIS; the build inspected is the `829dfd2` row (2026-12-01) of the append-only log in `release-verification.md` §1, which predates #97 (`92c079e`) and the 1.3.0 bump (`c631f76`) — the manual rows were not re-run afterwards. Both `NotSigned`. T-15 is **deferred** and recorded as ❌ deviated, not ⬜ — no signing pipeline is part of this branch. T-09/13.4.1/13.4.2 were closed by a manual launch and payload check on 2026-11-30 |
 | Manual follow-up | 2026-11-30: launched the release (no devtools, F12/Ctrl+Shift+I/context menu) and inspected the MSI payload; T-15 left for a later change |
 | Rows (✅/⚠️/❌/➖/⬜) | g1 19/0/1/3/0 · g2 23/0/0/1/0 · g3 13/0/0/0/0 · g4 12/2/1/0/0 · g5 13/0/0/2/0 · g6 8/0/0/0/0 · g7 7/0/0/0/0 — **total ✅ 95 · ⚠️ 2 · ❌ 2 · ➖ 6 · ⬜ 0** |

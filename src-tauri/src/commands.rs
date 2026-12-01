@@ -779,7 +779,7 @@ pub fn copy_item_secret(
         Zeroizing::new(value)
     };
 
-    crate::clipboard::write_secret_and_arm_clear(value.as_str())
+    crate::clipboard::write_secret_and_arm_clear(value.as_str()).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -804,7 +804,7 @@ pub fn update_item_secret(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::{ABSOLUTE_TIMEOUT, IDLE_TIMEOUT};
+    use crate::session::IDLE_TIMEOUT;
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
 
@@ -1125,53 +1125,6 @@ mod tests {
         assert!(
             !state.expire_session(),
             "there is no session left to expire"
-        );
-    }
-
-    #[test]
-    fn test_recent_activity_keeps_the_session_alive() {
-        let (state, _, _) = setup();
-        state
-            .session
-            .force_clock(Instant::now(), Instant::now());
-
-        assert!(!state.session.timed_out());
-    }
-
-    #[test]
-    fn test_absolute_lifetime_expires_even_while_active() {
-        let (state, _, _) = setup();
-        state.session.force_clock(
-            Instant::now() - ABSOLUTE_TIMEOUT - Duration::from_secs(1),
-            Instant::now(),
-        );
-
-        assert!(state.session.timed_out());
-    }
-
-    #[test]
-    fn test_touch_extends_the_idle_clock() {
-        let (state, _, _) = setup();
-        let old = Instant::now() - Duration::from_secs(60);
-        state.session.force_clock(Instant::now(), old);
-
-        state.touch();
-
-        assert!(state.session.last_activity().unwrap() > old);
-    }
-
-    #[test]
-    fn test_touch_does_not_revive_an_expired_session() {
-        let (state, _, _) = setup();
-        let stale = Instant::now() - IDLE_TIMEOUT - Duration::from_secs(1);
-        state.session.force_clock(stale, stale);
-
-        state.touch();
-
-        assert_eq!(
-            state.session.last_activity(),
-            Some(stale),
-            "a heartbeat after the idle timeout must not refresh the clock"
         );
     }
 

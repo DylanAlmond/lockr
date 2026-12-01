@@ -30,6 +30,11 @@ pub enum VaultError {
     #[error("Decryption failed")]
     Decryption(String),
 
+    /// The OS clipboard failed. The OS message stays in `Debug`; Display is
+    /// what crosses IPC and is generic.
+    #[error("Clipboard unavailable")]
+    Clipboard(String),
+
     /// The path and OS message stay in `Debug`/`source`; Display is what
     /// crosses IPC and must not leak the filesystem layout.
     #[error("A filesystem operation failed")]
@@ -84,6 +89,17 @@ mod tests {
         let message = error.to_string();
         assert_eq!(message, "A filesystem operation failed");
         assert!(!message.contains("secret.vault"));
+    }
+
+    #[test]
+    fn test_clipboard_display_is_generic_and_debug_keeps_the_os_detail() {
+        let error = VaultError::Clipboard("os error 5: access denied".into());
+
+        assert_eq!(error.to_string(), "Clipboard unavailable");
+        assert!(
+            format!("{error:?}").contains("access denied"),
+            "the OS detail must stay in Debug"
+        );
     }
 
     #[test]

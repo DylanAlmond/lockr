@@ -17,6 +17,8 @@ use std::{
 
 use zeroize::Zeroizing;
 
+use crate::error::VaultError;
+
 /// How long a copied secret stays on the clipboard.
 pub const CLIPBOARD_TTL: Duration = Duration::from_secs(30);
 
@@ -51,12 +53,12 @@ fn should_clear(active_generation: Option<u64>, this_generation: u64) -> bool {
 }
 
 /// Write `secret` to the clipboard and arm a compare-and-clear timer.
-pub fn write_secret_and_arm_clear(secret: &str) -> Result<(), String> {
+pub fn write_secret_and_arm_clear(secret: &str) -> Result<(), VaultError> {
     let generation = next_generation();
 
     // The write and the tracked copy are one critical section so a newer copy
     // cannot have its clipboard content cleared by an older timer.
-    with_last_copy(|last| -> Result<(), String> {
+    with_last_copy(|last| -> Result<(), VaultError> {
         write(secret)?;
         *last = Some(LastCopy {
             generation,
@@ -108,18 +110,16 @@ fn still_holds(current: Option<&str>, value: &str) -> bool {
     current == Some(value)
 }
 
-fn write(secret: &str) -> Result<(), String> {
-    // OS clipboard errors carry implementation detail; keep it out of IPC
+fn write(secret: &str) -> Result<(), VaultError> {
+    // OS clipboard errors carry implementation detail; `VaultError::Clipboard`
+    // keeps it in `Debug` and crosses IPC as a generic message
     // (F-29, `ipc-validation.md` §4).
     let mut clipboard =
-        arboard::Clipboard::new().map_err(|_| CLIPBOARD_UNAVAILABLE.to_string())?;
+        arboard::Clipboard::new().map_err(|error| VaultError::Clipboard(error.to_string()))?;
     clipboard
         .set_text(secret)
-        .map_err(|_| CLIPBOARD_UNAVAILABLE.to_string())
+        .map_err(|error| VaultError::Clipboard(error.to_string()))
 }
-
-/// The only clipboard failure the renderer sees; OS detail stays in the core.
-const CLIPBOARD_UNAVAILABLE: &str = "Clipboard unavailable";
 
 #[cfg(test)]
 mod tests {

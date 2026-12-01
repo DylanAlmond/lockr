@@ -128,7 +128,7 @@ export function useUser() {
 
   async function deleteUser(): Promise<Boolean> {
     try {
-      await invoke<SafeUser>('delete_user');
+      await invoke<null>('delete_user');
       user.value = null;
       router.replace('/auth');
       return true;

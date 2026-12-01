@@ -234,21 +234,21 @@ impl VaultManager {
         }
     }
 
-    /// Load vault file from disk, derive master key (Argon2id — expensive),
-    /// cache it, and decrypt the vault contents.
-    ///
     /// The app data directory (the parent of `vaults/`).
-    fn log_dir(&self) -> &Path {
+    fn app_data_dir(&self) -> &Path {
         self.vaults_dir.parent().unwrap_or(&self.vaults_dir)
     }
 
     /// Record the class of an unexpected failure. Best-effort, no detail.
     fn log_unexpected(&self, error: &VaultError) {
         if let Some(class) = error.unexpected_class() {
-            crate::logging::error(self.log_dir(), class);
+            crate::logging::error(self.app_data_dir(), class);
         }
     }
 
+    /// Load vault file from disk, derive master key (Argon2id - expensive),
+    /// cache it, and decrypt the vault contents.
+    ///
     /// Pre-versioning (v1) accounts-only files are migrated here: the raw
     /// file is backed up to `<id>.vault.OLD`, the accounts are transformed
     /// into items, and the vault is marked dirty so the next save persists
