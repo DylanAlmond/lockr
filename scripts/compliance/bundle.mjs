@@ -40,9 +40,11 @@ export const checks = [
     owner: 'G2',
     run() {
       const config = readText('vite.config.ts');
+      const line = config.split(/\r?\n/).find((entry) => /^\s*sourcemap\s*:/.test(entry));
+      assert(line, 'vite.config.ts has no build.sourcemap setting');
       assert(
-        /sourcemap\s*:\s*!!\s*process\.env\.TAURI_ENV_DEBUG/.test(config),
-        'vite.config.ts does not tie build.sourcemap to process.env.TAURI_ENV_DEBUG'
+        /^\s*sourcemap\s*:\s*process\.env\.TAURI_ENV_DEBUG\s*===\s*'true'\s*,?\s*$/.test(line),
+        `build.sourcemap must be exactly process.env.TAURI_ENV_DEBUG === 'true', got: ${line.trim()}`
       );
     }
   }),

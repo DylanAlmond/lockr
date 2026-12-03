@@ -8,9 +8,48 @@ function cspText(csp) {
     .join('; ');
 }
 
-function directive(text, name) {
-  const match = text.match(new RegExp(`(?:^|;\\s*)${name}\\s+([^;]+)`, 'i'));
-  return match ? match[1].trim() : '';
+function parseCsp(text) {
+  const directives = new Map();
+  for (const part of text.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const [name, ...values] = trimmed.split(/\s+/);
+    directives.set(name.toLowerCase(), values.join(' '));
+  }
+  return directives;
+}
+
+const PRODUCTION_CSP = {
+  'default-src': "'self'",
+  'script-src': "'self'",
+  'style-src': "'self'",
+  'img-src': "'self' data:",
+  'font-src': "'self'",
+  'connect-src': 'ipc: http://ipc.localhost',
+  'object-src': "'none'",
+  'base-uri': "'none'",
+  'frame-ancestors': "'none'",
+  'form-action': "'none'"
+};
+
+const DEV_CSP = {
+  ...PRODUCTION_CSP,
+  'style-src': "'self' 'unsafe-inline'",
+  'connect-src':
+    'ipc: http://ipc.localhost ws://localhost:1420 ws://127.0.0.1:1420 ws://localhost:1421 ws://127.0.0.1:1421'
+};
+
+function assertExactPolicy(text, expected, label) {
+  const actual = parseCsp(text);
+  for (const [name, value] of Object.entries(expected)) {
+    assert(
+      actual.get(name) === value,
+      `${label} ${name} must be "${value}", got: ${actual.get(name) ?? '(missing)'}`
+    );
+  }
+
+  const unexpected = [...actual.keys()].filter((name) => !Object.hasOwn(expected, name));
+  assert(unexpected.length === 0, `${label} has unexpected directive(s): ${unexpected.join(', ')}`);
 }
 
 export const checks = [
@@ -22,38 +61,7 @@ export const checks = [
       const config = readJson('src-tauri/tauri.conf.json');
       const text = cspText(config.app?.security?.csp);
       assert(text, 'app.security.csp is null/empty');
-
-      for (const required of [
-        "default-src 'self'",
-        "object-src 'none'",
-        "base-uri 'none'",
-        "frame-ancestors 'none'",
-        "form-action 'none'"
-      ]) {
-        assert(text.includes(required), `missing directive: ${required}`);
-      }
-
-      const script = directive(text, 'script-src');
-      assert(script, 'script-src missing');
-      assert(script === "'self'", `script-src must be exactly 'self', got: ${script}`);
-
-      const style = directive(text, 'style-src');
-      assert(style === "'self'", `style-src must be exactly 'self', got: ${style || '(missing)'}`);
-
-      const image = directive(text, 'img-src');
-      assert(
-        image === "'self' data:",
-        `img-src must be "'self' data:", got: ${image || '(missing)'}`
-      );
-
-      const font = directive(text, 'font-src');
-      assert(font === "'self'", `font-src must be exactly 'self', got: ${font || '(missing)'}`);
-
-      const connect = directive(text, 'connect-src');
-      assert(
-        connect === 'ipc: http://ipc.localhost',
-        `connect-src must be "ipc: http://ipc.localhost", got: ${connect || '(missing)'}`
-      );
+      assertExactPolicy(text, PRODUCTION_CSP, 'production csp');
     }
   }),
 
@@ -65,13 +73,7 @@ export const checks = [
       const config = readJson('src-tauri/tauri.conf.json');
       const text = cspText(config.app?.security?.devCsp);
       assert(text, 'app.security.devCsp is null/empty');
-
-      const script = directive(text, 'script-src');
-      assert(script, 'devCsp script-src missing');
-      assert(
-        !/unsafe-inline|unsafe-eval/i.test(script),
-        `devCsp script-src is weaker than production: ${script}`
-      );
+      assertExactPolicy(text, DEV_CSP, 'devCsp');
     }
   }),
 
