@@ -18,7 +18,6 @@ export const checks = [
     id: 'static:csp',
     finding: 'F-01',
     owner: 'G2',
-    status: 'pending',
     run() {
       const config = readJson('src-tauri/tauri.conf.json');
       const text = cspText(config.app?.security?.csp);
@@ -36,10 +35,19 @@ export const checks = [
 
       const script = directive(text, 'script-src');
       assert(script, 'script-src missing');
+      assert(script === "'self'", `script-src must be exactly 'self', got: ${script}`);
+
+      const style = directive(text, 'style-src');
+      assert(style === "'self'", `style-src must be exactly 'self', got: ${style || '(missing)'}`);
+
+      const image = directive(text, 'img-src');
       assert(
-        !/unsafe-inline|unsafe-eval/i.test(script),
-        `script-src is too weak: ${script}`
+        image === "'self' data:",
+        `img-src must be "'self' data:", got: ${image || '(missing)'}`
       );
+
+      const font = directive(text, 'font-src');
+      assert(font === "'self'", `font-src must be exactly 'self', got: ${font || '(missing)'}`);
 
       const connect = directive(text, 'connect-src');
       assert(
@@ -53,7 +61,6 @@ export const checks = [
     id: 'static:csp-dev',
     finding: 'F-01',
     owner: 'G2',
-    status: 'pending',
     run() {
       const config = readJson('src-tauri/tauri.conf.json');
       const text = cspText(config.app?.security?.devCsp);
@@ -83,14 +90,24 @@ export const checks = [
     id: 'static:headers',
     finding: 'F-06',
     owner: 'G2',
-    status: 'pending',
     run() {
       const headers = readJson('src-tauri/tauri.conf.json').app?.security?.headers;
       assert(headers, 'app.security.headers is unset');
-      assert(
-        headers['X-Content-Type-Options'] === 'nosniff',
-        `X-Content-Type-Options is ${String(headers['X-Content-Type-Options'])}`
-      );
+
+      const expected = {
+        'X-Content-Type-Options': 'nosniff',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Permissions-Policy':
+          'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()'
+      };
+
+      for (const [name, value] of Object.entries(expected)) {
+        assert(
+          headers[name] === value,
+          `${name} is ${String(headers[name])}, expected ${value}`
+        );
+      }
     }
   }),
 
@@ -98,7 +115,6 @@ export const checks = [
     id: 'static:freeze-prototype',
     finding: 'F-03',
     owner: 'G2',
-    status: 'pending',
     run() {
       const value = readJson('src-tauri/tauri.conf.json').app?.security?.freezePrototype;
       assert(value === true, `freezePrototype is ${String(value)}`);

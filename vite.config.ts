@@ -13,6 +13,11 @@ export default defineConfig(async () => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // Source maps follow the Tauri debug flag: release builds must never ship them.
+  build: {
+    // @ts-expect-error process is a nodejs global
+    sourcemap: !!process.env.TAURI_ENV_DEBUG
+  },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

@@ -15,7 +15,6 @@ export const checks = [
     id: 'static:capabilities',
     finding: 'F-04',
     owner: 'G2',
-    status: 'pending',
     run() {
       const capability = readJson('src-tauri/capabilities/default.json');
       const actual = new Set(capability.permissions ?? []);
@@ -33,7 +32,6 @@ export const checks = [
     id: 'static:capabilities-opener',
     finding: 'F-02',
     owner: 'G2',
-    status: 'pending',
     run() {
       const capability = readJson('src-tauri/capabilities/default.json');
       const opener = (capability.permissions ?? []).filter((permission) =>

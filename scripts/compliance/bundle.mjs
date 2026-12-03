@@ -35,6 +35,19 @@ export const checks = [
   }),
 
   makeCheck({
+    id: 'static:sourcemap-config',
+    finding: 'F-07',
+    owner: 'G2',
+    run() {
+      const config = readText('vite.config.ts');
+      assert(
+        /sourcemap\s*:\s*!!\s*process\.env\.TAURI_ENV_DEBUG/.test(config),
+        'vite.config.ts does not tie build.sourcemap to process.env.TAURI_ENV_DEBUG'
+      );
+    }
+  }),
+
+  makeCheck({
     id: 'static:bundle-secrets',
     owner: 'G10',
     run() {
