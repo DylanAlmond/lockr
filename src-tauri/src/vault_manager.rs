@@ -313,8 +313,15 @@ impl VaultManager {
             .map(|(id, _)| *id)
             .collect();
 
-        for id in dirty_ids {
-            self.save_vault(id)?;
+        self.flush_vaults(&dirty_ids)
+    }
+
+    /// Flush the supplied vaults if they are dirty. The caller supplies the
+    /// ids (the command layer passes the active User's ACL); a locked or
+    /// missing id is simply not dirty.
+    pub fn flush_vaults(&mut self, vault_ids: &[VaultId]) -> Result<(), VaultError> {
+        for id in vault_ids {
+            self.flush_vault(*id)?;
         }
 
         Ok(())
@@ -2320,8 +2327,9 @@ mod tests {
         assert_eq!(manager.get_vault(vault.id).unwrap().items.len(), 0);
     }
 
-    /// F-14 — deletion renames the encrypted file; it never unlinks it, and
-    /// the tombstone is byte-identical to the live file.
+    /// F-14 — deletion moves the encrypted file: the live path is gone and the
+    /// tombstone holds the same bytes. This is the behavioural proof that the
+    /// delete path does not unlink the only copy.
     #[test]
     fn delete_vault_moves_the_file_to_a_tombstone() {
         let temp_dir = setup();
@@ -2341,6 +2349,13 @@ mod tests {
         assert!(tombstone.exists(), "tombstone was not written");
         assert_eq!(std::fs::read(&tombstone).unwrap(), before);
         assert!(manager.get_vault(vault.id).is_err(), "vault stayed unlocked");
+
+        // The vaults directory now contains the tombstone and no live file.
+        let entries: Vec<_> = std::fs::read_dir(&manager.vaults_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec![format!("{}.vault.deleted", vault.id)]);
 
         std::fs::remove_dir_all(temp_dir).ok();
     }
@@ -2386,18 +2401,5 @@ mod tests {
         assert_eq!(std::fs::read(&tombstone).unwrap(), before);
 
         std::fs::remove_dir_all(temp_dir).ok();
-    }
-
-    /// F-14 — no vault deletion path unlinks a file. Deletion is a rename to
-    /// `<id>.vault.deleted`; this pins the absence of any unlink call.
-    #[test]
-    fn no_unlink_path_remains_in_vault_manager() {
-        let source = include_str!("vault_manager.rs");
-        // Split the needle so this assertion does not match itself.
-        let needle = format!("remove{}", "_file");
-        assert!(
-            !source.contains(&needle),
-            "vault_manager.rs contains a file-unlink call"
-        );
     }
 }

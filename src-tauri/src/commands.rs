@@ -9,13 +9,46 @@ use zxcvbn::{zxcvbn, Entropy};
 use crate::user_manager::UserManager;
 use crate::vault_manager::VaultManager;
 use crate::{
-    ItemFilter, IntoSafe, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId,
+    ItemFilter, IntoSafe, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId, VaultId,
+    VaultError,
 };
 
 /// One user-facing message for every deletion failure: wrong password,
 /// foreign vault, missing file and filesystem errors are indistinguishable to
 /// the renderer, and no filesystem path crosses IPC (F-14, F-29 boundary).
 const DELETE_VAULT_FAILED: &str = "Could not delete the vault";
+
+/// The ACL predicate over a list already resolved from `active_vault_ids`.
+fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), String> {
+    if owned.contains(&vault_id) {
+        Ok(())
+    } else {
+        Err(VaultError::NotFound(vault_id.to_string()).to_string())
+    }
+}
+
+/// Parse `vault_id` and prove the active User owns it, in one place. Every
+/// vault/item/secret command starts here before touching the unlocked map.
+fn owned_vault(state: &ManagerState, vault_id: &str) -> Result<VaultId, String> {
+    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let owned = state
+        .user_manager
+        .active_vault_ids()
+        .map_err(|e| e.to_string())?;
+    require_owned(&owned, id)?;
+    Ok(id)
+}
+
+/// Explicit named fields `update_item` accepts. Identity, timestamps and the
+/// ACL are not caller-settable (rust:update-allowlist).
+struct UpdateItemInput {
+    display_name: Option<String>,
+    icon: Option<String>,
+    favourite: Option<bool>,
+    tags: Option<Vec<String>>,
+    color: Option<String>,
+    data: Option<NewItemData>,
+}
 
 pub struct ManagerState {
     pub vault_manager: VaultManager,
@@ -37,38 +70,48 @@ pub fn register_user(
     master_password: String,
 ) -> Result<Vec<SafeVault>, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    register_user_impl(&mut state, name, master_password)
+}
 
-    let ManagerState {
-        vault_manager,
-        user_manager,
-        master_password: mp_state,
-        secret_key: sk_state,
-    } = &mut *state;
+fn register_user_impl(
+    state: &mut ManagerState,
+    name: String,
+    master_password: String,
+) -> Result<Vec<SafeVault>, String> {
+    {
+        let ManagerState {
+            vault_manager,
+            user_manager,
+            master_password: mp_state,
+            secret_key: sk_state,
+        } = state;
 
-    let user = user_manager
-        .register(name, &master_password)
-        .map_err(|e| e.to_string())?;
+        let user = user_manager
+            .register(name, &master_password)
+            .map_err(|e| e.to_string())?;
 
-    let sk = user_manager
-        .login(&user.id, &master_password)
-        .map_err(|e| e.to_string())?;
+        let sk = user_manager
+            .login(&user.id, &master_password)
+            .map_err(|e| e.to_string())?;
 
-    *mp_state = Some(master_password);
-    *sk_state = Some(sk);
+        *mp_state = Some(master_password);
+        *sk_state = Some(sk);
 
-    let mp = mp_state.as_ref().ok_or("Not logged in")?;
-    let sk = sk_state.as_ref().ok_or("Not logged in")?;
+        let mp = mp_state.as_ref().ok_or("Not logged in")?;
+        let sk = sk_state.as_ref().ok_or("Not logged in")?;
 
-    // Create default vault
-    let new_vault = vault_manager
-        .create_vault("Personal".to_string(), "#6240BF".to_string(), mp, sk)
-        .map_err(|e| e.to_string())?;
+        // Create default vault
+        let new_vault = vault_manager
+            .create_vault("Personal".to_string(), "#6240BF".to_string(), mp, sk)
+            .map_err(|e| e.to_string())?;
 
-    user_manager
-        .add_vault_to_user(new_vault.id)
-        .map_err(|e| e.to_string())?;
+        user_manager
+            .add_vault_to_user(new_vault.id)
+            .map_err(|e| e.to_string())?;
+    }
 
-    Ok(vault_manager.get_unlocked_vaults())
+    // Only the new User's vaults, even if older Users' vaults stay unlocked.
+    get_unlocked_vaults_impl(state)
 }
 
 #[tauri::command]
@@ -86,6 +129,10 @@ pub fn get_users(state: AppState) -> Result<Vec<SafeUser>, String> {
 #[tauri::command]
 pub fn get_user(state: AppState) -> Result<SafeUser, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
+    get_user_impl(&state)
+}
+
+fn get_user_impl(state: &ManagerState) -> Result<SafeUser, String> {
     let user_id = state
         .user_manager
         .active_user_id
@@ -105,7 +152,11 @@ pub fn get_user(state: AppState) -> Result<SafeUser, String> {
 #[tauri::command]
 pub fn get_user_by_id(state: AppState, id: String) -> Result<SafeUser, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    let user_id: UserId = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    get_user_by_id_impl(&state, &id)
+}
+
+fn get_user_by_id_impl(state: &ManagerState, id: &str) -> Result<SafeUser, String> {
+    let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
 
     Ok(SafeUser::from(
         &state
@@ -136,35 +187,46 @@ pub fn login_user(
     master_password: String,
 ) -> Result<Vec<SafeVault>, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    login_user_impl(&mut state, &id, master_password)
+}
 
-    let ManagerState {
-        vault_manager,
-        user_manager,
-        master_password: mp_state,
-        secret_key: sk_state,
-    } = &mut *state;
+fn login_user_impl(
+    state: &mut ManagerState,
+    id: &str,
+    master_password: String,
+) -> Result<Vec<SafeVault>, String> {
+    {
+        let ManagerState {
+            vault_manager,
+            user_manager,
+            master_password: mp_state,
+            secret_key: sk_state,
+        } = state;
 
-    let user_id: UserId = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+        let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
 
-    let sk = user_manager
-        .login(&user_id, &master_password)
-        .map_err(|e| e.to_string())?;
+        let sk = user_manager
+            .login(&user_id, &master_password)
+            .map_err(|e| e.to_string())?;
 
-    *mp_state = Some(master_password);
-    *sk_state = Some(sk);
+        *mp_state = Some(master_password);
+        *sk_state = Some(sk);
 
-    let mp = mp_state.as_ref().ok_or("Not logged in")?;
-    let sk = sk_state.as_ref().ok_or("Not logged in")?;
+        let mp = mp_state.as_ref().ok_or("Not logged in")?;
+        let sk = sk_state.as_ref().ok_or("Not logged in")?;
 
-    let user = user_manager.get_user(&user_id).map_err(|e| e.to_string())?;
+        let user = user_manager.get_user(&user_id).map_err(|e| e.to_string())?;
 
-    // Unlock all vaults — each derives its master key once (Argon2id).
-    // After this, all further operations use the cached keys.
-    for vault_id in &user.vault_ids {
-        let _ = vault_manager.unlock_vault(*vault_id, mp, sk);
+        // Unlock all vaults — each derives its master key once (Argon2id).
+        // After this, all further operations use the cached keys.
+        for vault_id in &user.vault_ids {
+            let _ = vault_manager.unlock_vault(*vault_id, mp, sk);
+        }
     }
 
-    Ok(vault_manager.get_unlocked_vaults())
+    // Only the active User's vaults, even if a prior User's vaults stay
+    // unlocked in RAM (F-13's session lifetime is separate).
+    get_unlocked_vaults_impl(state)
 }
 
 #[tauri::command]
@@ -281,12 +343,7 @@ pub fn get_vault_by_id(state: AppState, vault_id: String) -> Result<SafeVault, S
 }
 
 fn get_vault_by_id_impl(state: &ManagerState, vault_id: &str) -> Result<SafeVault, String> {
-    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(id)
-        .map_err(|e| e.to_string())?;
+    let id = owned_vault(state, vault_id)?;
 
     let vault = state
         .vault_manager
@@ -304,12 +361,7 @@ pub fn unlock_vault(state: AppState, vault_id: String) -> Result<SafeVault, Stri
 
 fn unlock_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<SafeVault, String> {
     // Vue sends a string but Rust needs a Uuid
-    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(id)
-        .map_err(|e| e.to_string())?;
+    let id = owned_vault(state, vault_id)?;
 
     let ManagerState {
         vault_manager,
@@ -335,16 +387,10 @@ pub fn lock_vault(state: AppState, vault_id: Option<String>) -> Result<(), Strin
 }
 
 fn lock_vault_impl(state: &mut ManagerState, vault_id: Option<String>) -> Result<(), String> {
-    let id = vault_id
-        .map(|vid| Uuid::parse_str(&vid).map_err(|e| e.to_string()))
-        .transpose()?;
-
-    if let Some(id) = id {
-        state
-            .user_manager
-            .require_vault_ownership(id)
-            .map_err(|e| e.to_string())?;
-    }
+    let id = match vault_id {
+        Some(vid) => Some(owned_vault(state, &vid)?),
+        None => None,
+    };
 
     state.vault_manager.lock_vault(id);
     Ok(())
@@ -367,12 +413,7 @@ fn update_vault_impl(
     name: Option<String>,
     color: Option<String>,
 ) -> Result<(), String> {
-    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(id)
-        .map_err(|e| e.to_string())?;
+    let id = owned_vault(state, vault_id)?;
 
     state
         .vault_manager
@@ -401,21 +442,16 @@ fn delete_vault_impl(
 ) -> Result<(), String> {
     let failed = || DELETE_VAULT_FAILED.to_string();
 
-    let id = Uuid::parse_str(vault_id).map_err(|_| failed())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(id)
-        .map_err(|_| failed())?;
+    let id = owned_vault(state, vault_id).map_err(|_| failed())?;
 
     let user_id = state.user_manager.active_user_id.ok_or_else(failed)?;
 
-    // Fresh verification: derive and decrypt the secret key, then drop it.
-    let mut key = state
+    // Fresh verification, with no session mutation: decrypt and zeroize the
+    // profile's secret key, leaving active_user_id/active_path untouched.
+    state
         .user_manager
-        .login(&user_id, master_password)
+        .verify_master_password(&user_id, master_password)
         .map_err(|_| failed())?;
-    key.zeroize();
 
     state.vault_manager.delete_vault(id).map_err(|_| failed())?;
 
@@ -442,13 +478,8 @@ fn get_item_password_strength_impl(
     vault_id: &str,
     item_id: &str,
 ) -> Result<Entropy, String> {
-    let vid = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let vid = owned_vault(state, vault_id)?;
     let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(vid)
-        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
@@ -470,12 +501,7 @@ pub fn flush_vault(state: AppState, vault_id: String) -> Result<(), String> {
 }
 
 fn flush_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<(), String> {
-    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(id)
-        .map_err(|e| e.to_string())?;
+    let id = owned_vault(state, vault_id)?;
 
     state
         .vault_manager
@@ -497,14 +523,10 @@ fn flush_all_impl(state: &mut ManagerState) -> Result<(), String> {
         .active_vault_ids()
         .map_err(|e| e.to_string())?;
 
-    for id in owned {
-        state
-            .vault_manager
-            .flush_vault(id)
-            .map_err(|e| e.to_string())?;
-    }
-
-    Ok(())
+    state
+        .vault_manager
+        .flush_vaults(&owned)
+        .map_err(|e| e.to_string())
 }
 
 /// Toggle autosave on/off.
@@ -525,12 +547,7 @@ pub fn is_vault_dirty(state: AppState, vault_id: String) -> Result<bool, String>
 }
 
 fn is_vault_dirty_impl(state: &ManagerState, vault_id: &str) -> Result<bool, String> {
-    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(id)
-        .map_err(|e| e.to_string())?;
+    let id = owned_vault(state, vault_id)?;
 
     Ok(state.vault_manager.is_dirty(id))
 }
@@ -565,12 +582,7 @@ fn add_item_impl(
     data: NewItemData,
     secrets: Option<Vec<SecretInput>>,
 ) -> Result<SafeItem, String> {
-    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(id)
-        .map_err(|e| e.to_string())?;
+    let id = owned_vault(state, vault_id)?;
 
     state
         .vault_manager
@@ -595,38 +607,38 @@ pub fn update_item(
         &mut state,
         &vault_id,
         &item_id,
-        display_name,
-        icon,
-        favourite,
-        tags,
-        color,
-        data,
+        UpdateItemInput {
+            display_name,
+            icon,
+            favourite,
+            tags,
+            color,
+            data,
+        },
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn update_item_impl(
     state: &mut ManagerState,
     vault_id: &str,
     item_id: &str,
-    display_name: Option<String>,
-    icon: Option<String>,
-    favourite: Option<bool>,
-    tags: Option<Vec<String>>,
-    color: Option<String>,
-    data: Option<NewItemData>,
+    input: UpdateItemInput,
 ) -> Result<SafeItem, String> {
-    let vid = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let vid = owned_vault(state, vault_id)?;
     let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
 
     state
-        .user_manager
-        .require_vault_ownership(vid)
-        .map_err(|e| e.to_string())?;
-
-    state
         .vault_manager
-        .update_item(vid, iid, display_name, icon, favourite, tags, color, data)
+        .update_item(
+            vid,
+            iid,
+            input.display_name,
+            input.icon,
+            input.favourite,
+            input.tags,
+            input.color,
+            input.data,
+        )
         .map_err(|e| e.to_string())
 }
 
@@ -641,13 +653,8 @@ fn delete_item_impl(
     vault_id: &str,
     item_id: &str,
 ) -> Result<(), String> {
-    let vid = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let vid = owned_vault(state, vault_id)?;
     let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(vid)
-        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
@@ -672,18 +679,9 @@ fn move_item_impl(
     item_id: &str,
     target_vault_id: &str,
 ) -> Result<SafeItem, String> {
-    let vid = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let vid = owned_vault(state, vault_id)?;
     let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
-    let tid = Uuid::parse_str(target_vault_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(vid)
-        .map_err(|e| e.to_string())?;
-    state
-        .user_manager
-        .require_vault_ownership(tid)
-        .map_err(|e| e.to_string())?;
+    let tid = owned_vault(state, target_vault_id)?;
 
     state
         .vault_manager
@@ -706,7 +704,12 @@ fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, 
         .item_vault_id(id)
         .ok_or_else(|| format!("Item not found: {id}"))?;
 
-    if state.user_manager.require_vault_ownership(vault_id).is_err() {
+    let owned = state
+        .user_manager
+        .active_vault_ids()
+        .map_err(|e| e.to_string())?;
+
+    if require_owned(&owned, vault_id).is_err() {
         return Err(format!("Item not found: {id}"));
     }
 
@@ -732,10 +735,7 @@ fn get_all_items_impl(
         .map_err(|e| e.to_string())?;
 
     if let Some(vault_id) = filter.vault_id {
-        state
-            .user_manager
-            .require_vault_ownership(vault_id)
-            .map_err(|e| e.to_string())?;
+        require_owned(&owned, vault_id)?;
     }
 
     let mut items = state
@@ -767,13 +767,8 @@ fn get_item_secret_impl(
     item_id: &str,
     field_key: &str,
 ) -> Result<Option<String>, String> {
-    let vid = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let vid = owned_vault(state, vault_id)?;
     let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(vid)
-        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
@@ -800,13 +795,8 @@ fn update_item_secret_impl(
     field_key: &str,
     value: Option<String>,
 ) -> Result<(), String> {
-    let vid = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let vid = owned_vault(state, vault_id)?;
     let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
-
-    state
-        .user_manager
-        .require_vault_ownership(vid)
-        .map_err(|e| e.to_string())?;
 
     state
         .vault_manager
@@ -836,6 +826,8 @@ mod tests {
     struct Fixture {
         state: ManagerState,
         dir: PathBuf,
+        alice_id: UserId,
+        bob_id: UserId,
         alice_vault: VaultId,
         bob_vault: VaultId,
         foreign_item: ItemId,
@@ -916,6 +908,8 @@ mod tests {
                 secret_key: Some(bob_key),
             },
             dir,
+            alice_id: alice.id,
+            bob_id: bob.id,
             alice_vault: alice_vault.id,
             bob_vault: bob_vault.id,
             foreign_item,
@@ -1028,6 +1022,72 @@ mod tests {
         assert!(filtered.is_err(), "bulk read accepted a foreign vault filter");
     }
 
+    /// rust:ownership — login and registration return only the new active
+    /// User's vaults, even while a previous User's vaults stay unlocked.
+    #[test]
+    fn login_and_register_return_only_the_active_users_vaults() {
+        let mut fixture = build_fixture();
+
+        // Bob's vault is unlocked; logging in as Alice must not return it.
+        let alice_vaults = login_user_impl(
+            &mut fixture.state,
+            &fixture.alice_id.to_string(),
+            "alice-pw".into(),
+        )
+        .unwrap();
+        let alice = fixture.state.user_manager.get_user(&fixture.alice_id).unwrap();
+        assert_eq!(alice_vaults.len(), 1);
+        assert_eq!(alice_vaults[0].id, fixture.alice_vault);
+        assert!(
+            alice_vaults.iter().all(|v| alice.vault_ids.contains(&v.id)),
+            "login returned a vault outside the active User's ACL"
+        );
+        assert!(
+            alice_vaults.iter().all(|v| v.id != fixture.bob_vault),
+            "login returned the previous User's vault"
+        );
+        assert!(
+            fixture.state.vault_manager.get_vault(fixture.bob_vault).is_ok(),
+            "fixture assumption lost: Bob's vault is no longer unlocked"
+        );
+
+        // Registering Carol must return only her new default vault.
+        let carol_vaults =
+            register_user_impl(&mut fixture.state, "Carol".into(), "carol-pw".into()).unwrap();
+        let carol_id = fixture.state.user_manager.active_user_id.unwrap();
+        let carol = fixture.state.user_manager.get_user(&carol_id).unwrap();
+        assert_eq!(carol_vaults.len(), 1);
+        assert!(
+            carol_vaults.iter().all(|v| carol.vault_ids.contains(&v.id)),
+            "registration returned a vault outside the new User's ACL"
+        );
+        assert!(
+            carol_vaults
+                .iter()
+                .all(|v| v.id != fixture.alice_vault && v.id != fixture.bob_vault),
+            "registration returned a previous User's vault"
+        );
+    }
+
+    /// F-30 — `get_user_by_id` reads the requested profile, not the active one.
+    #[test]
+    fn get_user_by_id_returns_the_requested_profile() {
+        let fixture = build_fixture();
+
+        let alice = get_user_by_id_impl(&fixture.state, &fixture.alice_id.to_string()).unwrap();
+        assert_eq!(alice.id, fixture.alice_id);
+        assert_eq!(alice.name, "Alice");
+
+        let active = get_user_impl(&fixture.state).unwrap();
+        assert_eq!(active.id, fixture.bob_id);
+        assert_eq!(active.name, "Bob");
+
+        assert!(
+            get_user_by_id_impl(&fixture.state, &Uuid::new_v4().to_string()).is_err(),
+            "an unknown profile id resolved"
+        );
+    }
+
     /// F-14 — deleting a foreign vault is refused before any file is touched.
     #[test]
     fn delete_vault_rejects_foreign_vault_and_leaves_the_file() {
@@ -1054,6 +1114,9 @@ mod tests {
         assert!(live.exists());
 
         let cached_password = fixture.state.master_password.clone();
+        let active_user = fixture.state.user_manager.active_user_id;
+        let active_path = fixture.state.user_manager.active_path_snapshot().cloned();
+
         let wrong = delete_vault_impl(
             &mut fixture.state,
             &fixture.bob_vault.to_string(),
@@ -1066,6 +1129,15 @@ mod tests {
             fixture.state.master_password, cached_password,
             "the supplied password was cached in application state"
         );
+        assert_eq!(
+            fixture.state.user_manager.active_user_id, active_user,
+            "failed re-auth changed the active User"
+        );
+        assert_eq!(
+            fixture.state.user_manager.active_path_snapshot().cloned(),
+            active_path,
+            "failed re-auth changed the active profile path"
+        );
 
         let correct = delete_vault_impl(
             &mut fixture.state,
@@ -1075,6 +1147,15 @@ mod tests {
         assert!(correct.is_ok(), "correct master password refused: {correct:?}");
         assert!(!live.exists(), "live vault file was not moved");
         assert!(tombstone.exists(), "tombstone was not written");
+        assert_eq!(
+            fixture.state.user_manager.active_user_id, active_user,
+            "successful re-auth changed the active User"
+        );
+        assert_eq!(
+            fixture.state.user_manager.active_path_snapshot().cloned(),
+            active_path,
+            "successful re-auth changed the active profile path"
+        );
 
         let bob_id = fixture.state.user_manager.active_user_id.unwrap();
         let bob = fixture.state.user_manager.get_user(&bob_id).unwrap();
