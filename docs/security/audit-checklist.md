@@ -25,19 +25,20 @@ ASVS/Tauri id on each row preserves the standard mapping.
 Definitions in `evidence-standard.md` §3.
 
 **Verification ids:** `static:<slug>` (scripts over config, source, or built artefact) ·
-`rust:<slug>` (`src-tauri/tests/`) · `renderer:<slug>` (vitest) · `manual:<reason>`.
+`rust:<slug>` (`src-tauri/tests/`, or in-module for command bodies needing `tauri::State`) ·
+`renderer:<slug>` (vitest) · `manual:<reason>`.
 The rule: every row has one, and `manual:` states why automation is not possible.
 
 ## 0. Run header
 
 | Field | Value |
 |---|---|
-| Commit | `f3d5c82` app code (groups 1–2) |
-| Date | 2026-11-27 |
+| Commit | `ed31981` app code (G1 head on `security/ipc-authorization`; base `security/staged-remediation`) |
+| Date | 2026-12-03 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | not run — harness pending [#74](https://github.com/DylanAlmond/lockr/issues/74) |
-| Rows (✅/⚠️/❌/➖) | g1 5/7/7/3 · g2 14/3/6/1 · g3 4/1/8/0 · g4 5/0/10/0 · g5 9/3/1/2 · g6 2/2/4/0 · g7 1/1/5/0 — **total ✅ 40 · ⚠️ 17 · ❌ 41 · ➖ 6 · ⬜ 1** |
+| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 19 active), `cargo test` (66), `yarn test` (6) |
+| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/0/7/7/3 · g2 14/0/3/6/1 · g3 4/4/1/5/0 · g4 5/0/0/10/0 · g5 9/0/3/1/2 · g6 2/0/2/4/0 · g7 1/0/1/5/0 — **total ✅ 40 · 🛠️ 4 · ⚠️ 17 · ❌ 38 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
 
@@ -112,12 +113,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 2.3.2 | Documented business-logic limits implemented | `rust:login-limits` | ❌ | F-16 — no documented limits, no attempt counter |
 | 2.4.1 | Anti-automation controls on abusable functions | `rust:login-rate-limit` | ❌ | F-15 — `login_user` has no counter, delay or lockout |
 | 8.1.1 | Function- and data-authorisation rules documented | `manual:document review (command→caller matrix)` | ❌ | F-16 — `vault_ids` is the only ACL and it is undocumented as such |
-| 8.2.2 | Data-specific access requires explicit permission (IDOR/BOLA) | `rust:ownership` | ✅ | F-12 and F-14 fixed (`ea18e51`): every vault/item/secret command proves `vault_id ∈ active_user.vault_ids`; deletion adds re-auth and a tombstone rename |
+| 8.2.2 | Data-specific access requires explicit permission (IDOR/BOLA) | `rust:ownership` | 🛠️ | F-12 and F-14 fixed (`ea18e51`, `ed31981`): every vault/item/secret command proves `vault_id ∈ active_user.vault_ids`; deletion adds re-auth and a tombstone rename |
 | 8.2.3 | Field-level read/write restricted (BOPLA) | `rust:secret-surface`, `rust:secret-kind` | ✅ | `SafeItem`/`SafeVault`/`SafeUser` structurally omit secrets; `get_item_secret` is the only egress and validates kind + field key |
-| 8.3.1 | Authorisation enforced at a trusted layer | `rust:ownership` | ✅ | F-12 fixed (`ea18e51`): the core resolves the ACL before touching the unlocked map; renderer-supplied ids gain no access |
+| 8.3.1 | Authorisation enforced at a trusted layer | `rust:ownership` | 🛠️ | F-12 fixed (`ea18e51`, `ed31981`): the core resolves the ACL before touching the unlocked map; renderer-supplied ids gain no access |
 | 15.3.1 | Only required fields returned from data objects | `rust:secret-surface` | ✅ | Safe-view pattern; `SafeUser` now keeps `encrypted_secret_key` and `vault_ids` out of IPC (F-30); note bodies and identity PII remain, by product design |
-| 15.3.3 | Mass assignment prevented with per-action allowlists | `rust:update-allowlist` | ✅ | `update_item` takes explicit named fields; ids, timestamps and `vault_ids` are not caller-settable, pinned by the G1 check |
-| P-01 | Renderer untrusted for authorisation (R1/R2) | `rust:ownership` | ✅ | F-12 fixed (`ea18e51`): the core resolves ownership itself instead of trusting the ids the renderer sends |
+| 15.3.3 | Mass assignment prevented with per-action allowlists | `rust:update-allowlist` | ✅ | `update_item` takes explicit named fields; ids, timestamps and `vault_ids` are not caller-settable |
+| P-01 | Renderer untrusted for authorisation (R1/R2) | `rust:ownership` | 🛠️ | F-12 fixed (`ea18e51`, `ed31981`): the core resolves ownership itself instead of trusting the ids the renderer sends |
+| P-10 | Pre-login profile reads expose only safe fields (A2/ACL stay backend-side) | `rust:secret-surface` | 🛠️ | F-30 fixed (`ea18e51`, `ed31981`, 15.3.1 / A2): `get_users`/`get_user`/`get_user_by_id` return `SafeUser`; `encrypted_secret_key` and `vault_ids` never cross IPC. Pinned by `rust_secret_surface_safe_user_omits_secret_material` and `commands::tests::get_user_by_id_returns_the_requested_profile` |
 | P-02 | Switching the active User ends every prior session | `rust:profile-switch-lock` | ❌ | F-13 — `login_user` overwrites credentials without locking |
 
 ---
@@ -217,10 +219,11 @@ AS6).
 | V15 Secure Coding and Architecture | 3, 6 |
 | V16 Security Logging and Error Handling | 7 |
 | Tauri controls T-01…T-17 | 1 (T-09/T-10/T-11 also 6) |
-| Project rows P-01…P-09 | 1–6 as marked |
+| Project rows P-01…P-10 | 1–6 as marked |
 
 ## Change log
 
 | Date | Commit | Change |
 |---|---|---|
 | 2026-11-27 | `<sha>` | Initial instrument: 79 ASVS rows, 17 Tauri controls, 9 project rows |
+| 2026-12-03 | `ed31981` | G1: F-12/F-14/F-30 closed; rows 8.2.2, 8.3.1, P-01 marked fixed; P-10 added (now 10 project rows) |

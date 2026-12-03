@@ -35,7 +35,7 @@ Additions to `package.json`:
 | Prefix | Lives in | Run with |
 |---|---|---|
 | `static:<slug>` | `scripts/compliance/<slug>.mjs`, aggregated by `run.mjs` | `yarn test:compliance` |
-| `rust:<slug>` | `src-tauri/tests/compliance_<area>.rs` | `cargo test` |
+| `rust:<slug>` | `src-tauri/tests/compliance_<area>.rs`, or in-module in `src-tauri/src/` when the `#[tauri::command]` wrapper needs a live `tauri::State` (see §9) | `cargo test` |
 | `renderer:<slug>` | `tests/compliance/<slug>.test.ts` | `yarn test` |
 | `manual:<reason>` | nowhere — a person inspects and records evidence | by hand |
 

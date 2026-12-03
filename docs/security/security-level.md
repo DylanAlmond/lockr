@@ -57,10 +57,11 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **105 checklist rows**: 43 met, 17 partial, 38 deviated, 6 not applicable, 1 unobservable
-(installer signing, which needs a signed release artefact).
+Across **106 checklist rows**: 40 met, 4 fixed, 17 partial, 38 deviated, 6 not applicable, 1
+unobservable (installer signing, which needs a signed release artefact).
 
-The 38 deviated rows resolve into **30 findings**, in the project's severity scheme, not CVSS:
+The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
+CVSS:
 
 | Severity | Count | Findings |
 |---|---|---|

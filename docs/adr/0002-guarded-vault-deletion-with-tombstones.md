@@ -25,17 +25,19 @@ operation. `list_vault_ids` now reads the ACL instead of the directory.
 
 ### 2. Fresh master-password verification
 
-After the ACL check, the command verifies the supplied master password by deriving and decrypting
-the User's secret key, then drops that key. The password is used only for this verification: it is
-never written into `ManagerState`, never cached for later calls and never logged. Every deletion
-failure — wrong password, foreign vault, missing file, I/O error — returns one generic message, so
-the renderer cannot use deletion as an ownership or path oracle.
+After the ACL check, the command verifies the supplied master password through
+`UserManager::verify_master_password`, which derives and decrypts the User's secret key, checks its
+length and zeroizes it. It is verify-only: `active_user_id` and `active_path` are not changed. The
+password is used only for this verification: it is never written into `ManagerState`, never cached
+for later calls and never logged. Every deletion failure — wrong password, foreign vault, missing
+file, I/O error — returns one generic message, so the renderer cannot use deletion as an ownership
+or path oracle.
 
 ### 3. Rename, never unlink
 
-The encrypted file is renamed in place to `<vault_id>.vault.deleted` (the **vault tombstone**). No
-code path in `vault_manager.rs` calls a file-unlink function. The rename is atomic on a single
-filesystem, so a crash leaves either the live file or the tombstone, never a truncated one.
+The encrypted file is renamed in place to `<vault_id>.vault.deleted` (the **vault tombstone**).
+Deletion has no unlink step. The rename is atomic on a single filesystem, so a crash leaves either
+the live file or the tombstone, never a truncated one.
 
 ### 4. Order of operations
 
@@ -90,6 +92,6 @@ back to `<id>.vault`. No renderer command reads or lists tombstones. Deletion ne
   not reveal whether the vault exists or is owned.
 - `delete_vault` now takes a master-password argument, so every caller and the composable signature
   changed with it.
-- Tests pin the rename, the tombstone collision, the retry path, the absence of an unlink call, the
-  wrong-password refusal and the ACL removal (`rust:ownership`, `rust:uuid-traversal` and the
-  in-module F-14 tests).
+- Tests pin the rename (live path gone, tombstone holds the bytes), the tombstone collision, the
+  retry path, the session-neutral re-authentication, the wrong-password refusal and the ACL removal
+  (`rust:ownership`, `rust:uuid-traversal` and the in-module F-14 tests).

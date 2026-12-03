@@ -246,17 +246,18 @@ A compromised renderer can therefore destroy every User's vault on the machine i
 This is the audit's only P0: write access to data outside the active session, reachable with no
 precondition beyond the IPC surface itself.
 
-**Evidence:** `commands.rs` `delete_vault`; `user_manager.rs:211-221`; `vault_manager.rs:364-374`;
-`vault_manager.rs:102-125` (`list_vault_ids`).
-**Fix:** ownership is resolved through the ACL helper, the master password is verified fresh, and
-the encrypted file is renamed to `<id>.vault.deleted` instead of unlinked (ADR-0002).
-**Status:** fixed — `ea18e51`. Pinned by
+**Evidence:** `commands.rs:429` `delete_vault` / `commands.rs:438` `delete_vault_impl`;
+`user_manager.rs:172` `verify_master_password`; `user_manager.rs:209` `require_vault_ownership`;
+`vault_manager.rs:369` `delete_vault`; `commands.rs:270` `list_vault_ids`.
+**Fix:** ownership is resolved through the ACL helper, the master password is verified fresh without
+mutating the session, and the encrypted file is renamed to `<id>.vault.deleted` instead of unlinked
+(ADR-0002).
+**Status:** fixed — `ea18e51`, follow-ups `ed31981`. Pinned by
 `commands::tests::delete_vault_reauthenticates_then_renames_to_tombstone`,
 `commands::tests::delete_vault_rejects_foreign_vault_and_leaves_the_file`,
 `vault_manager::tests::delete_vault_moves_the_file_to_a_tombstone`,
 `vault_manager::tests::delete_vault_refuses_to_overwrite_an_existing_tombstone`,
-`vault_manager::tests::delete_vault_is_idempotent_after_the_file_has_moved`,
-`vault_manager::tests::no_unlink_path_remains_in_vault_manager` and
+`vault_manager::tests::delete_vault_is_idempotent_after_the_file_has_moved` and
 `commands::tests::rust_ownership_scopes_list_and_bulk_reads`.
 
 ### F-12 — No command checks vault ownership · P1
@@ -276,15 +277,18 @@ and write path the moment two Users' vaults are open at once, which F-13 makes p
 feature introduces concurrent sessions. It is a P1 rather than P0 because it needs that second
 condition; F-14 does not.
 
-**Evidence:** `commands.rs:148` (only `vault_ids` use); `vault_manager.rs:83-99`;
-`commands.rs` `get_item_secret`.
+**Evidence:** `commands.rs:193` `login_user_impl` (the only `vault_ids` use before G1);
+`vault_manager.rs:89` `get_vault` (the old "unlocked map" gate); `user_manager.rs:198`
+`active_vault_ids`; `commands.rs:764` `get_item_secret_impl`.
 **Fix:** `UserManager::require_vault_ownership` resolves `active_user.vault_ids` once; every
 vault/item/secret command calls it before touching the unlocked map, and `get_item_by_id` resolves
-the item's vault first. Bulk reads are filtered to owned vaults.
-**Status:** fixed — `ea18e51`. Pinned by `rust:ownership`
+the item's vault first. Bulk reads, `get_unlocked_vaults` and the login/registration return lists are
+filtered to owned vaults.
+**Status:** fixed — `ea18e51`, follow-ups `ed31981`. Pinned by `rust:ownership`
 (`tests/compliance_authorization.rs`), plus `commands::tests::rust_ownership_rejects_foreign_vault_read`,
-`..._foreign_vault_write`, `..._foreign_item_access` and `..._scopes_list_and_bulk_reads`.
-`rust:uuid-traversal` pins the id boundary.
+`..._foreign_vault_write`, `..._foreign_item_access`, `..._scopes_list_and_bulk_reads` and
+`login_and_register_return_only_the_active_users_vaults`. `rust:uuid-traversal` pins the id
+boundary.
 
 ### F-30 — Profile reads return the full `User` record, including A2 material, before login · P1
 
@@ -304,13 +308,15 @@ The severity is P1 on the map's scale: it exposes a T1 asset's offline-guessing 
 metadata to a renderer compromise, but does not by itself decrypt a vault. Threat-model §2 records
 `encrypted_secret_key` as A2 for exactly this reason.
 
-**Evidence:** `models.rs:87-99`; `commands.rs` `get_users`, `get_user`, `get_user_by_id`;
+**Evidence:** `models.rs:87` `User` / `models.rs:104` `SafeUser`; `commands.rs:118` `get_users`,
+`commands.rs:158` `get_user_by_id_impl`, `commands.rs:135` `get_user_impl`;
 `src/composables/useUser.ts`.
 **Fix:** a `SafeUser { id, name, color, icon }` view is returned by all three commands; the renderer
-type matches it. Neither `encrypted_secret_key` nor `vault_ids` crosses IPC.
-**Status:** fixed — `ea18e51`. Pinned by
+type matches it. Neither `encrypted_secret_key` nor `vault_ids` crosses IPC, and `get_user_by_id`
+now reads the requested profile rather than the active one.
+**Status:** fixed — `ea18e51`, follow-ups `ed31981`. Pinned by
 `rust_secret_surface_safe_user_omits_secret_material` (`tests/compliance_models.rs`, also
-`rust:secret-surface`).
+`rust:secret-surface`) and `commands::tests::get_user_by_id_returns_the_requested_profile`.
 
 ### F-13 — Switching the active User does not end prior sessions · P2
 
@@ -662,8 +668,8 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 105 rows: **43 met, 17 partial, 38 deviated,
-6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1 (F-09,
-F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3.
+All seven sweep groups are recorded. Totals across 106 rows: **40 met, 4 fixed, 17 partial,
+38 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+(F-09, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3.
 
 The remaining unchecked row is T-15 (installer code signing), which needs a signed release artefact.

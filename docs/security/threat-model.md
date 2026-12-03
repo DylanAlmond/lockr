@@ -18,9 +18,9 @@ Pattern**. There is no Device, Pairing or sync in 1.2.0; see §10.
   `Argon2id(master password ‖ secret key, salt)`.
 - **Multiple Users per installation.** Each User has a name, icon, colour, a master password, a
   secret key, and `vault_ids` — documented in code as "IDs of all vaults this user owns"
-  (`src-tauri/src/models.rs:87-99`). One User is active at a time.
+  (`src-tauri/src/models.rs:87`). One User is active at a time.
 - `login_user` caches the derived secret key and unlocks **every** vault in the active User's
-  `vault_ids` (`src-tauri/src/commands.rs:117-153`).
+  `vault_ids` (`src-tauri/src/commands.rs:193`).
 - No network code: no sync, no Device pairing, no updater, no deep links, no single-instance
   plugin. ADR-0002 and its vocabulary were reverted before any implementation landed.
 
@@ -43,7 +43,7 @@ Tiers: **T1** compromise means immediate credential loss · **T2** means targeti
 |---|---|---|---|
 | **A1** | Master password | T1 | Typed into the renderer by construction; cached in Rust RAM (`master_password` state) while any session is open |
 | **A2** | User secret key (32 bytes) | T1 | Rust RAM (`secret_key` state), and the encrypted profile blob on disk. The encrypted blob no longer crosses IPC: G1/F-30 returns `SafeUser` from `get_users`/`get_user`/`get_user_by_id` |
-| **A3** | Secret field values — account `password`; card `card_number`, `security_code`, `pin` | T1 | Decrypted vault JSON in Rust RAM. Only egress is `get_item_secret` (`commands.rs:467-482`) |
+| **A3** | Secret field values — account `password`; card `card_number`, `security_code`, `pin` | T1 | Decrypted vault JSON in Rust RAM. Only egress is `get_item_secret` (`commands.rs:754`) |
 | **A4** | Item metadata — display name, username/email, URLs, tags, icon, colour, timestamps | T2 | Safe views in the renderer |
 | **A5** | User and Vault metadata - user name, icon, colour, vault names, vault count | T2 | Renderer; profile JSON on disk is unencrypted |
 | **A6** | Diagnostics — error strings, console output, dev fixtures, build artefacts | T3 | Renderer console, `src/seed.ts`, `dist/` |
@@ -144,12 +144,12 @@ A **session** is one unlocked Vault, owned by exactly one User.
   password and secret key.
 - **Switching the active User must end every prior session.** This is a rule of the model; current
   code does not implement it — `login_user` overwrites the cached credentials without locking
-  (`commands.rs:138-150`).
+  (`commands.rs:193`).
 - A secret's lifetime is bounded by its Vault's session; the exact bounds belong to the
   secret-lifetime policy ticket.
 
-Why this matters: "vault unlocked" is the only gate the core currently applies, so the definition of
-a session *is* the authorisation lifetime.
+Why this matters: before G1, "vault unlocked" was the only gate the core applied. G1 adds the
+ownership ACL; the session still bounds the authorisation lifetime.
 
 ---
 
@@ -210,7 +210,7 @@ Two examples of what the existing research already supports:
 ```
 F-1  [P0]  A3, A4  ← E1  ADV1
 Broken: §8, R2 — no command checks vault_id ∈ active_user.vault_ids
-Evidence: vault_manager.rs:83-99; commands.rs:467-482
+Evidence: vault_manager.rs:89; commands.rs:754
 ```
 
 ```
