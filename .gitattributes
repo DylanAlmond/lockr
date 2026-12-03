@@ -1,6 +1,0 @@
-# Generated evidence is compared as text. Keep it LF on every checkout so the
-# SBOM check is reproducible regardless of the developer's core.autocrlf.
-# It is derived from the lockfiles, so it is marked generated and excluded from
-# diffs: review dependency changes in `yarn.lock` / `Cargo.lock`, not here.
-docs/security/sbom.json text eol=lf linguist-generated=true -diff
-scripts/compliance/*.mjs text eol=lf
