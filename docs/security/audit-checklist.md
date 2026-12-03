@@ -112,12 +112,12 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 2.3.2 | Documented business-logic limits implemented | `rust:login-limits` | ❌ | F-16 — no documented limits, no attempt counter |
 | 2.4.1 | Anti-automation controls on abusable functions | `rust:login-rate-limit` | ❌ | F-15 — `login_user` has no counter, delay or lockout |
 | 8.1.1 | Function- and data-authorisation rules documented | `manual:document review (command→caller matrix)` | ❌ | F-16 — `vault_ids` is the only ACL and it is undocumented as such |
-| 8.2.2 | Data-specific access requires explicit permission (IDOR/BOLA) | `rust:ownership` | ❌ | F-12 — no command checks `vault_id ∈ active_user.vault_ids`; F-14 — deletion needs no ownership |
-| 8.2.3 | Field-level read/write restricted (BOPLA) | `rust:secret-surface` | ✅ | `SafeItem`/`SafeVault` structurally omit secrets; `get_item_secret` is the only egress and validates kind + field key |
-| 8.3.1 | Authorisation enforced at a trusted layer | `rust:ownership` | ❌ | F-12 — "vault unlocked" is the whole gate |
-| 15.3.1 | Only required fields returned from data objects | `rust:secret-surface` | ✅ | Safe-view pattern; note bodies and identity PII remain, by product design |
-| 15.3.3 | Mass assignment prevented with per-action allowlists | `rust:update-allowlist` | ✅ | `update_item` takes explicit named fields; ids, timestamps and `vault_ids` are not caller-settable |
-| P-01 | Renderer untrusted for authorisation (R1/R2) | `rust:ownership` | ❌ | F-12 — the core trusts the ids the renderer sends |
+| 8.2.2 | Data-specific access requires explicit permission (IDOR/BOLA) | `rust:ownership` | ✅ | F-12 and F-14 fixed (`ea18e51`): every vault/item/secret command proves `vault_id ∈ active_user.vault_ids`; deletion adds re-auth and a tombstone rename |
+| 8.2.3 | Field-level read/write restricted (BOPLA) | `rust:secret-surface`, `rust:secret-kind` | ✅ | `SafeItem`/`SafeVault`/`SafeUser` structurally omit secrets; `get_item_secret` is the only egress and validates kind + field key |
+| 8.3.1 | Authorisation enforced at a trusted layer | `rust:ownership` | ✅ | F-12 fixed (`ea18e51`): the core resolves the ACL before touching the unlocked map; renderer-supplied ids gain no access |
+| 15.3.1 | Only required fields returned from data objects | `rust:secret-surface` | ✅ | Safe-view pattern; `SafeUser` now keeps `encrypted_secret_key` and `vault_ids` out of IPC (F-30); note bodies and identity PII remain, by product design |
+| 15.3.3 | Mass assignment prevented with per-action allowlists | `rust:update-allowlist` | ✅ | `update_item` takes explicit named fields; ids, timestamps and `vault_ids` are not caller-settable, pinned by the G1 check |
+| P-01 | Renderer untrusted for authorisation (R1/R2) | `rust:ownership` | ✅ | F-12 fixed (`ea18e51`): the core resolves ownership itself instead of trusting the ids the renderer sends |
 | P-02 | Switching the active User ends every prior session | `rust:profile-switch-lock` | ❌ | F-13 — `login_user` overwrites credentials without locking |
 
 ---

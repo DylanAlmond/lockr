@@ -106,8 +106,8 @@ control.
 | Id | Subject | Expected |
 |---|---|---|
 | `rust:secret-kind` | `get_item_secret` with a key illegal for the kind | rejected |
-| `rust:secret-surface` | `serde_json::to_value(SafeItem)` | no secret field names present |
-| `rust:ownership` | every vault/item command with a vault not in `active_user.vault_ids` | rejected (after F-12) |
+| `rust:secret-surface` | `serde_json::to_value(SafeItem)` / `SafeUser` | no secret field names present; no `encrypted_secret_key`/`vault_ids` |
+| `rust:ownership` | every vault/item command with a vault not in `active_user.vault_ids` | rejected |
 | `rust:profile-switch-lock` | `login_user` for a second User | prior vaults locked (after F-13) |
 | `rust:session-termination` | `get_item_secret` after `logout` | `VaultLocked` |
 | `rust:uuid-traversal` | ids like `../x`, `..%2f`, non-UUID | rejected before any path use |
@@ -182,10 +182,16 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp-injection`, `static:config-global-tauri`, the source checks, the bundle checks, `static:deps-crypto`, `static:command-validation` | `static:csp`, `static:csp-dev`, `static:headers`, `static:freeze-prototype`, `static:capabilities`, `static:capabilities-opener` (G2); `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim` | `rust:secret-kind`, `rust:ownership`, `rust:update-allowlist`, `rust:uuid-traversal` (G1); `rust:profile-switch-lock`, `rust:session-termination` (G4); `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim` | `rust:profile-switch-lock`, `rust:session-termination` (G4); `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
 | Renderer | `renderer:masking` | `renderer:upload-rasterisation`, `renderer:icon-scheme` (G3); `renderer:idle-lock` (G4); `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
 
 A check moves from pending to active in the PR that fixes its finding. The pending list is the
 group's remaining work, not a hidden gap. `rust:crypto-attrs` is a source pin of the audited
 parameters, not cryptanalysis; `renderer:masking` uses the pure mask helpers, and the component
 behaviour checks arrive with G6.
+
+G1's command-body checks (`rust:ownership`, `rust:uuid-traversal`, the F-14 tombstone tests) are
+in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: the
+`#[tauri::command]` wrappers need a live `tauri::State`, so they cannot be constructed from
+`src-tauri/tests/`. `src-tauri/tests/compliance_authorization.rs` pins the public ACL helper and the
+`update_item` allowlist instead.

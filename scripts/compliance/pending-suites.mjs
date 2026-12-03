@@ -4,10 +4,6 @@
  * visible, not hidden.
  */
 export const pendingSuites = [
-  { id: 'rust:secret-kind', owner: 'G1', reason: 'vault secret access' },
-  { id: 'rust:ownership', owner: 'G1', reason: 'after F-12' },
-  { id: 'rust:update-allowlist', owner: 'G1', reason: 'command surface' },
-  { id: 'rust:uuid-traversal', owner: 'G1', reason: 'id boundary' },
   { id: 'rust:profile-switch-lock', owner: 'G4', reason: 'after F-13' },
   { id: 'rust:session-termination', owner: 'G4', reason: 'session lifecycle' },
   { id: 'rust:password-policy', owner: 'G5', reason: 'after F-18' },

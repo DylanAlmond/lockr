@@ -15,7 +15,8 @@ Severity follows the map's scheme, not CVSS:
 Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), adversary (`ADV#`),
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
-**State: partial.** Group 1 is complete; the remaining groups' findings are pending their sweeps.
+**State: partial.** Group 1 is complete and G1 has closed F-12, F-14 and F-30; the remaining
+groups' findings are pending their sweeps.
 
 ---
 
@@ -247,9 +248,16 @@ precondition beyond the IPC surface itself.
 
 **Evidence:** `commands.rs` `delete_vault`; `user_manager.rs:211-221`; `vault_manager.rs:364-374`;
 `vault_manager.rs:102-125` (`list_vault_ids`).
-**Fix:** add the ownership check and a re-authentication step; move the file aside (the `.deleted`
-pattern ADR-0002 once proposed does not exist) instead of unlinking.
-**Status:** open.
+**Fix:** ownership is resolved through the ACL helper, the master password is verified fresh, and
+the encrypted file is renamed to `<id>.vault.deleted` instead of unlinked (ADR-0002).
+**Status:** fixed — `ea18e51`. Pinned by
+`commands::tests::delete_vault_reauthenticates_then_renames_to_tombstone`,
+`commands::tests::delete_vault_rejects_foreign_vault_and_leaves_the_file`,
+`vault_manager::tests::delete_vault_moves_the_file_to_a_tombstone`,
+`vault_manager::tests::delete_vault_refuses_to_overwrite_an_existing_tombstone`,
+`vault_manager::tests::delete_vault_is_idempotent_after_the_file_has_moved`,
+`vault_manager::tests::no_unlink_path_remains_in_vault_manager` and
+`commands::tests::rust_ownership_scopes_list_and_bulk_reads`.
 
 ### F-12 — No command checks vault ownership · P1
 
@@ -270,8 +278,39 @@ condition; F-14 does not.
 
 **Evidence:** `commands.rs:148` (only `vault_ids` use); `vault_manager.rs:83-99`;
 `commands.rs` `get_item_secret`.
-**Fix:** assert `vault_id ∈ active_user.vault_ids` in every vault/item command.
-**Status:** open.
+**Fix:** `UserManager::require_vault_ownership` resolves `active_user.vault_ids` once; every
+vault/item/secret command calls it before touching the unlocked map, and `get_item_by_id` resolves
+the item's vault first. Bulk reads are filtered to owned vaults.
+**Status:** fixed — `ea18e51`. Pinned by `rust:ownership`
+(`tests/compliance_authorization.rs`), plus `commands::tests::rust_ownership_rejects_foreign_vault_read`,
+`..._foreign_vault_write`, `..._foreign_item_access` and `..._scopes_list_and_bulk_reads`.
+`rust:uuid-traversal` pins the id boundary.
+
+### F-30 — Profile reads return the full `User` record, including A2 material, before login · P1
+
+```
+A2, A5  ← E1, E3  ADV1
+Rule broken: 15.3.1; threat-model §2 (A2 is offline-guessing material, A5 is metadata)
+```
+
+`get_users`, `get_user` and `get_user_by_id` returned the full `User` record. `get_users` is
+reachable before login (the profile picker calls it), so a renderer compromise read every profile's
+`encrypted_secret_key` — the encrypted 32-byte secret key, which is offline-guessing material for
+the master password — and every profile's `vault_ids`, the ownership ACL. The vault ACL is the
+input to F-12, and the encrypted key turns a transient renderer compromise into a durable offline
+attack against every User on the machine.
+
+The severity is P1 on the map's scale: it exposes a T1 asset's offline-guessing material and A5
+metadata to a renderer compromise, but does not by itself decrypt a vault. Threat-model §2 records
+`encrypted_secret_key` as A2 for exactly this reason.
+
+**Evidence:** `models.rs:87-99`; `commands.rs` `get_users`, `get_user`, `get_user_by_id`;
+`src/composables/useUser.ts`.
+**Fix:** a `SafeUser { id, name, color, icon }` view is returned by all three commands; the renderer
+type matches it. Neither `encrypted_secret_key` nor `vault_ids` crosses IPC.
+**Status:** fixed — `ea18e51`. Pinned by
+`rust_secret_surface_safe_user_omits_secret_material` (`tests/compliance_models.rs`, also
+`rust:secret-surface`).
 
 ### F-13 — Switching the active User does not end prior sessions · P2
 
@@ -281,12 +320,13 @@ Rule broken: 7.4.2, P-02; threat-model §7
 ```
 
 `login_user` and `register_user` overwrite the cached master password and secret key without locking
-what was already unlocked. `get_unlocked_vaults` and an unfiltered `get_all_items` then return every
-unlocked vault, so the previous User's data stays readable in RAM.
+what was already unlocked. After G1's ACL, `get_unlocked_vaults` and `get_all_items` only return the
+active User's vaults, but the previous User's vaults remain decrypted in RAM and their keys remain
+cached until `logout`, which is the exposure this finding records.
 
 The normal flow is safe because logout locks everything and the router only shows the login screen
-when no User is active. The gap is reachable by a compromised renderer calling `login_user` directly,
-and it is the precondition that turns F-12 into a cross-User path.
+when no User is active. The gap is reachable by a compromised renderer calling `login_user` directly.
+F-12's ownership check now blocks the command surface; it does not remove the unlocked data from RAM.
 
 **Evidence:** `commands.rs` `login_user` (credentials overwritten before any lock);
 `vault_manager.rs:128-133`; `commands.rs` `logout` (the only path that locks).
@@ -622,8 +662,8 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 105 rows: **40 met, 17 partial, 41 deviated,
-6 n/a, 1 unchecked**. The full set is 29 findings: one P0 (F-14), two P1 (F-09, F-12), and the rest
-P2/P3.
+All seven sweep groups are recorded. Totals across 105 rows: **43 met, 17 partial, 38 deviated,
+6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1 (F-09,
+F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3.
 
 The remaining unchecked row is T-15 (installer code signing), which needs a signed release artefact.
