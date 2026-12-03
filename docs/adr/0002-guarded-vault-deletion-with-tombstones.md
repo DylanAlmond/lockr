@@ -91,5 +91,5 @@ back to `<id>.vault`. No renderer command reads or lists tombstones. Deletion ne
 - `delete_vault` now takes a master-password argument, so every caller and the composable signature
   changed with it.
 - Tests pin the rename, the tombstone collision, the retry path, the absence of an unlink call, the
-  wrong-password refusal and the ACL removal (`rust:ownership`, `rust:uuid-traversal`, `rust:secret-kind`
-  suites and the in-module F-14 tests).
+  wrong-password refusal and the ACL removal (`rust:ownership`, `rust:uuid-traversal` and the
+  in-module F-14 tests).

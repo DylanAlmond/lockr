@@ -100,7 +100,7 @@ pub struct User {
 /// The only profile shape that may cross IPC. `encrypted_secret_key` is A2
 /// offline-guessing material and `vault_ids` is the ownership ACL; neither
 /// belongs in the renderer, which reads profiles before login. See F-30.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct SafeUser {
     pub id: UserId,
     pub name: String,
