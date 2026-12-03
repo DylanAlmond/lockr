@@ -22,6 +22,11 @@ A requirement is **client tier** if a reviewer can observe it in (a) the webview
 over IPC, or (c) the shipped bundle/installer. Requirements whose only enforcement point is an HTTP server,
 a cookie jar, a remote IdP, or a service-to-service link are dropped, with reasons in §4.
 
+> **Superseded by G2 ([#104](https://github.com/DylanAlmond/lockr/issues/104), `abd37db`):** the
+> configuration facts below are the pre-remediation audit snapshot. The applied CSP, headers,
+> `freezePrototype`, capability set and sourcemap setting are recorded in
+> `tauri-config-baseline.md`; finding status is in `findings.md`.
+
 Applicability was assessed against these observed facts, all read from the tree (no git commands run):
 
 | Fact | Value |
