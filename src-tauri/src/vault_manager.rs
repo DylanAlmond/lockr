@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fs::read_dir, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf};
 
 use chrono::Utc;
 use uuid::Uuid;
@@ -74,6 +74,12 @@ impl VaultManager {
         self.vaults_dir.join(format!("{}.vault.OLD", vault_id))
     }
 
+    /// Get path to a deleted vault's tombstone. Deletion renames the encrypted
+    /// file here; the app never unlinks it (ADR-0002).
+    fn vault_tombstone_path(&self, vault_id: VaultId) -> PathBuf {
+        self.vaults_dir.join(format!("{}.vault.deleted", vault_id))
+    }
+
     /// Check if a SPECIFIC vault is unlocked
     fn is_vault_unlocked(&self, vault_id: VaultId) -> bool {
         self.unlocked_vaults.contains_key(&vault_id)
@@ -98,38 +104,22 @@ impl VaultManager {
         Ok(&mut uv.vault)
     }
 
-    /// Returns a list of existing vault IDs (filenames) without unlocking them
-    pub fn list_vault_ids(&self) -> Result<Vec<String>, VaultError> {
-        let mut ids = Vec::new();
-
-        if !self.vaults_dir.exists() {
-            return Ok(ids);
-        }
-
-        for entry in read_dir(&self.vaults_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-
-            if let Some(extension) = path.extension() {
-                if extension == "vault" {
-                    if let Some(stem) = path.file_stem() {
-                        if let Some(id_str) = stem.to_str() {
-                            ids.push(id_str.to_string());
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(ids)
-    }
-
     /// Returns a list of all currently unlocked vaults
     pub fn get_unlocked_vaults(&self) -> Vec<SafeVault> {
         self.unlocked_vaults
             .values()
             .map(|uv| uv.vault.into_safe())
             .collect()
+    }
+
+    /// The vault currently holding `item_id`, if it is in RAM. The command
+    /// layer uses this to resolve an item's vault before proving ownership;
+    /// it does not itself authorise anything.
+    pub fn item_vault_id(&self, item_id: ItemId) -> Option<VaultId> {
+        self.unlocked_vaults
+            .iter()
+            .find(|(_, uv)| uv.vault.items.iter().any(|item| item.id == item_id))
+            .map(|(vault_id, _)| *vault_id)
     }
 
     /// Create a new vault, derive master key (Argon2id — expensive),
@@ -323,8 +313,15 @@ impl VaultManager {
             .map(|(id, _)| *id)
             .collect();
 
-        for id in dirty_ids {
-            self.save_vault(id)?;
+        self.flush_vaults(&dirty_ids)
+    }
+
+    /// Flush the supplied vaults if they are dirty. The caller supplies the
+    /// ids (the command layer passes the active User's ACL); a locked or
+    /// missing id is simply not dirty.
+    pub fn flush_vaults(&mut self, vault_ids: &[VaultId]) -> Result<(), VaultError> {
+        for id in vault_ids {
+            self.flush_vault(*id)?;
         }
 
         Ok(())
@@ -360,15 +357,36 @@ impl VaultManager {
         Ok(())
     }
 
-    /// Delete a given vault file and remove from RAM.
+    /// Move a vault's encrypted file to its tombstone (`<id>.vault.deleted`)
+    /// and drop it from RAM. Never unlinks: the file is the only copy and the
+    /// tombstone is the recovery path.
+    ///
+    /// - If the live file is already gone and a tombstone exists, the move has
+    ///   already happened; return Ok so a retried deletion can finish recording
+    ///   the ACL removal.
+    /// - If a tombstone already exists *and* a live file also exists, refuse:
+    ///   overwriting the tombstone would destroy the previously deleted copy.
     pub fn delete_vault(&mut self, vault_id: VaultId) -> Result<(), VaultError> {
-        if self.is_vault_unlocked(vault_id) {
-            self.lock_vault(Some(vault_id));
+        let path = self.vault_path(vault_id);
+        let tombstone = self.vault_tombstone_path(vault_id);
+
+        if !path.exists() {
+            if tombstone.exists() {
+                return Ok(());
+            }
+            return Err(VaultError::NotFound(vault_id.to_string()));
         }
 
-        let path = self.vault_path(vault_id);
+        if tombstone.exists() {
+            return Err(VaultError::Validation(
+                "A deleted copy of this vault already exists".to_string(),
+            ));
+        }
 
-        std::fs::remove_file(path).map_err(VaultError::Io)?;
+        // Drop the cached key before the file leaves the live name.
+        self.lock_vault(Some(vault_id));
+
+        std::fs::rename(&path, &tombstone).map_err(VaultError::Io)?;
 
         Ok(())
     }
@@ -2035,6 +2053,8 @@ mod tests {
         ));
     }
 
+    /// rust:secret-kind — `get_item_secret` rejects a key that is not legal
+    /// for the item kind, and a secret-less kind entirely.
     #[test]
     fn test_get_item_secret_errors() {
         let temp_dir = setup();
@@ -2305,5 +2325,81 @@ mod tests {
         );
 
         assert_eq!(manager.get_vault(vault.id).unwrap().items.len(), 0);
+    }
+
+    /// F-14 — deletion moves the encrypted file: the live path is gone and the
+    /// tombstone holds the same bytes. This is the behavioural proof that the
+    /// delete path does not unlink the only copy.
+    #[test]
+    fn delete_vault_moves_the_file_to_a_tombstone() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let live = manager.vault_path(vault.id);
+        let tombstone = manager.vault_tombstone_path(vault.id);
+        let before = std::fs::read(&live).unwrap();
+        assert!(!tombstone.exists());
+
+        manager.delete_vault(vault.id).unwrap();
+
+        assert!(!live.exists(), "live vault file still exists");
+        assert!(tombstone.exists(), "tombstone was not written");
+        assert_eq!(std::fs::read(&tombstone).unwrap(), before);
+        assert!(manager.get_vault(vault.id).is_err(), "vault stayed unlocked");
+
+        // The vaults directory now contains the tombstone and no live file.
+        let entries: Vec<_> = std::fs::read_dir(&manager.vaults_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec![format!("{}.vault.deleted", vault.id)]);
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// F-14 — a live file plus an existing tombstone is refused: overwriting
+    /// the tombstone would destroy the only copy of the earlier deletion.
+    #[test]
+    fn delete_vault_refuses_to_overwrite_an_existing_tombstone() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let live = manager.vault_path(vault.id);
+        let tombstone = manager.vault_tombstone_path(vault.id);
+        std::fs::write(&tombstone, b"earlier deleted copy").unwrap();
+
+        let result = manager.delete_vault(vault.id);
+
+        assert!(matches!(result, Err(VaultError::Validation(_))));
+        assert!(live.exists(), "live file was moved despite the collision");
+        assert_eq!(std::fs::read(&tombstone).unwrap(), b"earlier deleted copy");
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// F-14 — once the file has moved, a retried deletion completes without
+    /// touching the tombstone, so the ACL removal can be retried.
+    #[test]
+    fn delete_vault_is_idempotent_after_the_file_has_moved() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        manager.delete_vault(vault.id).unwrap();
+        let tombstone = manager.vault_tombstone_path(vault.id);
+        let before = std::fs::read(&tombstone).unwrap();
+
+        assert!(manager.delete_vault(vault.id).is_ok());
+        assert_eq!(std::fs::read(&tombstone).unwrap(), before);
+
+        std::fs::remove_dir_all(temp_dir).ok();
     }
 }

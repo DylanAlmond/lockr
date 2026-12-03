@@ -57,27 +57,33 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **105 checklist rows**: 40 met, 17 partial, 41 deviated, 6 not applicable, 1 unobservable
-(installer signing, which needs a signed release artefact).
+Across **106 checklist rows**: 40 met, 4 fixed, 17 partial, 38 deviated, 6 not applicable, 1
+unobservable (installer signing, which needs a signed release artefact).
 
-The 41 deviated rows resolve into **29 findings**, in the project's severity scheme, not CVSS:
+The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
+CVSS:
 
 | Severity | Count | Findings |
 |---|---|---|
-| **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 |
-| **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 2 | F-09, F-12 |
+| **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (fixed in G1) |
+| **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09, F-12 (fixed in G1), F-30 (fixed in G1) |
 | **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04, F-10, F-11, F-13, F-15, F-18, F-19, F-28 |
 | **P3** — hygiene | 15 | F-05–F-08, F-16, F-17, F-20–F-27, F-29 |
 
-The three that matter most:
+The three that mattered most at audit close:
 
-- **F-14 (P0) — any vault file can be deleted by id.** No ownership check, no unlock requirement, no
-  re-authentication; `list_vault_ids` enumerates every vault file on disk. A compromised renderer can
-  destroy every User's vault on the machine.
+- **F-14 (P0) — any vault file could be deleted by id.** No ownership check, no unlock requirement, no
+  re-authentication; `list_vault_ids` enumerated every vault file on disk. A compromised renderer
+  could destroy every User's vault on the machine. **Fixed in G1:** ownership plus fresh
+  master-password verification, and deletion renames the file to `<id>.vault.deleted` (ADR-0002).
 - **F-09 (P1) — vault-controlled icon URLs are fetched with no scheme allowlist.** Merely listing an
   item can send a request to an attacker-chosen host, leaking IP and user agent.
 - **F-12 (P1) — no command checks `vault_id ∈ active_user.vault_ids`.** Latent while only one User's
-  vaults are unlocked, and a cross-User read path in combination with F-13.
+  vaults are unlocked, and a cross-User read path in combination with F-13. **Fixed in G1:** every
+  vault/item/secret command resolves the active User's ACL before touching the unlocked map.
+- **F-30 (P1) — profile reads exposed the full `User` record.** `get_users` returned
+  `encrypted_secret_key` and `vault_ids` before login. **Fixed in G1:** all three profile commands
+  return `SafeUser`.
 
 **Notable absence:** there is no HTML, script, navigation or `postMessage` sink in the renderer. The
 audit found no live cross-site-scripting path, which is why the missing CSP is P2 rather than P0.

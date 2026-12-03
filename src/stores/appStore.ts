@@ -119,9 +119,9 @@ function useAppStore() {
     }
   }
 
-  async function deleteVaultById(vaultId: string): Promise<boolean> {
+  async function deleteVaultById(vaultId: string, masterPassword: string): Promise<boolean> {
     try {
-      const success = await deleteVault(vaultId);
+      const success = await deleteVault(vaultId, masterPassword);
       if (success) state.vaultMutationCount++;
       return success;
     } catch (error) {

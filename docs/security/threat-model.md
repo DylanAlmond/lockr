@@ -18,9 +18,9 @@ Pattern**. There is no Device, Pairing or sync in 1.2.0; see §10.
   `Argon2id(master password ‖ secret key, salt)`.
 - **Multiple Users per installation.** Each User has a name, icon, colour, a master password, a
   secret key, and `vault_ids` — documented in code as "IDs of all vaults this user owns"
-  (`src-tauri/src/models.rs:87-99`). One User is active at a time.
+  (`src-tauri/src/models.rs:87`). One User is active at a time.
 - `login_user` caches the derived secret key and unlocks **every** vault in the active User's
-  `vault_ids` (`src-tauri/src/commands.rs:117-153`).
+  `vault_ids` (`src-tauri/src/commands.rs:193`).
 - No network code: no sync, no Device pairing, no updater, no deep links, no single-instance
   plugin. ADR-0002 and its vocabulary were reverted before any implementation landed.
 
@@ -42,17 +42,18 @@ Tiers: **T1** compromise means immediate credential loss · **T2** means targeti
 | ID | Asset | Tier | Where it lives today |
 |---|---|---|---|
 | **A1** | Master password | T1 | Typed into the renderer by construction; cached in Rust RAM (`master_password` state) while any session is open |
-| **A2** | User secret key (32 bytes) | T1 | Rust RAM (`secret_key` state). The *encrypted* blob is returned to the renderer via `get_users`/`get_user` (`models.rs:87-99`) |
-| **A3** | Secret field values — account `password`; card `card_number`, `security_code`, `pin` | T1 | Decrypted vault JSON in Rust RAM. Only egress is `get_item_secret` (`commands.rs:467-482`) |
+| **A2** | User secret key (32 bytes) | T1 | Rust RAM (`secret_key` state), and the encrypted profile blob on disk. The encrypted blob no longer crosses IPC: G1/F-30 returns `SafeUser` from `get_users`/`get_user`/`get_user_by_id` |
+| **A3** | Secret field values — account `password`; card `card_number`, `security_code`, `pin` | T1 | Decrypted vault JSON in Rust RAM. Only egress is `get_item_secret` (`commands.rs:754`) |
 | **A4** | Item metadata — display name, username/email, URLs, tags, icon, colour, timestamps | T2 | Safe views in the renderer |
-| **A5** | User and Vault metadata — user name, icon, colour, vault names, vault count, `encrypted_secret_key` | T2 | Renderer; profile JSON on disk is unencrypted |
+| **A5** | User and Vault metadata - user name, icon, colour, vault names, vault count | T2 | Renderer; profile JSON on disk is unencrypted |
 | **A6** | Diagnostics — error strings, console output, dev fixtures, build artefacts | T3 | Renderer console, `src/seed.ts`, `dist/` |
 
 Two classification choices are deliberate and should be re-examined if challenged:
 
 - **`encrypted_secret_key` is an asset (A2), not packaging.** It is offline-guessing material for
-  the master password and is handed to the renderer today. A renderer compromise therefore yields
-  not just the unlocked session but a durable offline attack against every profile on the machine.
+  the master password. Before G1 it was handed to the renderer; `get_users`, `get_user` and
+  `get_user_by_id` now return `SafeUser`, so it stays in the profile and on disk. A renderer
+  compromise therefore no longer yields a durable offline attack against every profile.
 - **Note bodies are T2, not T1.** A note Item's body travels in safe views because the product
   models only *field keys* as secrets. That is a product decision, not a security property, and the
   audit records it as a model choice rather than an endorsement.
@@ -143,12 +144,12 @@ A **session** is one unlocked Vault, owned by exactly one User.
   password and secret key.
 - **Switching the active User must end every prior session.** This is a rule of the model; current
   code does not implement it — `login_user` overwrites the cached credentials without locking
-  (`commands.rs:138-150`).
+  (`commands.rs:193`).
 - A secret's lifetime is bounded by its Vault's session; the exact bounds belong to the
   secret-lifetime policy ticket.
 
-Why this matters: "vault unlocked" is the only gate the core currently applies, so the definition of
-a session *is* the authorisation lifetime.
+Why this matters: before G1, "vault unlocked" was the only gate the core applied. G1 adds the
+ownership ACL; the session still bounds the authorisation lifetime.
 
 ---
 
@@ -158,9 +159,12 @@ a session *is* the authorisation lifetime.
 - The caller identity is the active User.
 - **Every** Vault- or Item-bearing command must establish `vault_id ∈ active_user.vault_ids`
   before acting.
-- Today no command does. The gate is "Vault is present in the RAM map"
-  (`vault_manager.rs:83-99`), not "Vault belongs to the caller". Under ADV1 — or after a User
-  switch that did not end prior sessions — that is a cross-User read and write path.
+- G1 enforces this: `UserManager::require_vault_ownership` is the single ACL lookup, and every
+  Vault/Item/secret command calls it before touching the unlocked map; bulk reads and
+  `get_unlocked_vaults` are filtered to the same list. Before G1 the gate was "Vault is present in
+  the RAM map" (`vault_manager.rs:83-99`), not "Vault belongs to the caller".
+- F-13 (profile switch without locking) would still leave prior vaults decrypted in RAM; G1's ACL
+  blocks the command path but does not end those sessions. G4 owns that fix.
 
 This section is the direct consequence of treating multiple Users as supported. It is not a
 hypothetical: the product ships a profile picker and a per-User `vault_ids` list.
@@ -171,7 +175,7 @@ hypothetical: the product ships a profile picker and a per-User `vault_ids` list
 
 | Claim | Source | Node that tests it |
 |---|---|---|
-| The renderer is a "dumb display layer" | README | R1; §8 — it is not, because authorisation lives there |
+| The renderer is a "dumb display layer" | README | R1; §8 - G1 moved vault/item authorisation into the core; the renderer still initiates commands, but its ids gain no access |
 | Secrets are wiped on lock or swap | README | §7; A1–A3 |
 | No network requests | README | E1, E4, A4 — vault-controlled icon URLs can fetch; the dormant logo.dev path would add a second |
 | Safe views cannot carry secrets | `GLOSSARY.md` | A3/A4 — true for field keys; note bodies are not field keys |
@@ -206,7 +210,7 @@ Two examples of what the existing research already supports:
 ```
 F-1  [P0]  A3, A4  ← E1  ADV1
 Broken: §8, R2 — no command checks vault_id ∈ active_user.vault_ids
-Evidence: vault_manager.rs:83-99; commands.rs:467-482
+Evidence: vault_manager.rs:89; commands.rs:754
 ```
 
 ```

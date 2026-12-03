@@ -148,21 +148,70 @@ impl UserManager {
         Ok(())
     }
 
-    /// Get the user profile metadata (does NOT decrypt the secret key)
+    /// Get the user profile metadata (does NOT decrypt the secret key).
+    /// Reads the profile named by `id`, not whichever profile happens to be
+    /// active: `get_user_by_id` must never return the active User's record.
     pub fn get_user(&self, id: &UserId) -> Result<User, VaultError> {
-        if !self.is_user_registered(id) {
+        let path = self.app_data_dir.join(format!("{}.json", id.to_string()));
+
+        if !path.exists() {
             return Err(VaultError::UserNotFound("User not registered".into()));
         }
 
-        let path = self
-            .active_path
-            .as_ref()
-            .ok_or(VaultError::UserNotFound("active_path is not set".into()))?;
-
-        let json: String = std::fs::read_to_string(path)?;
+        let json: String = std::fs::read_to_string(&path)?;
         let user_file: User = serde_json::from_str(&json)?;
 
         Ok(user_file)
+    }
+
+    /// Verify a master password without changing the active session.
+    ///
+    /// Used by re-authentication paths such as vault deletion: it derives and
+    /// decrypts the profile's secret key, checks its length, then zeroizes it.
+    /// `active_user_id` and `active_path` are left exactly as they were.
+    pub fn verify_master_password(
+        &self,
+        id: &UserId,
+        master_password: &str,
+    ) -> Result<(), VaultError> {
+        let user = self.get_user(id)?;
+
+        let mut decrypted_key = decrypt(master_password, &user.encrypted_secret_key)?;
+
+        if decrypted_key.len() != 32 {
+            decrypted_key.zeroize();
+            return Err(VaultError::Decryption("Invalid secret key length".into()));
+        }
+
+        decrypted_key.zeroize();
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn active_path_snapshot(&self) -> Option<&PathBuf> {
+        self.active_path.as_ref()
+    }
+
+    /// The active User's vault access-control list. This is the single
+    /// ownership lookup: every vault- or item-scoped command resolves
+    /// ownership here before touching the unlocked vault map (F-12).
+    pub fn active_vault_ids(&self) -> Result<Vec<VaultId>, VaultError> {
+        let user_id = self
+            .active_user_id
+            .as_ref()
+            .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
+
+        Ok(self.get_user(user_id)?.vault_ids)
+    }
+
+    /// Prove that the active User owns `vault_id`, or fail with the same
+    /// not-found error a missing vault produces (no ownership oracle).
+    pub fn require_vault_ownership(&self, vault_id: VaultId) -> Result<(), VaultError> {
+        if self.active_vault_ids()?.contains(&vault_id) {
+            Ok(())
+        } else {
+            Err(VaultError::NotFound(vault_id.to_string()))
+        }
     }
 
     /// Update active user's profile details (name, color, icon)
