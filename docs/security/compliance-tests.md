@@ -50,10 +50,10 @@ the first failure, printing the row id and the observed value.
 
 | Id | Assertion |
 |---|---|
-| `static:csp` | `app.security.csp` is not null; contains `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, `form-action 'none'`; `script-src` has no `'unsafe-inline'`/`'unsafe-eval'`; `connect-src` equals `ipc: http://ipc.localhost` |
-| `static:csp-dev` | `devCsp` is set; its `script-src` is no weaker than production's |
+| `static:csp` | `app.security.csp` is not null; every production directive equals its expected value exactly (`default-src`/`script-src`/`style-src`/`font-src` = `'self'`, `img-src` = `'self' data:`, `connect-src` = `ipc: http://ipc.localhost`, `object-src`/`base-uri`/`frame-ancestors`/`form-action` = `'none'`), and no unexpected directive is present |
+| `static:csp-dev` | `devCsp` equals the full documented dev policy exactly: `script-src 'self'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data:`, `font-src 'self'`, `connect-src ipc: http://ipc.localhost` plus the loopback ws 1420/1421 set, and the same object/base/frame/form `'none'` directives; no remote origin and no unexpected directive |
 | `static:csp-injection` | `dangerousDisableAssetCspModification` is absent or `false` |
-| `static:headers` | `headers` contains `X-Content-Type-Options: nosniff` |
+| `static:headers` | `headers` sets `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and the Permissions-Policy value from the baseline |
 | `static:freeze-prototype` | `freezePrototype === true` |
 | `static:config-global-tauri` | `withGlobalTauri !== true` |
 
@@ -61,8 +61,8 @@ the first failure, printing the row id and the observed value.
 
 | Id | Assertion |
 |---|---|
-| `static:capabilities` | Permission list equals the expected seven-entry set (config baseline §5) |
-| `static:capabilities-opener` | No permission starts with `opener:`; `tauri-plugin-opener` absent from `Cargo.toml` and `package.json` |
+| `static:capabilities` | Permission list equals the expected eight-entry set (config baseline §5), including `core:window:allow-internal-toggle-maximize` for drag-region double-click |
+| `static:capabilities-opener` | No permission starts with `opener:`; `tauri-plugin-opener` absent from `Cargo.toml` and `package.json`; no `tauri_plugin_opener` reference or `.plugin(tauri_plugin_opener::init())` registration in `lib.rs` |
 | `static:command-scope` | `build.rs` references `AppManifest::commands` (currently expected to fail) |
 
 ### `source.mjs`
@@ -70,6 +70,7 @@ the first failure, printing the row id and the observed value.
 | Id | Assertion |
 |---|---|
 | `static:source-injection-sinks` | Zero matches in `src/` for `v-html`, `innerHTML`, `outerHTML`, `document.write`, `insertAdjacentHTML`, `srcdoc`, `DOMParser`, `new Function`, `eval(`, `compile(` |
+| `static:source-inline-style` | Zero literal `style="..."` / `style='...'` attributes in `src/**/*.vue` and `src/**/*.svg`; Vue `:style` bindings are CSSOM writes and are not matched |
 | `static:source-eval` | Subset of the above, reported separately for 1.3.2 |
 | `static:source-postmessage` | Zero `postMessage` and zero `addEventListener('message'` |
 | `static:source-storage` | Zero `localStorage`, `sessionStorage`, `indexedDB` |
@@ -86,6 +87,7 @@ the first failure, printing the row id and the observed value.
 | Id | Assertion |
 |---|---|
 | `static:bundle-sourcemaps` | Zero `*.map` files; zero `sourceMappingURL` |
+| `static:sourcemap-config` | `vite.config.ts` sets `build.sourcemap` to exactly `process.env.TAURI_ENV_DEBUG === 'true'` — no `!!`, `||` or other truthiness loophole |
 | `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` and `test12` all have zero hits |
 | `static:bundle-dead-code` | No dev-only module name appears |
 | `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org}` |
@@ -181,14 +183,19 @@ run, so the gap is visible rather than silently skipped.
 
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
-| Static | `static:csp-injection`, `static:config-global-tauri`, the source checks, the bundle checks, `static:deps-crypto`, `static:command-validation` | `static:csp`, `static:csp-dev`, `static:headers`, `static:freeze-prototype`, `static:capabilities`, `static:capabilities-opener` (G2); `static:command-scope` (G11); `static:deps-audit` (G10) |
+| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
 | Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim` | `rust:profile-switch-lock`, `rust:session-termination` (G4); `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
 | Renderer | `renderer:masking` | `renderer:upload-rasterisation`, `renderer:icon-scheme` (G3); `renderer:idle-lock` (G4); `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
 
-A check moves from pending to active in the PR that fixes its finding. The pending list is the
-group's remaining work, not a hidden gap. `rust:crypto-attrs` is a source pin of the audited
-parameters, not cryptanalysis; `renderer:masking` uses the pure mask helpers, and the component
-behaviour checks arrive with G6.
+G2 enabled its six static checks and added `static:sourcemap-config` and
+`static:source-inline-style`; the pre-existing `static:bundle-sourcemaps` stays active and was not
+weakened. In the G2 review follow-up, `static:csp` and `static:csp-dev` were strengthened to pin the
+full production and dev policies directive-by-directive, `static:capabilities` grew to the eight-entry
+set (including `core:window:allow-internal-toggle-maximize`), and `static:capabilities-opener` now
+also rejects a re-added `tauri_plugin_opener` registration in `lib.rs`. A check moves from pending to
+active in the PR that fixes its finding. The pending list is the group's remaining work, not a hidden
+gap. `rust:crypto-attrs` is a source pin of the audited parameters, not cryptanalysis;
+`renderer:masking` uses the pure mask helpers, and the component behaviour checks arrive with G6.
 
 G1's command-body checks (`rust:ownership`, `rust:uuid-traversal`, the F-14 tombstone tests) are
 in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: the

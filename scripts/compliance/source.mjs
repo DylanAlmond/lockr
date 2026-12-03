@@ -25,6 +25,17 @@ export const checks = [
   }),
 
   makeCheck({
+    id: 'static:source-inline-style',
+    finding: 'F-01',
+    owner: 'G2',
+    run() {
+      const markup = walk('src', ['.vue', '.svg']);
+      const hits = matchesInSources(markup, /(^|\s)style\s*=\s*["']/);
+      assertNoHits(hits, 'literal inline style attribute in src/ markup');
+    }
+  }),
+
+  makeCheck({
     id: 'static:source-eval',
     owner: 'G2',
     run() {

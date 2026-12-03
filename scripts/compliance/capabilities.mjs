@@ -6,6 +6,7 @@ const EXPECTED_PERMISSIONS = new Set([
   'core:window:allow-close',
   'core:window:allow-minimize',
   'core:window:allow-toggle-maximize',
+  'core:window:allow-internal-toggle-maximize',
   'core:window:allow-is-maximized',
   'core:window:allow-start-dragging'
 ]);
@@ -15,7 +16,6 @@ export const checks = [
     id: 'static:capabilities',
     finding: 'F-04',
     owner: 'G2',
-    status: 'pending',
     run() {
       const capability = readJson('src-tauri/capabilities/default.json');
       const actual = new Set(capability.permissions ?? []);
@@ -33,7 +33,6 @@ export const checks = [
     id: 'static:capabilities-opener',
     finding: 'F-02',
     owner: 'G2',
-    status: 'pending',
     run() {
       const capability = readJson('src-tauri/capabilities/default.json');
       const opener = (capability.permissions ?? []).filter((permission) =>
@@ -43,6 +42,13 @@ export const checks = [
 
       const cargo = readText('src-tauri/Cargo.toml');
       assert(!cargo.includes('tauri-plugin-opener'), 'tauri-plugin-opener is still a Cargo dependency');
+
+      const lib = readText('src-tauri/src/lib.rs');
+      assert(!lib.includes('tauri_plugin_opener'), 'tauri_plugin_opener is still registered in lib.rs');
+      assert(
+        !lib.includes('.plugin(tauri_plugin_opener::init())'),
+        'the opener plugin is still registered in lib.rs'
+      );
 
       const pkg = readJson('package.json');
       const dependencies = { ...pkg.dependencies, ...pkg.devDependencies };

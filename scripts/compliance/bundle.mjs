@@ -35,6 +35,21 @@ export const checks = [
   }),
 
   makeCheck({
+    id: 'static:sourcemap-config',
+    finding: 'F-07',
+    owner: 'G2',
+    run() {
+      const config = readText('vite.config.ts');
+      const line = config.split(/\r?\n/).find((entry) => /^\s*sourcemap\s*:/.test(entry));
+      assert(line, 'vite.config.ts has no build.sourcemap setting');
+      assert(
+        /^\s*sourcemap\s*:\s*process\.env\.TAURI_ENV_DEBUG\s*===\s*'true'\s*,?\s*$/.test(line),
+        `build.sourcemap must be exactly process.env.TAURI_ENV_DEBUG === 'true', got: ${line.trim()}`
+      );
+    }
+  }),
+
+  makeCheck({
     id: 'static:bundle-secrets',
     owner: 'G10',
     run() {
