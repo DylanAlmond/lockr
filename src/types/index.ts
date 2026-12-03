@@ -1,9 +1,12 @@
+/**
+ * The profile fields the backend exposes over IPC (`SafeUser`). The encrypted
+ * secret key and the vault ACL never cross the boundary (F-30).
+ */
 export interface User {
   id: string;
   name: string;
   color: string;
-  icon: string;
-  active_vault_id: string | null;
+  icon: string | null;
 }
 
 export interface Vault {

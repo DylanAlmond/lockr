@@ -165,6 +165,28 @@ impl UserManager {
         Ok(user_file)
     }
 
+    /// The active User's vault access-control list. This is the single
+    /// ownership lookup: every vault- or item-scoped command resolves
+    /// ownership here before touching the unlocked vault map (F-12).
+    pub fn active_vault_ids(&self) -> Result<Vec<VaultId>, VaultError> {
+        let user_id = self
+            .active_user_id
+            .as_ref()
+            .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
+
+        Ok(self.get_user(user_id)?.vault_ids)
+    }
+
+    /// Prove that the active User owns `vault_id`, or fail with the same
+    /// not-found error a missing vault produces (no ownership oracle).
+    pub fn require_vault_ownership(&self, vault_id: VaultId) -> Result<(), VaultError> {
+        if self.active_vault_ids()?.contains(&vault_id) {
+            Ok(())
+        } else {
+            Err(VaultError::NotFound(vault_id.to_string()))
+        }
+    }
+
     /// Update active user's profile details (name, color, icon)
     pub fn update_profile(
         &mut self,

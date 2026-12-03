@@ -97,6 +97,28 @@ pub struct User {
     pub vault_ids: Vec<VaultId>,
 }
 
+/// The only profile shape that may cross IPC. `encrypted_secret_key` is A2
+/// offline-guessing material and `vault_ids` is the ownership ACL; neither
+/// belongs in the renderer, which reads profiles before login. See F-30.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SafeUser {
+    pub id: UserId,
+    pub name: String,
+    pub color: String,
+    pub icon: Option<String>,
+}
+
+impl From<&User> for SafeUser {
+    fn from(user: &User) -> Self {
+        Self {
+            id: user.id,
+            name: user.name.clone(),
+            color: user.color.clone(),
+            icon: user.icon.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Vault {
     /// On-disk schema version. Files written before versioning omit this
@@ -537,6 +559,19 @@ pub enum SafeItem {
     Card(SafeCard),
     Note(SafeNote),
     Identity(SafeIdentity),
+}
+
+impl SafeItem {
+    /// The vault this safe view came from. Used by the command layer to scope
+    /// results to the active User's ACL without exposing vault internals.
+    pub fn vault_id(&self) -> VaultId {
+        match self {
+            SafeItem::Account(item) => item.vault_id,
+            SafeItem::Card(item) => item.vault_id,
+            SafeItem::Note(item) => item.vault_id,
+            SafeItem::Identity(item) => item.vault_id,
+        }
+    }
 }
 
 /// The Safe View of an item: only account-kind items have an account view.

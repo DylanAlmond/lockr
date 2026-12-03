@@ -89,9 +89,9 @@ export function useVault() {
     }
   }
 
-  async function deleteVault(vaultId: string): Promise<boolean> {
+  async function deleteVault(vaultId: string, masterPassword: string): Promise<boolean> {
     try {
-      await invoke('delete_vault', { vaultId });
+      await invoke('delete_vault', { vaultId, masterPassword });
       return true;
     } catch (e) {
       error.value = String(e);

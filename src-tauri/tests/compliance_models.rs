@@ -5,7 +5,8 @@
 
 use chrono::Utc;
 use lockr_lib::{
-    SafeAccount, SafeCard, SafeIdentity, SafeItem, SafeNote, User, Vault, CURRENT_SCHEMA_VERSION
+    SafeAccount, SafeCard, SafeIdentity, SafeItem, SafeNote, SafeUser, User, Vault,
+    CURRENT_SCHEMA_VERSION,
 };
 use uuid::Uuid;
 
@@ -153,6 +154,38 @@ fn rust_format_version_is_serialized() {
         value.get("schema_version").and_then(|value| value.as_u64()),
         Some(u64::from(CURRENT_SCHEMA_VERSION)),
         "serialized vault is missing schema_version"
+    );
+}
+
+/// rust:secret-surface — a profile view never carries the encrypted secret
+/// key (A2 offline-guessing material) or the vault ACL. Pre-login profile
+/// reads (`get_users`, `get_user_by_id`) return this shape.
+#[test]
+fn rust_secret_surface_safe_user_omits_secret_material() {
+    let user = User {
+        id: Uuid::new_v4(),
+        name: "Alice".into(),
+        color: "#112233".into(),
+        icon: Some("data:image/png;base64,AAAA".into()),
+        encrypted_secret_key: "ciphertext".into(),
+        vault_ids: vec![Uuid::new_v4()],
+    };
+
+    let safe = SafeUser::from(&user);
+    let value = serde_json::to_value(&safe).expect("safe user serializes");
+    let object = value.as_object().expect("safe user is a JSON object");
+
+    for key in ["encrypted_secret_key", "vault_ids"] {
+        assert!(
+            !object.contains_key(key),
+            "profile view carries protected field {key}: {value}"
+        );
+    }
+
+    assert_eq!(
+        object.len(),
+        4,
+        "profile view exposes fields beyond id/name/color/icon: {value}"
     );
 }
 
