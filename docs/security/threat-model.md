@@ -85,12 +85,12 @@ deserialization proves shape, not authorisation.
 
 | ID | Entry point | Reaches | Notes |
 |---|---|---|---|
-| **E1** | IPC — 30 commands registered in `lib.rs:45-80` | Z3 | The entire native surface. Capabilities grant `core:default` + `opener:default` + window controls; no `fs`, `shell` or `http` plugin |
+| **E1** | IPC — 30 commands registered in `lib.rs:45-80` | Z3 | The entire native surface. Capabilities grant the least-privilege event/app/window set only; no `opener`, `fs`, `shell` or `http` plugin (G2, `abd37db`) |
 | **E2** | Vault file at rest | Z3 parsing, Z2 via safe views | Attacker-modified, restored from `.OLD`, or copied between machines |
 | **E3** | User profile JSON | Z2 directly | Plaintext on disk: `id`, `name`, `color`, `icon`, `encrypted_secret_key`, `vault_ids`. Hand-editable |
 | **E4** | Uploaded image | Z2 | Rasterised through a canvas to PNG/WebP; the stored value is a `data:` URL |
 | **E5** | Clipboard | Z2 outbound | Secrets are copied with no clear-on-timeout today |
-| **E6** | OS URL/file handlers | Z4 → external | `opener:default` is granted but has zero call sites. Latent, not live |
+| **E6** | OS URL/file handlers | Z4 → external | Not reachable: `opener:default` and the plugin registration were removed in G2 (`abd37db`), and there is no call site. Kept as a row so a future opener feature has to re-enter the checklist |
 | **E7** | Migration backup (`.vault.OLD`) | Z3 | Rollback path; never read by the app |
 | **E8** | Absent entry points | — | No network listener, no deep links, no updater, no `argv`/second-instance handling, no drag-and-drop import |
 

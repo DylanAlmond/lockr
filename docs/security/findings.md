@@ -36,9 +36,10 @@ property is absent, not merely untested.
 
 **Evidence:** `src-tauri/tauri.conf.json` (`"csp": null`); config schema defaults `devCsp` to the
 production value, so dev mode is equally unprotected.
-**Fix:** `tauri-config-baseline.md` §1. **Status:** fixed — `abd37db`. Pinned by `static:csp`,
-`static:csp-dev` (production and dev policies are both asserted, and dev `script-src` is not
-weaker) and `static:csp-injection`.
+**Fix:** `tauri-config-baseline.md` §1. **Status:** fixed — `abd37db`, follow-up `e0544cb`. Pinned
+by `static:csp` and `static:csp-dev` (every production and dev directive is asserted exactly, and
+the dev policy pins the loopback HMR ports), `static:csp-injection`, and
+`static:source-inline-style` (the inline SVG style that `style-src 'self'` would block is gone).
 
 ### F-02 — Dormant `opener` capability grants an unscoped filesystem surface · P2
 
@@ -55,8 +56,9 @@ authentication on Windows.
 **Evidence:** `src-tauri/capabilities/default.json`; `src-tauri/Cargo.toml:22`;
 `src-tauri/src/lib.rs:44`; `research/opener-scope.md`.
 **Fix:** remove the capability, plugin and package (`tauri-config-baseline.md` §4). **Status:**
-fixed — `abd37db`. Pinned by `static:capabilities-opener` (permission, Cargo dependency and JS
-package all absent) and `static:capabilities` (the permission list equals the seven-entry set).
+fixed — `abd37db`, follow-up `e0544cb`. Pinned by `static:capabilities-opener` (permission, Cargo
+dependency, JS package and `lib.rs` registration all absent) and `static:capabilities` (the
+permission list equals the eight-entry set).
 
 ### F-03 — `Object.prototype` is mutable in the webview · P2
 
@@ -87,8 +89,10 @@ included in that default. The app uses a handful: window controls, `isMaximized`
 
 **Evidence:** `src-tauri/capabilities/default.json`; call sites in `src/components/layout/Titlebar.vue`
 and `src/components/ui/AboutAppModal.vue`.
-**Fix:** the seven-permission file in `tauri-config-baseline.md` §5. **Status:** fixed — `abd37db`.
-Pinned by `static:capabilities`, which asserts the exact seven-entry set.
+**Fix:** the eight-permission file in `tauri-config-baseline.md` §5. **Status:** fixed — `abd37db`,
+follow-up `e0544cb`. Pinned by `static:capabilities`, which asserts the exact eight-entry set; the
+follow-up restored `core:window:allow-internal-toggle-maximize`, which the removed
+`core:window:default` had supplied for drag-region double-click.
 
 ### F-05 — Commands are not scoped to a capability · P3
 
@@ -130,9 +134,10 @@ Rule broken: 15.2.3, T-10
 plugin could reverse it silently.
 
 **Evidence:** `find dist -name '*.map'` → 0; no `sourcemap` key in `vite.config.ts`.
-**Fix:** `tauri-config-baseline.md` §7. **Status:** fixed — `abd37db`. Pinned by
-`static:sourcemap-config` (the setting follows `TAURI_ENV_DEBUG`) and `static:bundle-sourcemaps`
-(the release bundle ships zero maps and no `sourceMappingURL`).
+**Fix:** `tauri-config-baseline.md` §7. **Status:** fixed — `abd37db`, follow-up `e0544cb`. Pinned by
+`static:sourcemap-config` (the setting is exactly `process.env.TAURI_ENV_DEBUG === 'true'`) and
+`static:bundle-sourcemaps` (the release bundle ships zero maps and no `sourceMappingURL`; verified by
+a release `tauri build --no-bundle`).
 
 ### F-08 — No documented inventory of allowed communication · P3
 
@@ -680,5 +685,11 @@ All seven sweep groups are recorded. Totals across 106 rows: **41 met, 17 fixed,
 29 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1 findings
 that were fix-specified: F-01–F-04, F-06 and F-07.
+
+Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
+`tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is
+claimed; see `audit-checklist.md` §0 and `security-level.md` §5. The G2 review follow-up `e0544cb`
+also restored the drag-region double-click permission, removed the inline SVG style, and tightened
+the CSP, capability and sourcemap pins.
 
 The remaining unchecked row is T-15 (installer code signing), which needs a signed release artefact.

@@ -3,13 +3,14 @@
 Recommendation for [#70](https://github.com/DylanAlmond/lockr/issues/70) (parent [#63](https://github.com/DylanAlmond/lockr/issues/63)).
 This is the diff-ready configuration and the reasoning for every non-default line.
 
-**Applied by G2** ([#104](https://github.com/DylanAlmond/lockr/issues/104)) in commit `abd37db`:
-§1, §4, §5 and §7 are now in the tree, and the corresponding static checks are active. One deviation
+**Applied by G2** ([#104](https://github.com/DylanAlmond/lockr/issues/104)) in commit `abd37db`
+and review follow-up `e0544cb`: §1, §4, §5 and §7 are now in the tree, and the corresponding static
+checks are active. One deviation
 was taken and is recorded below: the dev `connect-src` also allows the Vite HMR WebSocket on the dev
 server port (1420), because this Vite config leaves `server.hmr` unset on desktop and Vite resolves
-`hmrPort` to the page port rather than 1421. The desktop checks in §9.1–§9.3 and §9.5–§9.8 still
+`hmrPort` to the page port rather than 1421. The desktop checks in §9.1–§9.3 and §9.5–§9.9 still
 require a manual run; §9.4 (no `.map` in the release `dist/`) is covered by
-`static:bundle-sourcemaps`.
+`static:bundle-sourcemaps` and the release build recorded in the PR.
 
 Sources: Tauri 2 CSP docs (<https://v2.tauri.app/security/csp/>), the installed config schema
 (`node_modules/@tauri-apps/cli/config.schema.json`, Tauri CLI for `tauri` 2.11.4), and the
@@ -129,6 +130,7 @@ URL" feature should arrive as a scoped permission with an explicit host allowlis
     "core:window:allow-close",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
     "core:window:allow-is-maximized",
     "core:window:allow-start-dragging"
   ]
@@ -136,9 +138,12 @@ URL" feature should arrive as a scoped permission with an explicit host allowlis
 ```
 
 Each entry has a call site: `core:event` for `onResized`; `app:allow-version` for `AboutAppModal`'s
-`getVersion`; the window permissions for `Titlebar.vue` and `data-tauri-drag-region`. `core:default`
-is dropped because it also bundles menu, tray, image, resources and path permissions the app never
-uses. `invoke` of app-defined commands needs no entry.
+`getVersion`; the window permissions for `Titlebar.vue` and `data-tauri-drag-region`.
+`core:window:allow-internal-toggle-maximize` is required because Tauri's drag-region script invokes
+`plugin:window|internal_toggle_maximize` on a double-click; without it, double-clicking the titlebar
+or sidebar drag region silently stops maximizing. `core:default` is dropped because it also bundles
+menu, tray, image, resources and path permissions the app never uses. `invoke` of app-defined
+commands needs no entry.
 
 ## 6. Isolation pattern: declined, recorded
 
@@ -157,7 +162,7 @@ content.
 ```ts
 // vite.config.ts
 build: {
-  sourcemap: !!process.env.TAURI_ENV_DEBUG
+  sourcemap: process.env.TAURI_ENV_DEBUG === 'true'
 }
 ```
 
@@ -183,3 +188,5 @@ bound a compromised renderer. This document is one layer, not the answer.
 6. Attempt `fetch('https://example.com')` from the console — must be blocked by CSP.
 7. Set a vault icon to `https://example.com/x.png`, reopen it — the image must not load.
 8. In the console, invoke any opener command — it must be rejected by the ACL.
+9. Double-click the titlebar and the sidebar drag region — the window must maximize and restore
+   (`core:window:allow-internal-toggle-maximize`).

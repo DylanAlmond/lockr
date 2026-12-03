@@ -33,11 +33,12 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `abd37db` app code (G2 head on `security/tauri-runtime-hardening`; base `security/staged-remediation`) |
+| Commit | `e0544cb` app code (G2 head on `security/tauri-runtime-hardening`; base `security/staged-remediation`) |
 | Date | 2026-12-03 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 26 active static checks), `cargo test` (66), `yarn test` (6) |
+| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (66), `yarn test` (6) |
+| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). Configuration rows below are static-only evidence |
 | Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/2/2/4/1 · g3 4/4/1/5/0 · g4 5/0/0/10/0 · g5 9/0/3/1/2 · g6 2/1/2/3/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 17 · ⚠️ 12 · ❌ 29 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
@@ -46,26 +47,26 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
-| T-01 | `app.security.csp` is set; no `unsafe-eval`/`unsafe-inline` for scripts | `static:csp` | 🛠️ | F-01 fixed (`abd37db`) — production CSP applied, `script-src 'self'`, IPC-only `connect-src` |
-| T-02 | `devCsp` set separately; dev relaxations never ship | `static:csp-dev` | 🛠️ | F-01 fixed (`abd37db`) — separate dev policy; its `script-src` is `'self'`, no weaker than production |
+| T-01 | `app.security.csp` is set; no `unsafe-eval`/`unsafe-inline` for scripts | `static:csp` | 🛠️ | F-01 fixed (`abd37db`, follow-up `e0544cb`) — every production directive pinned exactly; `script-src 'self'`, IPC-only `connect-src`. **Runtime unverified** (baseline §9.1, §9.6) |
+| T-02 | `devCsp` set separately; dev relaxations never ship | `static:csp-dev` | 🛠️ | F-01 fixed (`abd37db`, follow-up `e0544cb`) — full dev policy pinned exactly, including loopback ws 1420/1421; `script-src 'self'`. **Runtime unverified** (baseline §9.1 HMR/CSP console) |
 | T-03 | `dangerousDisableAssetCspModification` absent/false, so Tauri injects nonces | `static:csp-injection` | ✅ | unset → default `false`; Tauri nonce/hash injection stays intact under the new CSP |
-| T-04 | Capabilities are least privilege; no cross-window merge | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`) — exact seven-entry set; `core:default` and `core:window:default` removed |
+| T-04 | Capabilities are least privilege; no cross-window merge | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`, follow-up `e0544cb`) — exact eight-entry set; `core:default`/`core:window:default` removed and drag-region double-click restored. **Runtime unverified** (baseline §9.1, §9.9) |
 | T-05 | Commands are scoped per window/capability, not all-to-all | `static:command-scope` | ❌ | F-05 — plain `tauri_build::build()` |
-| T-06 | IPC args deserialise into concrete types and are validated | `rust:command-validation` | ⚠️ | Typed via serde; bounds not enforced (F-01 group 3 will confirm authorisation) |
+| T-06 | IPC args deserialise into concrete types and are validated | `rust:command-validation` | ⚠️ | Typed via serde; bounds not enforced (G1 confirmed authorisation; F-17 remains G7) |
 | T-07 | Isolation pattern used, or its absence recorded as a decision | `manual:declined in tauri-config-baseline.md §6` | ✅ | Declined, recorded |
-| T-08 | `freezePrototype` is `true` | `static:freeze-prototype` | 🛠️ | F-03 fixed (`abd37db`) |
+| T-08 | `freezePrototype` is `true` | `static:freeze-prototype` | 🛠️ | F-03 fixed (`abd37db`). **Runtime unverified** (baseline §9.5 `Object.isFrozen`) |
 | T-09 | Devtools unavailable in release builds | `manual:launch release build, attempt inspector` | ⚠️ | No `devtools` Cargo feature; release artefact not inspected |
-| T-10 | No source maps in the release bundle | `static:bundle-sourcemaps` + `static:sourcemap-config` | 🛠️ | F-07 fixed (`abd37db`) — `build.sourcemap` follows `TAURI_ENV_DEBUG`; release `dist/` has zero maps |
+| T-10 | No source maps in the release bundle | `static:bundle-sourcemaps` + `static:sourcemap-config` | 🛠️ | F-07 fixed (`abd37db`, follow-up `e0544cb`) — `build.sourcemap` is exactly `TAURI_ENV_DEBUG === 'true'`; release `dist/` has zero maps and zero `sourceMappingURL` |
 | T-11 | `withGlobalTauri` is `false` | `static:config-global-tauri` | ✅ | unset → default `false` |
 | T-12 | Single-instance plugin first, `argv`/`cwd` treated as untrusted | `manual:not present in 1.2.0` | ➖ | No single-instance plugin; row stays for a future addition |
 | T-13 | Deep links statically configured; URL shape validated | `manual:not present in 1.2.0` | ➖ | No deep-link plugin |
 | T-14 | Updater artifacts signed, key pinned, HTTPS endpoints | `manual:not present in 1.2.0` | ➖ | No updater |
 | T-15 | Installers code-signed per platform | `manual:signtool/codesign on release artifact` | ⬜ | No release artefact available in this run |
-| T-16 | Headers supply nosniff and the supported security set | `static:headers` | 🛠️ | F-06 fixed (`abd37db`) — nosniff, CORP, COOP and Permissions-Policy set |
-| T-17 | Opener scope narrower than `opener:default` | `static:capabilities-opener` | 🛠️ | F-02 fixed (`abd37db`) — opener permission, Cargo plugin and JS package removed |
-| 8.2.1 | Function-level access restricted to explicit permission | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`) — seven explicit permissions, each with a call site |
+| T-16 | Headers supply nosniff and the supported security set | `static:headers` | 🛠️ | F-06 fixed (`abd37db`) — nosniff, CORP, COOP and Permissions-Policy set. **Runtime unverified** (response headers not observed on a running webview) |
+| T-17 | Opener scope narrower than `opener:default` | `static:capabilities-opener` | 🛠️ | F-02 fixed (`abd37db`, follow-up `e0544cb`) — opener permission, Cargo plugin, JS package and `lib.rs` registration removed. **Runtime unverified** (baseline §9.8 opener rejection) |
+| 8.2.1 | Function-level access restricted to explicit permission | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`, follow-up `e0544cb`) — eight explicit permissions, each with a call site, including drag-region double-click |
 | 13.1.1 | All communication needs documented, including destinations | `manual:document review (docs + bundle host list)` | ⚠️ | F-08 — no written inventory; bundle hosts are `w3.org` and `vuejs.org` |
-| 13.2.2 | Local interfaces reachable only with least privilege | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`) — opener surface removed and the window capability reduced to used permissions |
+| 13.2.2 | Local interfaces reachable only with least privilege | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`, follow-up `e0544cb`) — opener surface removed and the window capability reduced to used permissions |
 | 13.2.4 | Allowlist defines external resources the app may contact | `static:csp` + `static:bundle-external-hosts` | 🛠️ | F-01 fixed (`abd37db`) — `connect-src` allows IPC only, `img-src 'self' data:` and `font-src 'self'`; G3 still validates stored icon values |
 | 13.3.1 | Secrets are not in source or build artifacts | `static:bundle-secrets` | ✅ | Token and logo.dev absent from `dist/` |
 | 13.3.2 | Access to secret assets follows least privilege | `static:bundle-secrets` | ✅ | `.env` untracked; token not inlined |
@@ -85,7 +86,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 1.5.2 | Deserialisation uses an allowlist of types | `rust:serde-targets` | ✅ | Backend deserialises into concrete structs; renderer `invoke<T>` is an erased assertion but receives JSON, not code |
 | 3.2.1 | Controls prevent rendering in the wrong context | `static:source-injection-sinks` | ✅ | Same evidence as 1.2.1 |
 | 3.2.2 | Text rendered with text APIs, not HTML sinks | `static:source-injection-sinks` | ✅ | Same evidence as 1.2.1 |
-| 3.4.3 | CSP sets `object-src`, `base-uri`, and an allowlist | `static:csp` | 🛠️ | F-01 fixed (`abd37db`) — `default-src`/`script-src`/`style-src`/`img-src`/`font-src` are `'self'` (`img-src` adds `data:`), `object-src`/`base-uri`/`frame-ancestors`/`form-action` are `'none'` |
+| 3.4.3 | CSP sets `object-src`, `base-uri`, and an allowlist | `static:csp` + `static:source-inline-style` | 🛠️ | F-01 fixed (`abd37db`, follow-up `e0544cb`) — `default-src`/`script-src`/`style-src`/`img-src`/`font-src` are `'self'` (`img-src` adds `data:`), `object-src`/`base-uri`/`frame-ancestors`/`form-action` are `'none'`; no literal inline style attributes remain in `src/` markup. **Runtime unverified** (baseline §9.1, §9.6) |
 | 3.4.4 | `X-Content-Type-Options: nosniff` on responses | `static:headers` | 🛠️ | F-06 fixed (`abd37db`) |
 | 3.4.5 | Referrer policy limits path/query leakage | `manual:Tauri 2.11 cannot set Referrer-Policy; met by exclusion` | ✅ | `HeaderConfig` is a closed set without `Referrer-Policy` (baseline §3). After G2 closes `connect-src`/`img-src` and removes opener, residual referrer egress needs an outbound request the renderer cannot make. Met by exclusion, not by configuration |
 | 3.5.5 | `postMessage` dropped unless origin trusted and syntax valid | `static:source-postmessage` | ✅ | 0 listeners in `src/`; IPC is `invoke` only |
@@ -180,7 +181,7 @@ AS6).
 | 13.4.2 | Debug modes disabled in production | `manual:release build, attempt inspector` | ⚠️ | No `devtools` Cargo feature; no release artefact to confirm against |
 | 15.1.2 | SBOM/inventory of third-party libraries maintained | `manual:no SBOM tooling in 1.2.0` | ❌ | F-24 — no generator, no committed inventory, no audit script |
 | 15.2.1 | No component past its remediation timeframe | `static:deps-audit` | ❌ | F-25 — `vite` 6.4.3 carries 5 advisories; no timeframe or gate exists |
-| 15.2.3 | Production contains only required functionality | `static:bundle-dead-code` + `static:sourcemap-config` | ✅ | `dist/` has no seed fixture, no source map, no token, no dev-only module; the release sourcemap setting is asserted rather than incidental (F-07) |
+| 15.2.3 | Production contains only required functionality | `static:bundle-dead-code` + `static:sourcemap-config` | ✅ | `dist/` has no seed fixture, no source map, no token, no dev-only module; the release sourcemap guard is asserted exactly rather than incidentally (F-07, release build) |
 | 15.3.6 | JavaScript resists prototype pollution | `static:freeze-prototype` | 🛠️ | F-03 fixed (`abd37db`) — `freezePrototype: true` |
 | P-08 | Disabled-feature code and tokens absent from the bundle | `static:bundle-secrets` | ✅ | 0 hits for `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data`, `test12`; dead source remains (F-26) |
 | P-09 | No network egress from the renderer | `static:csp` + `static:bundle-external-hosts` | ❌ | F-09 — stored icon values are still unvalidated (G3); G2's CSP blocks the fetch today. The only bundle host literals are `w3.org` and `vuejs.org` |
@@ -228,3 +229,4 @@ AS6).
 | 2026-11-27 | `<sha>` | Initial instrument: 79 ASVS rows, 17 Tauri controls, 9 project rows |
 | 2026-12-03 | `ed31981` | G1: F-12/F-14/F-30 closed; rows 8.2.2, 8.3.1, P-01 marked fixed; P-10 added (now 10 project rows) |
 | 2026-12-03 | `abd37db` | G2: F-01–F-04, F-06, F-07 closed; rows T-01, T-02, T-04, T-08, T-10, T-16, T-17, 3.4.3, 3.4.4, 8.2.1, 13.2.2, 13.2.4 marked fixed; 3.4.5 met by exclusion |
+| 2026-12-03 | `e0544cb` | G2 review follow-up: eight-entry capability incl. drag-region double-click; exact CSP/dev-CSP pins; exact sourcemap guard; inline SVG style removed; runtime checks explicitly unverified |
