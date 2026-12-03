@@ -1,8 +1,15 @@
 # Tauri security configuration baseline
 
 Recommendation for [#70](https://github.com/DylanAlmond/lockr/issues/70) (parent [#63](https://github.com/DylanAlmond/lockr/issues/63)).
-This is the diff-ready configuration and the reasoning for every non-default line. **Nothing here is
-applied**; fixes are out of scope for the audit map, and each line below becomes a fix ticket.
+This is the diff-ready configuration and the reasoning for every non-default line.
+
+**Applied by G2** ([#104](https://github.com/DylanAlmond/lockr/issues/104)) in commit `abd37db`:
+§1, §4, §5 and §7 are now in the tree, and the corresponding static checks are active. One deviation
+was taken and is recorded below: the dev `connect-src` also allows the Vite HMR WebSocket on the dev
+server port (1420), because this Vite config leaves `server.hmr` unset on desktop and Vite resolves
+`hmrPort` to the page port rather than 1421. The desktop checks in §9.1–§9.3 and §9.5–§9.8 still
+require a manual run; §9.4 (no `.map` in the release `dist/`) is covered by
+`static:bundle-sourcemaps`.
 
 Sources: Tauri 2 CSP docs (<https://v2.tauri.app/security/csp/>), the installed config schema
 (`node_modules/@tauri-apps/cli/config.schema.json`, Tauri CLI for `tauri` 2.11.4), and the
@@ -32,7 +39,7 @@ Replace the whole `app.security` object with:
     "style-src": "'self' 'unsafe-inline'",
     "img-src": "'self' data:",
     "font-src": "'self'",
-    "connect-src": "ipc: http://ipc.localhost ws://localhost:1421 ws://127.0.0.1:1421",
+    "connect-src": "ipc: http://ipc.localhost ws://localhost:1420 ws://127.0.0.1:1420 ws://localhost:1421 ws://127.0.0.1:1421",
     "object-src": "'none'",
     "base-uri": "'none'",
     "frame-ancestors": "'none'",
