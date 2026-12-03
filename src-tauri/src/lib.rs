@@ -2,7 +2,7 @@ mod commands;
 mod crypto;
 mod error;
 mod models;
-mod user_manager;
+pub mod user_manager;
 mod vault_manager;
 
 use std::sync::Mutex;

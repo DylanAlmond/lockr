@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "vitest run",
+    "test:compliance": "node scripts/compliance/run.mjs"
   },
   "dependencies": {
     "@calcom/cal-sans-ui": "^1.3.0",
@@ -19,10 +21,15 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "@types/jsdom": "^27",
     "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/compiler-dom": "^3.5.13",
+    "@vue/test-utils": "^2.4.6",
+    "jsdom": "^27",
     "typescript": "~5.6.2",
     "vite": "^6.0.3",
     "vite-svg-loader": "^5.1.1",
+    "vitest": "^4.1.12",
     "vue-tsc": "^2.1.10"
   },
   "packageManager": "yarn@4.18.1"

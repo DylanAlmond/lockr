@@ -2,8 +2,9 @@
 
 Specification for the automated half of the audit checklist. Decision record for
 [#74](https://github.com/DylanAlmond/lockr/issues/74) (parent
-[#63](https://github.com/DylanAlmond/lockr/issues/63)). Nothing here is implemented; this is the plan
-that turns `audit-checklist.md` rows into runnable checks.
+[#63](https://github.com/DylanAlmond/lockr/issues/63)). G0
+([#102](https://github.com/DylanAlmond/lockr/issues/102)) implements the runner and the checks
+listed as active in §9; each later group enables the checks for its own rows.
 
 The rule it serves, from `evidence-standard.md` §4.3: **every checklist row names a test id or a
 manual reason.** This document defines what each id actually runs.
@@ -16,8 +17,9 @@ manual reason.** This document defines what each id actually runs.
 | Rust | `cargo test` integration tests under `src-tauri/tests/` | The existing 45 unit tests already live in-tree; integration tests get the public API |
 | Renderer | **Add vitest + `@vue/test-utils` + jsdom as devDependencies** | Component behaviour (timers, blur, clipboard) cannot be checked statically, and the alternative is permanent manual rows |
 
-The renderer decision is the only dependency change, and it is deliberate: F-10 and F-11 are
-behavioural, so without a DOM test runner they stay manual forever.
+The renderer decision is the only dependency change (vitest, `@vue/test-utils`, jsdom and their
+support packages), and it is deliberate: F-10 and F-11 are behavioural, so without a DOM test
+runner they stay manual forever.
 
 Additions to `package.json`:
 
@@ -157,7 +159,8 @@ in `security-level.md`.
 
 ## 7. What is explicitly not included
 
-- **CI wiring**, dependency pinning and SBOM generation — out of scope for this map.
+- **Dependency pinning and SBOM generation** — G10. CI wiring is part of G0
+  (`.github/workflows/compliance.yml`).
 - **Cryptanalysis** — `rust:crypto-attrs` asserts parameters, not correctness.
 - **Memory residency** — no test can prove a JS string was erased; `renderer:reveal-timeout` asserts
   the reference is dropped, which is the claim the policy actually makes.
@@ -168,3 +171,21 @@ in `security-level.md`.
 1. `scripts/compliance/` + `run.mjs` — cheapest, catches F-01, F-04–F-08, F-26.
 2. Rust integration tests — highest value per line, especially `rust:ownership` and `rust:atomic-write`.
 3. vitest harness — needed for F-10, F-11, F-19.
+
+## 9. Implementation status (G0)
+
+The runner and the checks below are implemented. `yarn test:compliance` runs the active static
+checks (after a `yarn build`, because the bundle checks inspect `dist/`); `yarn test:compliance
+--all` also runs the pending static checks as a diagnostic. Pending checks are printed on every
+run, so the gap is visible rather than silently skipped.
+
+| Layer | Active now | Pending, with the enabling group |
+|---|---|---|
+| Static | `static:csp-injection`, `static:config-global-tauri`, the source checks, the bundle checks, `static:deps-crypto`, `static:command-validation` | `static:csp`, `static:csp-dev`, `static:headers`, `static:freeze-prototype`, `static:capabilities`, `static:capabilities-opener` (G2); `static:command-scope` (G11); `static:deps-audit` (G10) |
+| Rust | `rust:secret-surface`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim` | `rust:secret-kind`, `rust:ownership`, `rust:update-allowlist`, `rust:uuid-traversal` (G1); `rust:profile-switch-lock`, `rust:session-termination` (G4); `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Renderer | `renderer:masking` | `renderer:upload-rasterisation`, `renderer:icon-scheme` (G3); `renderer:idle-lock` (G4); `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
+
+A check moves from pending to active in the PR that fixes its finding. The pending list is the
+group's remaining work, not a hidden gap. `rust:crypto-attrs` is a source pin of the audited
+parameters, not cryptanalysis; `renderer:masking` uses the pure mask helpers, and the component
+behaviour checks arrive with G6.
