@@ -17,8 +17,9 @@ manual reason.** This document defines what each id actually runs.
 | Rust | `cargo test` integration tests under `src-tauri/tests/` | The existing 45 unit tests already live in-tree; integration tests get the public API |
 | Renderer | **Add vitest + `@vue/test-utils` + jsdom as devDependencies** | Component behaviour (timers, blur, clipboard) cannot be checked statically, and the alternative is permanent manual rows |
 
-The renderer decision is the only dependency change, and it is deliberate: F-10 and F-11 are
-behavioural, so without a DOM test runner they stay manual forever.
+The renderer decision is the only dependency change (vitest, `@vue/test-utils`, jsdom and their
+support packages), and it is deliberate: F-10 and F-11 are behavioural, so without a DOM test
+runner they stay manual forever.
 
 Additions to `package.json`:
 
@@ -174,8 +175,9 @@ in `security-level.md`.
 ## 9. Implementation status (G0)
 
 The runner and the checks below are implemented. `yarn test:compliance` runs the active static
-checks; `yarn test:compliance --all` also runs the pending static checks as a diagnostic. Pending
-checks are printed on every run, so the gap is visible rather than silently skipped.
+checks (after a `yarn build`, because the bundle checks inspect `dist/`); `yarn test:compliance
+--all` also runs the pending static checks as a diagnostic. Pending checks are printed on every
+run, so the gap is visible rather than silently skipped.
 
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
