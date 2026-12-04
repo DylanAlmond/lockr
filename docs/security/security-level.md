@@ -18,7 +18,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `e0544cb` — a claim is valid only for the commit it names |
+| **Pinned to** | commit `485357f` — a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -57,9 +57,10 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 41 met, 17 fixed, 12 partial, 29 deviated, 6 not applicable, 1
+Across **106 checklist rows**: 41 met, 21 fixed, 11 partial, 26 deviated, 6 not applicable, 1
 unobservable (installer signing, which needs a signed release artefact). G2 has closed the six
-Group 1 findings that were fix-specified: F-01–F-04, F-06 and F-07.
+Group 1 findings that were fix-specified: F-01–F-04, F-06 and F-07. G3 has closed F-09 (stored icon
+values) and F-21 (upload limits).
 
 The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
 CVSS:
@@ -67,18 +68,21 @@ CVSS:
 | Severity | Count | Findings |
 |---|---|---|
 | **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (fixed in G1) |
-| **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09, F-12 (fixed in G1), F-30 (fixed in G1) |
+| **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09 (fixed in G3), F-12 (fixed in G1), F-30 (fixed in G1) |
 | **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10, F-11, F-13, F-15, F-18, F-19, F-28 |
-| **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17, F-20–F-27, F-29 |
+| **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17, F-20–F-27 (F-21 fixed in G3), F-29 |
 
-The three that mattered most at audit close:
+The four that mattered most at audit close:
 
 - **F-14 (P0) — any vault file could be deleted by id.** No ownership check, no unlock requirement, no
   re-authentication; `list_vault_ids` enumerated every vault file on disk. A compromised renderer
   could destroy every User's vault on the machine. **Fixed in G1:** ownership plus fresh
   master-password verification, and deletion renames the file to `<id>.vault.deleted` (ADR-0002).
 - **F-09 (P1) — vault-controlled icon URLs are fetched with no scheme allowlist.** Merely listing an
-  item can send a request to an attacker-chosen host, leaking IP and user agent.
+  item can send a request to an attacker-chosen host, leaking IP and user agent. **Fixed in G3:** a
+  backend validator accepts only a decodable PNG/WebP data URL or an app-relative path on write and
+  load; all nine bindings go through one renderer guard. G2's `img-src 'self' data:` remains the
+  outer boundary.
 - **F-12 (P1) — no command checks `vault_id ∈ active_user.vault_ids`.** Latent while only one User's
   vaults are unlocked, and a cross-User read path in combination with F-13. **Fixed in G1:** every
   vault/item/secret command resolves the active User's ACL before touching the unlocked map.
@@ -133,3 +137,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-11-27 | `f3d5c82` | Conformance sweep complete; status = assessed against L2; 29 findings recorded |
 | 2026-12-03 | `abd37db` | G2: F-01–F-04, F-06, F-07 fixed; checklist totals reconciled (41 met, 17 fixed, 12 partial, 29 deviated, 6 n/a, 1 unobservable) |
 | 2026-12-03 | `e0544cb` | G2 review follow-up: restored drag-region double-click permission, tightened config pins, removed inline SVG style, exact release sourcemap guard; runtime checks remain unverified |
+| 2026-12-04 | `485357f` | G3: F-09 and F-21 fixed; checklist totals 41 met, 21 fixed, 11 partial, 26 deviated, 6 n/a, 1 unobservable |

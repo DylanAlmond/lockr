@@ -16,7 +16,8 @@ Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), a
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
-F-12, F-14 and F-30. The remaining groups' findings are pending their sweeps.
+F-12, F-14 and F-30; G3 has closed F-09 and F-21. The remaining groups' findings are pending their
+sweeps.
 
 ---
 
@@ -187,8 +188,18 @@ script execution. It is egress.
 `IdentityDetails.vue:167`, `NoteDetails.vue:168`, `Sidebar.vue:131`, `LoginView.vue:91,131`,
 `IconUpload.vue:58`; `vault_manager.rs:16-19,459-463` (only empty-string normalisation);
 `csp: null` (F-01).
-**Fix:** `img-src 'self' data:` (config baseline §2) plus backend scheme validation.
-**Status:** fix-specified.
+**Fix:** `img-src 'self' data:` (config baseline §2), one backend validator
+(`src-tauri/src/icon.rs`) that accepts only a decodable PNG/WebP data URL or an app-relative path,
+and one renderer guard (`src/util/safeIcon.ts`) used by all nine bindings. CSP remains the outer
+boundary.
+**Status:** fixed — `485357f`. Pinned by `rust:icon-scheme` (`src-tauri/tests/compliance_icons.rs`),
+`static:source-url-attrs` (every `:src` binding calls `safeIconUrl`), `renderer:icon-scheme` (guard
+returns the safe value and the mounted binding never sets an unsafe `src`),
+`vault_manager::tests::test_icon_validation_on_write`,
+`test_valid_icon_survives_write_read_round_trip`,
+`test_unsafe_icon_is_sanitised_on_load`,
+`user_manager::tests::test_profile_icon_write_is_validated` and
+`test_unsafe_profile_icon_is_sanitised_on_load`.
 
 ### F-10 — Revealed secrets never expire · P2
 
@@ -493,8 +504,12 @@ output (128×128, PNG/WebP), but the decode step accepts whatever the platform i
 and nothing records what that is.
 
 **Evidence:** `imageUpload.ts:8,322`; `IconUpload.vue`; no upload spec in `docs/`.
-**Fix:** document the accepted formats and a maximum input size, and enforce the size before decode.
-**Status:** open.
+**Fix:** `docs/security/upload-spec.md` documents PNG/JPEG/WebP input, a 5 MiB maximum checked
+before `FileReader`/decode, and a 128×128 PNG output; the canvas re-encode is kept.
+**Status:** fixed — `485357f`. Pinned by `renderer:upload-rasterisation` (the decode/draw boundary
+is mocked under jsdom; the test covers the size/type gate ordering and the 128×128 PNG re-encode
+contract, not real pixel output) and `static:source-upload-accept` (the documented list and limit
+exist and the guard precedes `readAsDataURL`).
 
 ### F-22 — No cryptographic inventory · P3
 
@@ -681,10 +696,11 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 17 fixed, 12 partial,
-29 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
-(F-09, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1 findings
-that were fix-specified: F-01–F-04, F-06 and F-07.
+All seven sweep groups are recorded. Totals across 106 rows: **41 met, 21 fixed, 11 partial,
+26 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+(F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
+findings that were fix-specified: F-01–F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
+F-21 (upload limits).
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is

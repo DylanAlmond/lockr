@@ -33,13 +33,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `e0544cb` app code (G2 head on `security/tauri-runtime-hardening`; base `security/staged-remediation`) |
-| Date | 2026-12-03 |
+| Commit | `485357f` app code (G3 head on `security/icon-egress`; base `security/staged-remediation`) |
+| Date | 2026-12-04 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (66), `yarn test` (6) |
-| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). Configuration rows below are static-only evidence |
-| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/2/2/4/1 · g3 4/4/1/5/0 · g4 5/0/0/10/0 · g5 9/0/3/1/2 · g6 2/1/2/3/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 17 · ⚠️ 12 · ❌ 29 · ➖ 6 · ⬜ 1 (106 rows)** |
+| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (76), `yarn test` (15) |
+| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. Configuration rows below are static-only evidence |
+| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/4/1/3/1 · g3 4/4/1/5/0 · g4 5/0/0/10/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 21 · ⚠️ 11 · ❌ 26 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
 
@@ -67,7 +67,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 8.2.1 | Function-level access restricted to explicit permission | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`, follow-up `e0544cb`) — eight explicit permissions, each with a call site, including drag-region double-click |
 | 13.1.1 | All communication needs documented, including destinations | `manual:document review (docs + bundle host list)` | ⚠️ | F-08 — no written inventory; bundle hosts are `w3.org` and `vuejs.org` |
 | 13.2.2 | Local interfaces reachable only with least privilege | `static:capabilities` | 🛠️ | F-04 fixed (`abd37db`, follow-up `e0544cb`) — opener surface removed and the window capability reduced to used permissions |
-| 13.2.4 | Allowlist defines external resources the app may contact | `static:csp` + `static:bundle-external-hosts` | 🛠️ | F-01 fixed (`abd37db`) — `connect-src` allows IPC only, `img-src 'self' data:` and `font-src 'self'`; G3 still validates stored icon values |
+| 13.2.4 | Allowlist defines external resources the app may contact | `static:csp` + `static:bundle-external-hosts` + `static:source-url-attrs` | 🛠️ | F-01 fixed (`abd37db`) — `connect-src` allows IPC only, `img-src 'self' data:` and `font-src 'self'`; F-09 fixed in G3 (`485357f`) — stored icon values are validated on write/load and guarded before `src` |
 | 13.3.1 | Secrets are not in source or build artifacts | `static:bundle-secrets` | ✅ | Token and logo.dev absent from `dist/` |
 | 13.3.2 | Access to secret assets follows least privilege | `static:bundle-secrets` | ✅ | `.env` untracked; token not inlined |
 
@@ -78,11 +78,11 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
 | 1.2.1 | Output encoding matches the context written into | `static:source-injection-sinks` | ✅ | 0 hits for `v-html`/`innerHTML`/`outerHTML`/`document.write`/`insertAdjacentHTML`/`srcdoc`/`DOMParser`; text goes through Vue interpolation |
-| 1.2.2 | Dynamically built URLs are encoded and protocol-restricted | `static:source-url-attrs` | ⚠️ | F-09 — nine `<img :src>` bindings accept a backend string with no scheme allowlist |
+| 1.2.2 | Dynamically built URLs are encoded and protocol-restricted | `static:source-url-attrs` | 🛠️ | F-09 fixed (`485357f`) — all nine `<img :src>` bindings call `safeIconUrl`, which accepts only a decodable PNG/WebP data URL or an app-relative path. Matching backend validator runs on write and load |
 | 1.2.3 | Dynamically built JS/JSON is injection-safe | `static:source-injection-sinks` | ✅ | No runtime template compilation; 0 hits for `new Function`/`eval(`/`compile(` |
 | 1.3.2 | No `eval` or dynamic code execution | `static:source-eval` | ✅ | 0 hits in `src/` |
 | 1.3.3 | Dangerous-context data is sanitised and length-limited | `rust:command-bounds` | ⚠️ | No dangerous context exists; string length is unbounded on IPC (assessed in group 3) |
-| 1.3.4 | User-supplied SVG validated/sanitised | `renderer:upload-rasterisation` | ✅ | Uploads decode via `Image`, draw to canvas, re-encode PNG/WebP; stored as an image `data:` URL |
+| 1.3.4 | User-supplied SVG validated/sanitised | `renderer:upload-rasterisation` | ✅ | Uploads are restricted to PNG/JPEG/WebP and re-encoded to 128×128 PNG; an SVG is rejected before decode. The renderer test mocks the decode/draw boundary (jsdom has no rasteriser) and pins the pipeline contract |
 | 1.5.2 | Deserialisation uses an allowlist of types | `rust:serde-targets` | ✅ | Backend deserialises into concrete structs; renderer `invoke<T>` is an erased assertion but receives JSON, not code |
 | 3.2.1 | Controls prevent rendering in the wrong context | `static:source-injection-sinks` | ✅ | Same evidence as 1.2.1 |
 | 3.2.2 | Text rendered with text APIs, not HTML sinks | `static:source-injection-sinks` | ✅ | Same evidence as 1.2.1 |
@@ -92,7 +92,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 3.5.5 | `postMessage` dropped unless origin trusted and syntax valid | `static:source-postmessage` | ✅ | 0 listeners in `src/`; IPC is `invoke` only |
 | 3.7.2 | Automatic redirects only to allowlisted destinations | `static:source-navigation` | ✅ | 0 `href`/`action`/`formaction`/`window.open`; router targets are constants or encoded params |
 | 14.2.1 | Sensitive data never placed in a URL or query | `static:source-url-secrets` | ✅ | 0 secret tokens in `src/router`, `useSearch`, `useRouterHistory` |
-| 14.2.3 | Defined sensitive data not sent to untrusted parties | `static:csp` + `static:bundle-external-hosts` | ❌ | F-09 remains open for stored-value validation (G3); G2's `img-src 'self' data:` and IPC-only `connect-src` now block the remote fetch |
+| 14.2.3 | Defined sensitive data not sent to untrusted parties | `static:csp` + `static:bundle-external-hosts` + `static:source-url-attrs` | 🛠️ | F-09 fixed (`485357f`) — G2's `img-src 'self' data:` and IPC-only `connect-src` block the fetch; G3 rejects a remote stored icon on write and sanitises it on load, then the renderer guard keeps it out of `src` |
 | 14.3.1 | Authenticated data cleared when the session ends | `renderer:secret-lifetime` | ❌ | F-10 — revealed secrets persist until item change |
 | 14.3.2 | Anti-caching headers keep sensitive data out of caches | `manual:custom protocol serves static assets only; no sensitive HTTP response` | ➖ | Vault data travels over IPC, which is not an HTTP cache participant |
 | 14.3.3 | Browser storage holds no sensitive data | `static:source-storage` + `renderer:never-hold` | ✅ | 0 hits for `localStorage`/`sessionStorage`/`indexedDB` |
@@ -151,8 +151,8 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
-| 5.1.1 | Permitted file types, extensions and max sizes documented | `manual:document review (upload spec)` | ❌ | F-21 — no upload spec; `accept="image/*"` and a client MIME check are the only limits |
-| 5.2.2 | Accepted files checked so content matches extension | `renderer:upload-rasterisation` | ✅ | The file is decoded as an image, drawn to canvas and re-encoded PNG/WebP; a non-image polyglot fails to decode |
+| 5.1.1 | Permitted file types, extensions and max sizes documented | `static:source-upload-accept` + `renderer:upload-rasterisation` | 🛠️ | F-21 fixed (`485357f`) — `upload-spec.md` documents PNG/JPEG/WebP input, a 5 MiB maximum checked before `FileReader`/decode, and 128×128 PNG output; the static check pins the list, limit and guard ordering, the renderer test pins the re-encode contract |
+| 5.2.2 | Accepted files checked so content matches extension | `renderer:upload-rasterisation` | ✅ | The file is decoded as an image, drawn to canvas and re-encoded PNG; a non-image polyglot fails to decode. The renderer test mocks the decode/draw boundary and covers pipeline order, not real pixel output |
 | 5.3.2 | File paths built from trusted/internal data | `rust:uuid-traversal` | ✅ | Every id is parsed to `Uuid` before `vault_path()` formats it; free-text fields never reach a path |
 | 5.4.1 | Download filenames validated or app-generated | `manual:no export/download feature in 1.2.0` | ➖ | Import/export are disabled "coming soon" in Settings |
 | 11.1.2 | Cryptographic inventory lists keys, algorithms, uses | `manual:document review (crypto inventory)` | ⚠️ | F-22 — primitives are in `crypto.rs`; ADR-0001 covers versioning, not an inventory |
@@ -184,7 +184,7 @@ AS6).
 | 15.2.3 | Production contains only required functionality | `static:bundle-dead-code` + `static:sourcemap-config` | ✅ | `dist/` has no seed fixture, no source map, no token, no dev-only module; the release sourcemap guard is asserted exactly rather than incidentally (F-07, release build) |
 | 15.3.6 | JavaScript resists prototype pollution | `static:freeze-prototype` | 🛠️ | F-03 fixed (`abd37db`) — `freezePrototype: true` |
 | P-08 | Disabled-feature code and tokens absent from the bundle | `static:bundle-secrets` | ✅ | 0 hits for `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data`, `test12`; dead source remains (F-26) |
-| P-09 | No network egress from the renderer | `static:csp` + `static:bundle-external-hosts` | ❌ | F-09 — stored icon values are still unvalidated (G3); G2's CSP blocks the fetch today. The only bundle host literals are `w3.org` and `vuejs.org` |
+| P-09 | No network egress from the renderer | `static:csp` + `static:bundle-external-hosts` + `static:source-url-attrs` | 🛠️ | F-09 fixed (`485357f`) — G2's CSP blocks the remote fetch, G3's validator rejects/sanitises the stored value, and `safeIconUrl` is the only path to `src`. The only bundle host literals are `w3.org` and `vuejs.org` |
 
 ---
 
@@ -230,3 +230,4 @@ AS6).
 | 2026-12-03 | `ed31981` | G1: F-12/F-14/F-30 closed; rows 8.2.2, 8.3.1, P-01 marked fixed; P-10 added (now 10 project rows) |
 | 2026-12-03 | `abd37db` | G2: F-01–F-04, F-06, F-07 closed; rows T-01, T-02, T-04, T-08, T-10, T-16, T-17, 3.4.3, 3.4.4, 8.2.1, 13.2.2, 13.2.4 marked fixed; 3.4.5 met by exclusion |
 | 2026-12-03 | `e0544cb` | G2 review follow-up: eight-entry capability incl. drag-region double-click; exact CSP/dev-CSP pins; exact sourcemap guard; inline SVG style removed; runtime checks explicitly unverified |
+| 2026-12-04 | `485357f` | G3: F-09 and F-21 fixed; rows 1.2.2, 13.2.4, 14.2.3, 5.1.1 and P-09 marked fixed; totals 41 met / 21 fixed / 11 partial / 26 deviated / 6 n/a / 1 unchecked |
