@@ -137,17 +137,20 @@ will otherwise assume the audit covered them.
 
 ## 7. Session model
 
-A **session** is one unlocked Vault, owned by exactly one User.
+A **session** is the bounded period from a successful login or registration until the active User's
+vaults lock. Exactly one User is active; one session covers every Vault that User owns.
 
-- A User may have several Vaults; several sessions may be open at once, all owned by the active User.
-- Locking a Vault ends that session. `logout` ends every session and zeroizes the cached master
-  password and secret key.
+- A User may have several Vaults, all part of the one session.
+- Locking a single Vault (`lock_vault`) ends access to that Vault but does **not** end the session.
+  `logout`, a profile switch or expiry ends the session, locks every Vault and zeroizes the cached
+  master password and secret key.
 - **Switching the active User must end every prior session.** G4 implements it: `login_user` and
   `register_user` run the shared teardown (flush, lock, zeroize, clear the active User) before
   adopting new credentials.
-- A session is also bounded in time: 15 minutes without an authenticated command and 8 hours from
-  login, enforced by the core; an expired session is torn down and cannot be refreshed by renderer
-  activity. See `auth-policy.md`.
+- A session is also bounded in time: 15 minutes without an authenticated command or reported
+  interaction and 8 hours from login, enforced by the core. A background monitor tears an expired
+  session down within 5 seconds even if no command arrives, and the session cannot be refreshed by
+  renderer activity. See `auth-policy.md`.
 - A secret's lifetime is bounded by its Vault's session; the exact bounds belong to the
   secret-lifetime policy ticket.
 

@@ -111,7 +111,7 @@ control.
 | `rust:secret-surface` | `serde_json::to_value(SafeItem)` / `SafeUser` | no secret field names present; no `encrypted_secret_key`/`vault_ids` |
 | `rust:ownership` | every vault/item command with a vault not in `active_user.vault_ids` | rejected |
 | `rust:profile-switch-lock` | `login_user` / `register_user` for a second User | prior vaults locked, cached password/key cleared, only the new User's vaults unlocked |
-| `rust:session-termination` | `get_item_secret` after logout, idle expiry and absolute expiry | rejected with `session expired`; an expired session cannot be refreshed |
+| `rust:session-termination` | `get_item_secret` after the real logout, idle expiry, absolute expiry and the background monitor | rejected with `session expired`; the monitor tears down without a command; an expired session cannot be refreshed; a backwards wall clock cannot extend it |
 | `rust:uuid-traversal` | ids like `../x`, `..%2f`, non-UUID | rejected before any path use |
 | `rust:atomic-write` | save interrupted between write and rename | original file intact (after F-28) |
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
@@ -135,7 +135,7 @@ time-based.
 | Id | Subject | Expected |
 |---|---|---|
 | `renderer:reveal-timeout` | reveal a password, advance 10 s | re-masked; value ref is `null` |
-| `renderer:idle-lock` | no interaction for the configured timeout | the session is ended and the renderer returns to `/auth`; activity resets the timer; a `session expired` error does the same and drops secret state |
+| `renderer:idle-lock` | idle and absolute expiry, activity, policy failure | idle timeout ends the session and routes to `/auth`; the absolute timer does the same despite interaction; activity resets the idle timer and reports `touch_session` at most once per 30 s; unmount removes the listeners; a failed policy fetch arms no fallback; a `session expired` error routes to login and drops secret state; a rejected login clears state and routes to login |
 | `renderer:clipboard-expiry` | copy, advance 30 s | cleared only if unchanged |
 | `renderer:clipboard-expiry` | copy, replace clipboard, advance 30 s | replacement survives |
 | `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; route has no secret |
@@ -157,6 +157,7 @@ in `security-level.md`.
 | 14.3.2 | No sensitive HTTP response exists to mark `no-store` |
 | 12.3.2 | No external TLS call exists |
 | 5.4.1 | No export/download feature exists |
+| 7.3.1 / 7.3.2 | The 15-minute idle and 8-hour absolute desktop run: waiting for both real deadlines is impractical in CI, so the values are pinned by fake-timer and aged-clock tests instead |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
 | 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
 
@@ -215,7 +216,10 @@ boundary and pins the pipeline contract, not real pixel output.
 G4 enabled `rust:profile-switch-lock`, `rust:session-termination` and `renderer:idle-lock`.
 The two Rust ids are in-module in `src-tauri/src/commands.rs` and `src-tauri/src/session.rs` for the
 same `tauri::State` reason as G1: the command wrappers need a running app, so the tests exercise the
-command bodies and the session clock directly. `renderer:idle-lock` mounts the session composable
-with fake timers and a mocked IPC boundary; it pins the idle/absolute call path and the
-session-expired routing, not real desktop event delivery. The authoritative deadlines remain in
-`src-tauri/src/session.rs`; the renderer asks for them through `get_session_policy`.
+command bodies, the `expire_if_due` monitor path and the session clock directly.
+`renderer:idle-lock` mounts the session composable with fake timers and a mocked IPC boundary; it
+pins idle and absolute expiry, interaction throttling, listener cleanup, policy-fetch failure,
+session-expired routing and failed-login state clearing, not real desktop event delivery. The
+authoritative deadlines remain in `src-tauri/src/session.rs`; a 5-second background monitor in
+`lib.rs` tears an expired session down without a command, and the renderer fetches the values through
+`get_session_policy` with no fallback copy.

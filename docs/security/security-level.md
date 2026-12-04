@@ -18,7 +18,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `a528a70` — a claim is valid only for the commit it names |
+| **Pinned to** | commit `c675cf2` — a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -147,3 +147,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-04 | `b8939a2` | G3 review follow-up: parity and evidence wording corrected; both upload pipelines pinned; no status change |
 | 2026-12-04 | `4197403` | G4: F-13, F-19 and F-20 fixed; checklist totals 41 met, 26 fixed, 11 partial, 21 deviated, 6 n/a, 1 unobservable; session bounds added to §4 |
 | 2026-12-04 | `a528a70` | G4 follow-up: renderer interaction reported to the core via throttled `touch_session`; no status change |
+| 2026-12-04 | `c675cf2` | G4 review follow-up: core expiry monitor, fetch-only renderer policy, Lock now `lock_vault` call site, failed-login teardown, unified command session boundary, strengthened tests; no status change |

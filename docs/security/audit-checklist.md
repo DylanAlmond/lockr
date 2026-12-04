@@ -33,11 +33,11 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `a528a70` app code (G4 head; fix `4197403`; base `security/staged-remediation`) |
+| Commit | `c675cf2` app code (G4 review head; fix `4197403`; base `security/staged-remediation`) |
 | Date | 2026-12-04 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (90 at PR head, including the G4 wire-contract follow-up), `yarn test` (18) |
+| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (92), `yarn test` (23) |
 | Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. Configuration rows below are static-only evidence |
 | Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/4/1/3/1 · g3 4/5/1/4/0 · g4 5/4/0/6/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 26 · ⚠️ 11 · ❌ 21 · ➖ 6 · ⬜ 1 (106 rows)** |
 
@@ -139,10 +139,10 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 6.2.12 | Breached-password check | `manual:standing deviation (local-first)` | ❌ | `security-level.md` §4 — a breach lookup needs a network call |
 | 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` | ❌ | F-15 — no counter, delay or lockout |
 | 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | `security-level.md` §4.1 — the secret key is not independent possession |
-| 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §4–§5 states 15 min idle / 8 h absolute, the reasoning, activity semantics (reads count; no heartbeat revival) and the OS sleep/lock decision |
-| 7.3.1 | Inactivity timeout forces re-authentication | `renderer:idle-lock` + `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`, follow-up `a528a70`) — the core rejects a command past the 15-minute idle deadline and tears the session down; the renderer timer calls logout and reports real interaction through the throttled `touch_session`. Pinned by `idle-lock.test.ts` and `commands::tests::rust_session_termination_rejects_after_idle_expiry` |
-| 7.3.2 | Absolute maximum session lifetime | `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`) — 8-hour cap from login, unaffected by activity; pinned by `session::tests::absolute_lifetime_expires_despite_activity` and `commands::tests::rust_session_termination_rejects_after_absolute_expiry` |
-| 7.4.1 | A terminated session cannot be used again | `rust:session-termination` | ✅ | `logout`/expiry flush, lock every vault and zeroize the cached password and key; a locked vault is unreachable. G4's teardown is shared by logout, expiry and profile switch (`4197403`) |
+| 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §4–§5 states 15 min idle / 8 h absolute, the reasoning, activity semantics (reads and reported interaction count; no heartbeat revival), the 5-second core monitor and the OS sleep/lock decision |
+| 7.3.1 | Inactivity timeout forces re-authentication | `renderer:idle-lock` + `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`, follow-ups `a528a70`, `c675cf2`) — the core rejects a command past the 15-minute idle deadline and a 5-second monitor calls `expire_if_due` even with no command; the renderer timer calls logout and reports real interaction through the throttled `touch_session`. Pinned by `idle-lock.test.ts`, `rust_session_monitor_expires_without_a_command` and `rust_session_termination_rejects_after_idle_expiry` |
+| 7.3.2 | Absolute maximum session lifetime | `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`, follow-ups `a528a70`, `c675cf2`) — 8-hour cap from login, unaffected by activity; the core monitor enforces it without a command. Pinned by `session::tests::absolute_lifetime_expires_despite_activity`, `a_backwards_wall_clock_cannot_extend_the_session` and `commands::tests::rust_session_termination_rejects_after_absolute_expiry` |
+| 7.4.1 | A terminated session cannot be used again | `rust:session-termination` | ✅ | `logout`/expiry flush, lock every vault and zeroize the cached password and key; a locked vault is unreachable. G4's teardown is shared by logout, expiry and profile switch (`4197403`); the sidebar **Lock now** calls `lock_vault(None)` and then the same teardown |
 | 7.4.2 | Terminating an account terminates its sessions | `rust:profile-switch-lock` | ✅ | `delete_user` locks and zeroizes before removing the profile; G4 extends the same teardown to `login_user`/`register_user`, so switching User ends every prior session (`4197403`) |
 
 ---
@@ -235,3 +235,4 @@ AS6).
 | 2026-12-04 | `4197403` | G4: F-13, F-19 and F-20 fixed; rows 6.1.1, 7.1.1, 7.3.1, 7.3.2 and P-02 marked fixed; totals 41 met / 26 fixed / 11 partial / 21 deviated / 6 n/a / 1 unchecked |
 | 2026-12-04 | G4 follow-up | Pin the camelCase policy fields and the `session expired` wire message; no status change |
 | 2026-12-04 | `a528a70` | G4 follow-up: renderer interaction is reported to the core via throttled `touch_session`, so the idle clock follows reading/scrolling; no status change |
+| 2026-12-04 | `c675cf2` | G4 review: 5-second core expiry monitor, renderer fetch-only policy (no fallback), sidebar **Lock now** call site for `lock_vault`, failed-login teardown, one `with_session` command boundary, monitor/backwards-clock/renderer tests; no status change |

@@ -6,6 +6,10 @@ The settled vocabulary of Lockr. Use these terms exactly as defined here — don
 
 The top-level container a user owns. A vault holds items of every kind and the secrets belonging to those items. A user may own multiple vaults; each is stored as a separate encrypted file.
 
+## Session
+
+The bounded period from a successful login or registration until the active User's vaults lock. One session covers every vault owned by that User; it ends on logout, profile switch, profile deletion, the idle timeout or the absolute lifetime. **Locking a single vault does not end the session** - `lock_vault` ends access to that vault only - while logout or expiry ends the session, locks every vault and clears the cached master password and secret key. The core's background monitor expires a session even if no command arrives. In code: the `SessionClock` in `session.rs`.
+
 ## Item
 
 A single entry in a vault — a login, a card, a note, an identity. Items carry common metadata (display name, favourite, tags, icon, colour, timestamps) plus kind-specific data determined by their item kind. In code: `VaultItem`.

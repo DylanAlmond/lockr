@@ -9,13 +9,17 @@ deferred control exists.
 
 ## 1. What a session is
 
-A **session** starts when a User logs in or registers successfully and ends when its vaults lock.
-Exactly one User is active at a time; all of that User's vaults are unlocked at login and share the
-session. A previous User's session is ended before a new one starts.
+A **session** is the bounded period from a successful login or registration until the active User's
+vaults lock. Exactly one User is active at a time; all of that User's vaults are unlocked at login
+and share the session. A previous User's session is ended before a new one starts. Locking a single
+vault ends that vault's access but does not end the session; logout, a profile switch or expiry ends
+the session.
 
-The session clock lives in the Rust core (`src-tauri/src/session.rs`). The renderer is untrusted:
-it may call commands but it cannot move the deadlines, and it cannot start a session without the
-master password.
+The session clock lives in the Rust core (`src-tauri/src/session.rs`), and a background monitor in
+`lib.rs` wakes every 5 seconds to expire it without waiting for a command. The renderer is
+untrusted: it can report activity that resets the **idle** deadline through `touch_session`, but it
+cannot move the **absolute** deadline, and it cannot start a session without the master password.
+Only a fresh login starts a new session.
 
 ## 2. Master password rules
 
@@ -40,15 +44,18 @@ vaults can be unlocked without re-entry. They are never written to disk, never c
 
 | Trigger | Behaviour |
 |---|---|
+| **Lock now** (sidebar menu) | Flushes pending edits, calls `lock_vault(None)` to lock every vault through the real command, then runs the logout teardown and routes to `/auth` so the cached credentials do not survive |
 | **Logout** (sidebar, session menu) | Full teardown: flush the active User's dirty vaults, lock every vault, zeroize the cached password and secret key, clear the active User, end the clock |
 | **Switching User** (`login_user`, `register_user`) | The prior session is ended with the same teardown **before** the new credentials are adopted (F-13). A failed login leaves no session rather than the previous one |
-| **Profile deletion** (`delete_user`) | Credentials and vaults are dropped, the session clock ends and the profile file is removed |
-| **Idle timeout** | 15 minutes without an authenticated command. The core rejects the next command and tears the session down; the renderer's timer calls logout proactively |
-| **Absolute lifetime** | 8 hours after login, regardless of activity. The core rejects the next command and tears the session down |
+| **Profile deletion** (`delete_user`) | Credentials and vaults are dropped, the session clock ends and the profile file is removed. There is deliberately no flush: the data is being deleted |
+| **Idle timeout** | 15 minutes without an authenticated command or reported interaction. The core's 5-second monitor tears the session down without waiting for a command; the renderer's timer calls logout proactively |
+| **Absolute lifetime** | 8 hours after login, regardless of activity. The core's monitor tears the session down without waiting for a command |
 | **Process exit** | The in-memory map and cached credentials die with the process |
 | **OS lock / suspend** | No OS event subscription in G4 — see §6 |
 
-Vault deletion and item operations do not end the session; only the triggers above do.
+Vault deletion and item operations do not end the session; only the triggers above do. Locking a
+single vault (`lock_vault(some_id)`) does not end the session either; Lock now locks every vault and
+then ends it.
 
 ## 4. Lifetimes and justification
 
@@ -60,6 +67,11 @@ Vault deletion and item operations do not end the session; only the triggers abo
 Both values are exported to the renderer by `get_session_policy` so the UI timer and the core cannot
 silently disagree. They are constants in `session.rs`; changing either requires updating this
 document and the policy test.
+
+The renderer keeps **no fallback copy**. If `get_session_policy` fails, `useSessionTimeout` does not
+arm a UI timer; that is a convenience loss, not a control loss, because the core's monitor still
+enforces both deadlines. The monitor interval is 5 seconds, so an expired session is torn down
+within that bound even if no command arrives and the renderer is idle or compromised.
 
 ## 5. Activity semantics
 
@@ -80,11 +92,15 @@ document and the policy test.
   recording activity. Once the idle or absolute deadline has passed the clock moves to `Expired`,
   the session is torn down, and repeated calls keep returning `session expired`. Only a fresh login
   starts a new session.
+- **Expiry does not wait for a command.** A background thread in `lib.rs` locks the shared state and
+  calls `expire_if_due()` every 5 seconds; a command arriving later finds the session already gone.
+  The renderer timer only makes the common case visible and immediate.
 
 The idle timer is an **unattended-machine control, not a security boundary**. A compromised
-renderer can dispatch synthetic events or call commands, so it can keep the idle clock fresh. That
-is why the **absolute lifetime is the hard cap**: it is measured from login and no amount of
-activity moves it. The core, not the renderer, is the authority for both deadlines.
+renderer can dispatch synthetic events or call commands, so it can keep the **idle** clock fresh.
+That is why the **absolute lifetime is the hard cap**: it is measured from login and no amount of
+activity — renderer or core — moves it. The renderer can reset idle; only a fresh login starts a new
+session.
 
 ## 6. OS lock and suspend
 
@@ -99,10 +115,10 @@ last checkpoint. This has two consequences:
 - a manual wall-clock change backwards cannot extend a session past the elapsed monotonic time,
   because the larger value wins.
 
-On resume, the next authenticated command sees the elapsed time and expires the session; the
-renderer's overdue idle timer also fires. The residual gap is that a machine which is locked but
-**not** suspended and whose renderer is compromised remains live until the absolute cap — the same
-limit as any active compromise.
+On resume, the monitor (within 5 seconds) or the next authenticated command sees the elapsed time and
+expires the session; the renderer's overdue idle timer also fires. The residual gap is that a machine
+which is locked but **not** suspended and whose renderer is compromised remains live until the
+absolute cap — the same limit as any active compromise.
 
 **Revisit when** an OS session-lock event source is added (a Tauri plugin or platform integration),
 or if the product adds tray/background behaviour that keeps the process alive without a visible
@@ -111,13 +127,13 @@ timers, and this section must be updated with the tested behaviour.
 
 ## 7. Expiry behaviour
 
-On expiry the core:
+On expiry — detected by the monitor within 5 seconds or by the next command — the core:
 
 1. flushes the active User's dirty vaults (best effort),
 2. locks every vault in the RAM map,
 3. `zeroize`s and drops the cached master password and secret key,
 4. clears the active User, and
-5. returns the distinct error string `session expired`.
+5. exposes the distinct error string `session expired` to the next command.
 
 The renderer treats that error as a routing event: it clears the user record and active item, drops
 revealed secret state by leaving the authenticated views, and returns to `/auth`. A renderer that

@@ -474,17 +474,25 @@ unlocked and every secret one reveal away.
 call site; no timer or inactivity listener anywhere in `src/`.
 **Fix:** `src-tauri/src/session.rs` holds an idle deadline (15 minutes) and an absolute lifetime
 (8 hours); every authenticated command checks it, and expiry tears the session down before returning
-`session expired`. The renderer's `useSessionTimeout` drives a real logout after the idle timeout,
-resets on user interaction, reports that interaction to the core through the throttled
-`touch_session`, and routes any expiry error to login. The constants are exported through
-`get_session_policy`, so the renderer does not keep a second copy.
-**Status:** fixed — `4197403`, follow-up `a528a70` (interaction reporting). Pinned by
+`session expired`. A background monitor in `lib.rs` calls `expire_if_due()` every 5 seconds, so an
+unattended process is torn down even when no command arrives. The renderer's `useSessionTimeout`
+drives a real logout after the idle timeout, resets on user interaction, reports that interaction to
+the core through the throttled `touch_session`, and routes any expiry error to login. It asks the
+core for the values through `get_session_policy`, keeps **no fallback copy**, and arms no UI timer if
+that fetch fails (the core monitor still enforces both deadlines). `lock_vault` now has a real call
+site: the sidebar's **Lock now** flushes, calls `lock_vault(None)`, then performs the full teardown
+and returns to login.
+**Status:** fixed — `4197403`, follow-ups `a528a70`, `c675cf2`. Pinned by
 `rust:session-termination` (`commands::tests::rust_session_termination_rejects_after_logout`,
 `..._rejects_after_idle_expiry`, `..._rejects_after_absolute_expiry`,
-`..._expired_cannot_be_refreshed`), the clock tests in `session::tests` (idle, absolute, activity,
-suspend, no revival), and `renderer:idle-lock`
-(`tests/compliance/idle-lock.test.ts`) for the timer, activity reset and expiry routing. Policy:
-`docs/security/auth-policy.md` §4–§7.
+`..._expired_cannot_be_refreshed`, `rust_session_monitor_expires_without_a_command`), the clock tests
+in `session::tests` (idle, absolute, activity, suspend, backwards wall clock, no revival), and
+`renderer:idle-lock` (`tests/compliance/idle-lock.test.ts`) for idle expiry, absolute expiry,
+activity throttling, listener cleanup, policy-fetch failure, expiry routing and failed-login state
+clearing. Policy: `docs/security/auth-policy.md` §4–§7.
+**Runtime unverified:** the 15-minute idle / 8-hour absolute desktop run in
+`compliance-tests.md` §6 has not been performed; the deadlines are covered by fake-timer and clock
+tests.
 
 ### F-20 — No documented authentication or session policy · P3
 
