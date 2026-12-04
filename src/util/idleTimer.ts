@@ -12,6 +12,12 @@ export interface IdleTimerOptions {
   timeoutMs: number;
   /** Called once when no activity has occurred for `timeoutMs`. */
   onTimeout: () => void;
+  /**
+   * Called on each interaction, after the deadline restarts. The caller
+   * throttles this; it exists so the core's idle clock can follow real
+   * interaction rather than only commands.
+   */
+  onActivity?: () => void;
   /** Window/document to listen on; defaults to `window`. */
   target?: EventTarget;
 }
@@ -26,6 +32,7 @@ export interface IdleTimerOptions {
 export function createIdleTimer({
   timeoutMs,
   onTimeout,
+  onActivity,
   target = window
 }: IdleTimerOptions): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -35,8 +42,13 @@ export function createIdleTimer({
     timer = setTimeout(onTimeout, timeoutMs);
   };
 
+  const handleActivity = () => {
+    reset();
+    onActivity?.();
+  };
+
   for (const event of ACTIVITY_EVENTS) {
-    target.addEventListener(event, reset, { passive: true });
+    target.addEventListener(event, handleActivity, { passive: true });
   }
   reset();
 
@@ -46,7 +58,7 @@ export function createIdleTimer({
       timer = null;
     }
     for (const event of ACTIVITY_EVENTS) {
-      target.removeEventListener(event, reset);
+      target.removeEventListener(event, handleActivity);
     }
   };
 }

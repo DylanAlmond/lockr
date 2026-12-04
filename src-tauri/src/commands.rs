@@ -318,6 +318,17 @@ pub fn get_session_policy() -> crate::session::SessionPolicy {
     crate::session::policy()
 }
 
+/// Record renderer interaction as activity so the core's idle clock follows a
+/// user who is reading or scrolling without issuing a command. The renderer is
+/// untrusted and may call this at will, which is why the absolute lifetime —
+/// not the idle clock — is the hard cap. An expired session is not revived:
+/// `require_session` tears it down and returns `session expired`.
+#[tauri::command]
+pub fn touch_session(state: AppState) -> Result<(), String> {
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()
+}
+
 #[tauri::command]
 pub fn delete_user(state: AppState) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;

@@ -67,11 +67,15 @@ document and the policy test.
   `get_all_items`, `get_unlocked_vaults`, `list_vault_ids`, `is_vault_dirty` and the strength
   lookups all refresh the idle deadline. A user who is browsing and revealing secrets is clearly
   present, and treating a read as activity avoids locking the UI while it is in use.
+- **Real interaction is reported to the core.** The renderer calls `touch_session` on
+  `pointerdown`, `keydown`, `wheel` and `touchstart`, throttled to at most once every 30 seconds.
+  This keeps the core's idle clock aligned with a user who is reading or scrolling without issuing
+  a command, instead of expiring the session behind an active window.
 - **Unauthenticated commands do not count.** `get_users`, `get_user_by_id`, `get_password_strength`
   and `get_session_policy` neither need nor start a session.
-- **The renderer timer listens to real interaction only** (`pointerdown`, `keydown`, `wheel`,
-  `touchstart`). It does not poll or heartbeat, precisely so that an idle app is not kept alive by
-  its own background work.
+- **The renderer timer listens to real interaction only** (the four events above). It does not poll
+  or heartbeat on a timer, precisely so that an idle app is not kept alive by its own background
+  work.
 - **A renderer heartbeat cannot revive an expired session.** The core checks the deadlines before
   recording activity. Once the idle or absolute deadline has passed the clock moves to `Expired`,
   the session is torn down, and repeated calls keep returning `session expired`. Only a fresh login

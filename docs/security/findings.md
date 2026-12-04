@@ -475,7 +475,8 @@ call site; no timer or inactivity listener anywhere in `src/`.
 **Fix:** `src-tauri/src/session.rs` holds an idle deadline (15 minutes) and an absolute lifetime
 (8 hours); every authenticated command checks it, and expiry tears the session down before returning
 `session expired`. The renderer's `useSessionTimeout` drives a real logout after the idle timeout,
-resets on user interaction, and routes any expiry error to login. The constants are exported through
+resets on user interaction, reports that interaction to the core through the throttled
+`touch_session`, and routes any expiry error to login. The constants are exported through
 `get_session_policy`, so the renderer does not keep a second copy.
 **Status:** fixed — `4197403`. Pinned by `rust:session-termination`
 (`commands::tests::rust_session_termination_rejects_after_logout`,

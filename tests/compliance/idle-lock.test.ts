@@ -107,6 +107,7 @@ describe('renderer:idle-lock', () => {
 
     await vi.advanceTimersByTimeAsync(1500);
     window.dispatchEvent(new Event('pointerdown'));
+    expect(mockedInvoke).toHaveBeenCalledWith('touch_session', undefined);
     await vi.advanceTimersByTimeAsync(1500);
 
     expect(mockedInvoke).not.toHaveBeenCalledWith('logout', undefined);

@@ -79,6 +79,7 @@ pub fn run() {
             // Util
             commands::get_password_strength,
             commands::get_session_policy,
+            commands::touch_session,
             commands::flush_vault,
             commands::flush_all,
             commands::set_autosave,
