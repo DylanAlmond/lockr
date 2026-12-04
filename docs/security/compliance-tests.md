@@ -75,12 +75,12 @@ the first failure, printing the row id and the observed value.
 | `static:source-postmessage` | Zero `postMessage` and zero `addEventListener('message'` |
 | `static:source-storage` | Zero `localStorage`, `sessionStorage`, `indexedDB` |
 | `static:source-navigation` | Zero `window.open`, `target="_blank"`, literal `<a `, `:href`, `:action`, `formaction` |
-| `static:source-url-attrs` | Every `:src` binding is an `<img>`; no `:href` |
+| `static:source-url-attrs` | Every `:src` binding is on an `<img>` and calls `safeIconUrl(...)`; no `:href` |
 | `static:source-url-secrets` | No `password`/`secret`/`card_number` token in `src/router`, `useSearch.ts`, `useRouterHistory.ts` |
 | `static:source-zeroization` | Zero `.fill(0)`, `zeroize(`, or overwrite-then-drop patterns in `src/` |
 | `static:source-logs` | Every `console.*` call site is in the allowlist (dev fixture, error labels); none interpolates a value from a variable named `password`/`secret`/`value` |
 | `static:source-password-inputs` | `LoginView` and `RegisterView` pass `type="password"` |
-| `static:source-upload-accept` | `input.accept` is set and `file.type` is checked |
+| `static:source-upload-accept` | `ACCEPTED_IMAGE_TYPES` is PNG/JPEG/WebP, `MAX_UPLOAD_BYTES` is 5 MiB, `input.accept` derives from the list, and **both** upload pipelines call `assertUploadAllowed` before `readAsDataURL` |
 
 ### `bundle.mjs` (runs after `vite build`)
 
@@ -141,7 +141,7 @@ time-based.
 | `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; route has no secret |
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
-| `renderer:icon-scheme` | item with an `https://` icon | the guard returns `null` and no `<img src>` is bound; a safe data URL passes through |
+| `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
 
 ## 6. Manual residue
 
@@ -206,8 +206,8 @@ in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: t
 
 G3 enabled `rust:icon-scheme` (`src-tauri/tests/compliance_icons.rs`), `renderer:icon-scheme` and
 `renderer:upload-rasterisation`, and strengthened `static:source-url-attrs` (every `:src` binding
-must call `safeIconUrl`) and `static:source-upload-accept` (documented list/limit, guard before
-`readAsDataURL`). The load-sanitisation and write-validation tests live in-module in
-`vault_manager.rs` and `user_manager.rs` because they exercise manager state. `jsdom` has no image
-decoder or canvas rasteriser: `renderer:upload-rasterisation` mocks that boundary and pins the
-pipeline contract, not real pixel output.
+must call `safeIconUrl`) and `static:source-upload-accept` (documented list/limit, and both upload
+pipelines run the guard before `readAsDataURL`). The load-sanitisation and write-validation tests
+live in-module in `vault_manager.rs` and `user_manager.rs` because they exercise manager state.
+`jsdom` has no image decoder or canvas rasteriser: `renderer:upload-rasterisation` mocks that
+boundary and pins the pipeline contract, not real pixel output.

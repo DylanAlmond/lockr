@@ -18,7 +18,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `485357f` — a claim is valid only for the commit it names |
+| **Pinned to** | commit `b8939a2` — a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -138,3 +138,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-03 | `abd37db` | G2: F-01–F-04, F-06, F-07 fixed; checklist totals reconciled (41 met, 17 fixed, 12 partial, 29 deviated, 6 n/a, 1 unobservable) |
 | 2026-12-03 | `e0544cb` | G2 review follow-up: restored drag-region double-click permission, tightened config pins, removed inline SVG style, exact release sourcemap guard; runtime checks remain unverified |
 | 2026-12-04 | `485357f` | G3: F-09 and F-21 fixed; checklist totals 41 met, 21 fixed, 11 partial, 26 deviated, 6 n/a, 1 unobservable |
+| 2026-12-04 | `b8939a2` | G3 review follow-up: parity and evidence wording corrected; both upload pipelines pinned; no status change |
