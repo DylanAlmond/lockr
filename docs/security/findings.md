@@ -478,8 +478,8 @@ call site; no timer or inactivity listener anywhere in `src/`.
 resets on user interaction, reports that interaction to the core through the throttled
 `touch_session`, and routes any expiry error to login. The constants are exported through
 `get_session_policy`, so the renderer does not keep a second copy.
-**Status:** fixed — `4197403`. Pinned by `rust:session-termination`
-(`commands::tests::rust_session_termination_rejects_after_logout`,
+**Status:** fixed — `4197403`, follow-up `a528a70` (interaction reporting). Pinned by
+`rust:session-termination` (`commands::tests::rust_session_termination_rejects_after_logout`,
 `..._rejects_after_idle_expiry`, `..._rejects_after_absolute_expiry`,
 `..._expired_cannot_be_refreshed`), the clock tests in `session::tests` (idle, absolute, activity,
 suspend, no revival), and `renderer:idle-lock`

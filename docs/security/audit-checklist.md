@@ -33,7 +33,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `4197403` app code (G4 fix commit; base `security/staged-remediation`) |
+| Commit | `a528a70` app code (G4 head; fix `4197403`; base `security/staged-remediation`) |
 | Date | 2026-12-04 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
@@ -140,7 +140,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` | ❌ | F-15 — no counter, delay or lockout |
 | 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | `security-level.md` §4.1 — the secret key is not independent possession |
 | 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §4–§5 states 15 min idle / 8 h absolute, the reasoning, activity semantics (reads count; no heartbeat revival) and the OS sleep/lock decision |
-| 7.3.1 | Inactivity timeout forces re-authentication | `renderer:idle-lock` + `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`) — the core rejects a command past the 15-minute idle deadline and tears the session down; the renderer timer calls logout and reports real interaction through the throttled `touch_session`. Pinned by `idle-lock.test.ts` and `commands::tests::rust_session_termination_rejects_after_idle_expiry` |
+| 7.3.1 | Inactivity timeout forces re-authentication | `renderer:idle-lock` + `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`, follow-up `a528a70`) — the core rejects a command past the 15-minute idle deadline and tears the session down; the renderer timer calls logout and reports real interaction through the throttled `touch_session`. Pinned by `idle-lock.test.ts` and `commands::tests::rust_session_termination_rejects_after_idle_expiry` |
 | 7.3.2 | Absolute maximum session lifetime | `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`) — 8-hour cap from login, unaffected by activity; pinned by `session::tests::absolute_lifetime_expires_despite_activity` and `commands::tests::rust_session_termination_rejects_after_absolute_expiry` |
 | 7.4.1 | A terminated session cannot be used again | `rust:session-termination` | ✅ | `logout`/expiry flush, lock every vault and zeroize the cached password and key; a locked vault is unreachable. G4's teardown is shared by logout, expiry and profile switch (`4197403`) |
 | 7.4.2 | Terminating an account terminates its sessions | `rust:profile-switch-lock` | ✅ | `delete_user` locks and zeroizes before removing the profile; G4 extends the same teardown to `login_user`/`register_user`, so switching User ends every prior session (`4197403`) |
@@ -234,3 +234,4 @@ AS6).
 | 2026-12-04 | `b8939a2` | G3 review follow-up: guard-parity and evidence wording corrected; both upload pipelines pinned; icon write helper renamed; legacy-icon handling documented. No status change |
 | 2026-12-04 | `4197403` | G4: F-13, F-19 and F-20 fixed; rows 6.1.1, 7.1.1, 7.3.1, 7.3.2 and P-02 marked fixed; totals 41 met / 26 fixed / 11 partial / 21 deviated / 6 n/a / 1 unchecked |
 | 2026-12-04 | G4 follow-up | Pin the camelCase policy fields and the `session expired` wire message; no status change |
+| 2026-12-04 | `a528a70` | G4 follow-up: renderer interaction is reported to the core via throttled `touch_session`, so the idle clock follows reading/scrolling; no status change |
