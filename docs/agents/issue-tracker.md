@@ -21,6 +21,8 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
   `gh issue develop --list <issue>`.
 - **Open the PR from that branch** and reference the issue. Both the PR and the issue then show the
   association; never leave a work branch or PR unlinked from its issue.
+- **Merge/close consent**: never merge or close a pull request without prior explicit consent from
+  the driving dev. Open it, report the evidence, and stop; the dev decides.
 
 ## Pull requests as a triage surface
 
