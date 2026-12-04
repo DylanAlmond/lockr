@@ -1,22 +1,40 @@
 /**
+ * Image upload limits (F-21). Kept next to the pipeline so the spec in
+ * `docs/security/upload-spec.md` has one matching source of truth.
+ */
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const OUTPUT_ICON_SIZE = 128;
+
+function assertUploadAllowed(file: File): void {
+  if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    throw new Error('Unsupported image format. Use PNG, JPEG or WebP.');
+  }
+  if (file.size === 0) {
+    throw new Error('Image file is empty.');
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Image file is too large. The maximum is 5 MiB.');
+  }
+}
+
+/**
  * Process a standard uploaded image into a 128x128 base64 image.
  *
- * Standard uploads keep the existing "fill the canvas" behaviour.
+ * Standard uploads keep the existing "fill the canvas" behaviour. The type and
+ * size checks run before any `FileReader` or decode step.
  */
 export async function processImageToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith('image/')) {
-      reject(new Error('File must be an image'));
-      return;
-    }
+  assertUploadAllowed(file);
 
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
     reader.onload = (e) => {
       const img = new Image();
 
       img.onload = () => {
-        const SIZE = 128;
+        const SIZE = OUTPUT_ICON_SIZE;
 
         const canvas = document.createElement('canvas');
         canvas.width = SIZE;
@@ -76,19 +94,16 @@ export async function processImageToBase64(file: File): Promise<string> {
  * - exported as WebP to reduce the resulting base64 size
  */
 async function processApiLogoToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith('image/')) {
-      reject(new Error('File must be an image'));
-      return;
-    }
+  assertUploadAllowed(file);
 
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
     reader.onload = (e) => {
       const img = new Image();
 
       img.onload = () => {
-        const SIZE = 128;
+        const SIZE = OUTPUT_ICON_SIZE;
 
         // Controls how large the API logo is inside the 128x128 canvas.
         // 96 gives approximately 16px padding on each side for square logos.
@@ -319,7 +334,7 @@ export function selectImageFile(): Promise<File | null> {
     const input = document.createElement('input');
 
     input.type = 'file';
-    input.accept = 'image/*';
+    input.accept = ACCEPTED_IMAGE_TYPES.join(',');
 
     input.onchange = (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];

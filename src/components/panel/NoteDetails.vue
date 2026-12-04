@@ -14,6 +14,7 @@ import { useVault } from '../../composables/useVault.ts';
 import { markRaw } from 'vue';
 import useAppStore from '../../stores/appStore.ts';
 import { Vault } from '../../types/index.ts';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -164,8 +165,8 @@ watch(
       <section class="descriptor-section">
         <div class="item-icon">
           <img
-            v-if="note.icon"
-            :src="note.icon"
+            v-if="safeIconUrl(note.icon)"
+            :src="safeIconUrl(note.icon) ?? undefined"
             alt="Note icon"
             class="icon-image"
           />

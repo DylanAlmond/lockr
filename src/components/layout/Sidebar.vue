@@ -13,6 +13,7 @@ import VaultModal from '../ui/VaultModal.vue';
 import DeleteVaultModal from '../ui/DeleteVaultModal.vue';
 import useAppStore from '../../stores/appStore.ts';
 import AboutAppModal from '../ui/AboutAppModal.vue';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -119,7 +120,7 @@ onMounted(refreshVaults);
     <div class="user-profile">
       <div class="user-info">
         <div class="user-icon">
-          <img v-if="user?.icon" :src="user.icon" alt="User icon" class="icon-image" />
+          <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
           <span v-else class="icon-text"> {{ (user?.name || 'No User ')[0] }} </span>
         </div>
         <span class="user-name">{{ user?.name || 'No User' }}</span>

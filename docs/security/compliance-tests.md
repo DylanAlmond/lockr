@@ -75,12 +75,12 @@ the first failure, printing the row id and the observed value.
 | `static:source-postmessage` | Zero `postMessage` and zero `addEventListener('message'` |
 | `static:source-storage` | Zero `localStorage`, `sessionStorage`, `indexedDB` |
 | `static:source-navigation` | Zero `window.open`, `target="_blank"`, literal `<a `, `:href`, `:action`, `formaction` |
-| `static:source-url-attrs` | Every `:src` binding is an `<img>`; no `:href` |
+| `static:source-url-attrs` | Every `:src` binding is on an `<img>` and calls `safeIconUrl(...)`; no `:href` |
 | `static:source-url-secrets` | No `password`/`secret`/`card_number` token in `src/router`, `useSearch.ts`, `useRouterHistory.ts` |
 | `static:source-zeroization` | Zero `.fill(0)`, `zeroize(`, or overwrite-then-drop patterns in `src/` |
 | `static:source-logs` | Every `console.*` call site is in the allowlist (dev fixture, error labels); none interpolates a value from a variable named `password`/`secret`/`value` |
 | `static:source-password-inputs` | `LoginView` and `RegisterView` pass `type="password"` |
-| `static:source-upload-accept` | `input.accept` is set and `file.type` is checked |
+| `static:source-upload-accept` | `ACCEPTED_IMAGE_TYPES` is PNG/JPEG/WebP, `MAX_UPLOAD_BYTES` is 5 MiB, `input.accept` derives from the list, and **both** upload pipelines call `assertUploadAllowed` before `readAsDataURL` |
 
 ### `bundle.mjs` (runs after `vite build`)
 
@@ -125,6 +125,7 @@ control.
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
 | `rust:command-bounds` | strings beyond the per-field maximum | rejected (after F-17) |
+| `rust:icon-scheme` | stored icon values | only decodable PNG/WebP data URLs or app-relative paths accepted; schemes, remote hosts, protocol-relative URLs, UNC paths, malformed base64 and non-image payloads rejected |
 
 ## 5. Renderer suite
 
@@ -139,8 +140,8 @@ time-based.
 | `renderer:clipboard-expiry` | copy, replace clipboard, advance 30 s | replacement survives |
 | `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; route has no secret |
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
-| `renderer:upload-rasterisation` | upload an SVG | stored value is a PNG `data:` URL |
-| `renderer:icon-scheme` | item with an `https://` icon | no request issued (after CSP) |
+| `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
+| `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
 
 ## 6. Manual residue
 
@@ -184,8 +185,8 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim` | `rust:profile-switch-lock`, `rust:session-termination` (G4); `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
-| Renderer | `renderer:masking` | `renderer:upload-rasterisation`, `renderer:icon-scheme` (G3); `renderer:idle-lock` (G4); `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme` | `rust:profile-switch-lock`, `rust:session-termination` (G4); `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Renderer | `renderer:masking`, `renderer:upload-rasterisation`, `renderer:icon-scheme` | `renderer:idle-lock` (G4); `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
 `static:source-inline-style`; the pre-existing `static:bundle-sourcemaps` stays active and was not
@@ -202,3 +203,11 @@ in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: t
 `#[tauri::command]` wrappers need a live `tauri::State`, so they cannot be constructed from
 `src-tauri/tests/`. `src-tauri/tests/compliance_authorization.rs` pins the public ACL helper and the
 `update_item` allowlist instead.
+
+G3 enabled `rust:icon-scheme` (`src-tauri/tests/compliance_icons.rs`), `renderer:icon-scheme` and
+`renderer:upload-rasterisation`, and strengthened `static:source-url-attrs` (every `:src` binding
+must call `safeIconUrl`) and `static:source-upload-accept` (documented list/limit, and both upload
+pipelines run the guard before `readAsDataURL`). The load-sanitisation and write-validation tests
+live in-module in `vault_manager.rs` and `user_manager.rs` because they exercise manager state.
+`jsdom` has no image decoder or canvas rasteriser: `renderer:upload-rasterisation` mocks that
+boundary and pins the pipeline contract, not real pixel output.

@@ -1,6 +1,7 @@
 mod commands;
 mod crypto;
 mod error;
+pub mod icon;
 mod models;
 pub mod user_manager;
 mod vault_manager;

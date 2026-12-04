@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { LockOpen, Plus } from '@lucide/vue';
 import { User } from '../../types/index.ts';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 const { login, getUsers } = useUser();
 const route = useRoute();
@@ -87,8 +88,8 @@ watch(
     <div class="user-profile">
       <div class="user-button">
         <img
-          v-if="selectedUser?.icon"
-          :src="selectedUser.icon"
+          v-if="safeIconUrl(selectedUser?.icon)"
+          :src="safeIconUrl(selectedUser?.icon) ?? undefined"
           alt="User icon"
           class="icon-image"
         />
@@ -128,7 +129,7 @@ watch(
       <li v-for="user in availableUsers" :key="user.id">
         <div class="user-profile">
           <button class="user-button" @click="selectUser(user)" :aria-label="user.name">
-            <img v-if="user?.icon" :src="user.icon" alt="User icon" class="icon-image" />
+            <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
             <span v-else class="icon-text">{{ (user?.name || 'U')[0] }}</span>
           </button>
           <span>{{ user.name }}</span>

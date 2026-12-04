@@ -16,7 +16,8 @@ Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), a
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
-F-12, F-14 and F-30. The remaining groups' findings are pending their sweeps.
+F-12, F-14 and F-30; G3 has closed F-09 and F-21. The remaining groups' findings are pending their
+sweeps.
 
 ---
 
@@ -183,12 +184,35 @@ the vault was opened and which item was shown — vault-derived data leaving the
 `javascript:` is inert in `img.src` and SVG loaded through `<img>` does not execute, so this is not
 script execution. It is egress.
 
-**Evidence:** `ItemList.vue:248`, `AccountDetails.vue:199`, `CardDetails.vue:238`,
-`IdentityDetails.vue:167`, `NoteDetails.vue:168`, `Sidebar.vue:131`, `LoginView.vue:91,131`,
-`IconUpload.vue:58`; `vault_manager.rs:16-19,459-463` (only empty-string normalisation);
-`csp: null` (F-01).
-**Fix:** `img-src 'self' data:` (config baseline §2) plus backend scheme validation.
-**Status:** fix-specified.
+**Evidence (post-fix):** `src-tauri/src/icon.rs:42-79` (validator) and `:117-134` (load/write
+helpers); `vault_manager.rs:26-38` (load sanitise), `:259` (unlock), `:504` (add-item write) and
+`:563-589` (update-item write); `models.rs:594,626,654,667` (safe-view sanitise);
+`user_manager.rs:58,169,245` (profile load/write); `safeIcon.ts:44`; the nine bindings at
+`ItemList.vue:249`, `AccountDetails.vue:199-200`, `CardDetails.vue:239`,
+`IdentityDetails.vue:168`, `NoteDetails.vue:168-169`, `Sidebar.vue:123`,
+`LoginView.vue:91-92,132`, `IconUpload.vue:59`; `tauri.conf.json:31,43` (`img-src 'self' data:`).
+*Pre-fix evidence:* the same bindings bound the raw string, and `vault_manager.rs` only normalised
+empty strings; `csp` was `null` (F-01).
+**Reproduction (E3):** pre-fix, a vault item's `icon` set to `https://example.com/x.png` fired the
+request when the item was listed (the finding's scenario; the desktop network-log confirmation is
+the manual step below). Post-fix, `vault_manager::tests::test_unsafe_icon_is_sanitised_on_load`
+writes the same tampered value into an encrypted vault, unlocks it, and observes both the in-memory
+item and the safe view carry `icon: None`; any residual remote URL is blocked by
+`img-src 'self' data:`. The desktop network-log confirmation of the pre- and post-fix state remains
+manual and **runtime unverified** (`tauri-config-baseline.md` §9.7 was not run in this environment).
+**Fix:** `img-src 'self' data:` (config baseline §2), one backend validator
+(`src-tauri/src/icon.rs`) that accepts only a decodable PNG/WebP data URL or an app-relative path,
+and one renderer guard (`src/util/safeIcon.ts`) used by all nine bindings. The renderer guard
+enforces the scheme/prefix, base64 decodability and path shape; the Rust validator is authoritative
+and additionally checks the image signature. CSP remains the outer boundary.
+**Status:** fixed — `485357f`, review follow-up `b8939a2`. Pinned by `rust:icon-scheme` (`src-tauri/tests/compliance_icons.rs`),
+`static:source-url-attrs` (every `:src` binding calls `safeIconUrl`), `renderer:icon-scheme` (guard
+returns the safe value and the mounted binding never sets an unsafe `src`),
+`vault_manager::tests::test_icon_validation_on_write`,
+`test_valid_icon_survives_write_read_round_trip`,
+`test_unsafe_icon_is_sanitised_on_load`,
+`user_manager::tests::test_profile_icon_write_is_validated` and
+`test_unsafe_profile_icon_is_sanitised_on_load`. **Runtime unverified:** see the manual check above.
 
 ### F-10 — Revealed secrets never expire · P2
 
@@ -492,9 +516,16 @@ limits; there is no documented maximum size, dimension or format list. The trans
 output (128×128, PNG/WebP), but the decode step accepts whatever the platform image decoder accepts,
 and nothing records what that is.
 
-**Evidence:** `imageUpload.ts:8,322`; `IconUpload.vue`; no upload spec in `docs/`.
-**Fix:** document the accepted formats and a maximum input size, and enforce the size before decode.
-**Status:** open.
+**Evidence (post-fix):** `src/util/imageUpload.ts:5-19` (documented types and 5 MiB bound),
+`:28,97` (guard before decode in both pipelines), `:82,183` (`readAsDataURL`), `:337` (`accept`);
+`IconUpload.vue`; `docs/security/upload-spec.md`. *Pre-fix evidence:* `accept="image/*"` and a
+client-side `file.type.startsWith('image/')` check were the only limits, and no upload spec existed.
+**Fix:** `docs/security/upload-spec.md` documents PNG/JPEG/WebP input, a 5 MiB maximum checked
+before `FileReader`/decode, and a 128×128 PNG output; the canvas re-encode is kept.
+**Status:** fixed — `485357f`, review follow-up `b8939a2`. Pinned by `renderer:upload-rasterisation` (the decode/draw boundary
+is mocked under jsdom; the test covers the size/type gate ordering and the 128×128 PNG re-encode
+contract, not real pixel output) and `static:source-upload-accept` (the documented list and limit
+exist and every upload pipeline runs the guard before `readAsDataURL`).
 
 ### F-22 — No cryptographic inventory · P3
 
@@ -681,10 +712,11 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 17 fixed, 12 partial,
-29 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
-(F-09, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1 findings
-that were fix-specified: F-01–F-04, F-06 and F-07.
+All seven sweep groups are recorded. Totals across 106 rows: **41 met, 21 fixed, 11 partial,
+26 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+(F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
+findings that were fix-specified: F-01–F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
+F-21 (upload limits).
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is
