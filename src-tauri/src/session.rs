@@ -330,4 +330,22 @@ mod tests {
         assert_eq!(policy.idle_timeout_secs, 15 * 60);
         assert_eq!(policy.absolute_lifetime_secs, 8 * 60 * 60);
     }
+
+    /// The renderer reads camelCase fields; changing them without changing
+    /// `useSessionTimeout` would silently fall back to its default values.
+    #[test]
+    fn policy_serializes_for_the_renderer() {
+        let json = serde_json::to_value(policy()).expect("policy serializes");
+        assert_eq!(json["idleTimeoutSecs"], 15 * 60);
+        assert_eq!(json["absoluteLifetimeSecs"], 8 * 60 * 60);
+    }
+
+    /// `renderer:idle-lock` and `isSessionExpiredError` match this exact
+    /// string; it is the wire contract between the two layers.
+    #[test]
+    fn session_expired_wire_message_is_stable() {
+        let json = serde_json::to_string(&crate::VaultError::SessionExpired)
+            .expect("the error serializes");
+        assert_eq!(json, "\"session expired\"");
+    }
 }
