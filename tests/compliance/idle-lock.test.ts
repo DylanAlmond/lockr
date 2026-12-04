@@ -32,6 +32,7 @@ function makeRouter(): Router {
 async function mountSession(options: {
   idleTimeoutSecs: number;
   absoluteLifetimeSecs: number;
+  failPolicy?: boolean;
 }): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
   const router = makeRouter();
   await router.push('/all-items');
@@ -53,6 +54,7 @@ async function mountSession(options: {
 
   mockedInvoke.mockImplementation(async (command: string) => {
     if (command === 'get_session_policy') {
+      if (options.failPolicy) throw 'policy unavailable';
       return {
         idleTimeoutSecs: options.idleTimeoutSecs,
         absoluteLifetimeSecs: options.absoluteLifetimeSecs
@@ -141,6 +143,132 @@ describe('renderer:idle-lock', () => {
     expect(router.currentRoute.value.path).toBe('/auth');
     expect(useUser().user.value).toBeNull();
     expect(state.activeItem).toBeNull();
+
+    wrapper.unmount();
+  });
+
+  it('ends the session at the absolute lifetime even with interaction', async () => {
+    vi.useFakeTimers();
+    const { wrapper, router } = await mountSession({
+      idleTimeoutSecs: 900,
+      absoluteLifetimeSecs: 2
+    });
+
+    // Keep the idle deadline far away; the absolute timer must still fire.
+    window.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+
+    expect(mockedInvoke).toHaveBeenCalledWith('logout', undefined);
+    expect(router.currentRoute.value.path).toBe('/auth');
+
+    wrapper.unmount();
+  });
+
+  it('reports interaction to the core at most once every 30 seconds', async () => {
+    vi.useFakeTimers();
+    const { wrapper } = await mountSession({
+      idleTimeoutSecs: 900,
+      absoluteLifetimeSecs: 28800
+    });
+    mockedInvoke.mockClear();
+
+    const touchCount = () =>
+      mockedInvoke.mock.calls.filter(([command]) => command === 'touch_session').length;
+
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(touchCount()).toBe(1);
+
+    window.dispatchEvent(new Event('keydown'));
+    window.dispatchEvent(new Event('wheel'));
+    expect(touchCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(30_001);
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(touchCount()).toBe(2);
+
+    wrapper.unmount();
+  });
+
+  it('removes its listeners when unmounted', async () => {
+    vi.useFakeTimers();
+    const { wrapper } = await mountSession({
+      idleTimeoutSecs: 1,
+      absoluteLifetimeSecs: 100
+    });
+
+    wrapper.unmount();
+    mockedInvoke.mockClear();
+
+    window.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(5000);
+    await flushPromises();
+
+    expect(mockedInvoke).not.toHaveBeenCalled();
+  });
+
+  it('does not arm a competing timer when the policy fetch fails', async () => {
+    vi.useFakeTimers();
+    const { wrapper, router } = await mountSession({
+      idleTimeoutSecs: 1,
+      absoluteLifetimeSecs: 2,
+      failPolicy: true
+    });
+    mockedInvoke.mockClear();
+
+    window.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(5000);
+    await flushPromises();
+
+    expect(mockedInvoke).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe('/all-items');
+
+    wrapper.unmount();
+  });
+
+  it('clears renderer state and returns to login when a login is rejected', async () => {
+    const router = makeRouter();
+    await router.push('/all-items');
+    await router.isReady();
+
+    let loginFn: ((id: string, password: string) => Promise<unknown>) | null = null;
+    const Probe = defineComponent({
+      setup() {
+        const { user, login } = useUser();
+        user.value = {
+          id: 'user-1',
+          name: 'Alice',
+          color: '#6240BF',
+          icon: null
+        };
+        loginFn = login;
+        useSessionTimeout();
+        return () => h('div');
+      }
+    });
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_session_policy') {
+        return { idleTimeoutSecs: 900, absoluteLifetimeSecs: 28800 };
+      }
+      if (command === 'login_user') throw 'Wrong master password';
+      if (command === 'logout') return undefined;
+      return undefined;
+    });
+
+    const wrapper = mount(Probe, { global: { plugins: [router] } });
+    await flushPromises();
+
+    const { state } = useAppStore();
+    state.activeItem = { id: 'item-1' } as never;
+
+    const result = await loginFn!('user-1', 'wrong-password');
+    await flushPromises();
+
+    expect(result).toBeNull();
+    expect(useUser().user.value).toBeNull();
+    expect(state.activeItem).toBeNull();
+    expect(router.currentRoute.value.path).toBe('/auth');
 
     wrapper.unmount();
   });

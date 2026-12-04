@@ -24,6 +24,11 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// the hard cap a compromised renderer cannot extend.
 pub const ABSOLUTE_LIFETIME: Duration = Duration::from_secs(8 * 60 * 60);
 
+/// How often the core's background monitor checks the clock. Five seconds
+/// bounds how long a vault can stay decrypted past a deadline with no command
+/// arriving; the renderer timer is only the UI-visible convenience.
+pub const MONITOR_INTERVAL: Duration = Duration::from_secs(5);
+
 /// The policy as the renderer sees it, so it never hard-codes a competing
 /// value. Seconds are enough for both deadlines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -311,6 +316,22 @@ mod tests {
         };
         assert!(matches!(
             clock.check(after_suspend),
+            Err(SessionError::Expired)
+        ));
+    }
+
+    /// A clock set backwards cannot buy a session more time: the monotonic
+    /// reading still shows the idle deadline has passed.
+    #[test]
+    fn a_backwards_wall_clock_cannot_extend_the_session() {
+        let (clock, t0) = active();
+
+        let after_backwards_jump = SessionNow {
+            instant: t0.instant + IDLE_TIMEOUT,
+            wall: t0.wall - Duration::from_secs(3600),
+        };
+        assert!(matches!(
+            clock.check(after_backwards_jump),
             Err(SessionError::Expired)
         ));
     }

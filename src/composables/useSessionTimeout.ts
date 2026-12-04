@@ -9,16 +9,6 @@ export interface SessionPolicy {
 }
 
 /**
- * Fallback only. The core returns the authoritative policy via
- * `get_session_policy`; these values match `src-tauri/src/session.rs` so a
- * failed fetch still locks at the documented deadline.
- */
-const FALLBACK_POLICY: SessionPolicy = {
-  idleTimeoutSecs: 15 * 60,
-  absoluteLifetimeSecs: 8 * 60 * 60
-};
-
-/**
  * Interaction is reported to the core at most this often. Commands refresh
  * the clock themselves; this only covers reading/scrolling between commands,
  * so one call per half minute is enough and avoids an IPC storm.
@@ -35,9 +25,12 @@ const ACTIVITY_REPORT_INTERVAL_MS = 30 * 1000;
  * - any command rejected with `session expired` routes to login and drops
  *   secret state.
  *
- * Only the core is authoritative. A compromised renderer can keep the idle
- * timer alive or call `touch_session`, which is why the absolute lifetime
- * exists; see docs/security/auth-policy.md.
+ * Only the core is authoritative: its background monitor expires the session
+ * even if the renderer does nothing. The renderer has no fallback copy of the
+ * policy; if `get_session_policy` fails it does not arm a competing timer.
+ * A compromised renderer can keep the idle timer alive or call
+ * `touch_session`, which is why the absolute lifetime exists; see
+ * docs/security/auth-policy.md.
  */
 export function useSessionTimeout(): void {
   const { user, logout, handleSessionExpired } = useUser();
@@ -68,11 +61,13 @@ export function useSessionTimeout(): void {
     clearTimers();
     if (!user.value) return;
 
-    let policy = FALLBACK_POLICY;
+    let policy: SessionPolicy;
     try {
       policy = await invoke<SessionPolicy>('get_session_policy');
     } catch {
-      // Fall back to the documented values; the core still enforces them.
+      // No fallback: the core monitor still enforces both deadlines, and a
+      // second hard-coded copy would be a claim the renderer cannot keep.
+      return;
     }
 
     // The User may have logged out or expired while the policy was fetched.

@@ -99,6 +99,21 @@ export function useVault() {
     }
   }
 
+  /**
+   * Lock one vault (`vaultId`) or every vault (`null`). The "Lock now" action
+   * flushes first, calls this, then runs the full session teardown so the
+   * cached credentials do not survive.
+   */
+  async function lockVault(vaultId: string | null): Promise<boolean> {
+    try {
+      await invoke('lock_vault', { vaultId });
+      return true;
+    } catch (e) {
+      error.value = String(e);
+      return false;
+    }
+  }
+
   // ============ Items (generic surface, all kinds) ============
 
   async function getItembyId(itemId: string): Promise<SafeItem | null> {
@@ -286,6 +301,7 @@ export function useVault() {
     createVault,
     updateVault,
     deleteVault,
+    lockVault,
 
     // Items (the generic surface, all kinds)
     getItembyId,

@@ -18,6 +18,23 @@ use crate::{
     vault_manager::VaultManager,
 };
 
+/// The authoritative half of the session bound: a detached thread wakes every
+/// `MONITOR_INTERVAL` and tears down an expired session. A renderer command is
+/// not needed for expiry, which is what keeps a silent, unattended process from
+/// leaving its vaults decrypted past either deadline.
+fn spawn_expiry_monitor(handle: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(crate::session::MONITOR_INTERVAL);
+        expire_once(&handle.state::<Mutex<ManagerState>>());
+    });
+}
+
+fn expire_once(state: &Mutex<ManagerState>) {
+    if let Ok(mut state) = state.lock() {
+        state.expire_if_due();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -44,6 +61,8 @@ pub fn run() {
             };
 
             app.manage(Mutex::new(app_state));
+
+            spawn_expiry_monitor(app.handle().clone());
 
             Ok(())
         })

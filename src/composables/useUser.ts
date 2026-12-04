@@ -51,6 +51,11 @@ export function useUser() {
       return vaults;
     } catch (e) {
       error.value = String(e);
+      // The core ended any prior session before checking these credentials.
+      // Do not leave the renderer pointing at a session that no longer exists.
+      user.value = null;
+      clearSensitiveState();
+      await router.replace('/auth');
       return null;
     } finally {
       isLoading.value = false;
