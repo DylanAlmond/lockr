@@ -7,7 +7,7 @@ import {
   SecretInput,
   Vault
 } from '../types';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../util/ipc';
 
 const isLoading = ref(false);
 const error = ref<string | null>(null);

@@ -3,6 +3,7 @@ mod crypto;
 mod error;
 pub mod icon;
 mod models;
+pub mod session;
 pub mod user_manager;
 mod vault_manager;
 
@@ -12,7 +13,10 @@ pub use error::VaultError;
 pub use models::*;
 use tauri::Manager;
 
-use crate::{commands::ManagerState, user_manager::UserManager, vault_manager::VaultManager};
+use crate::{
+    commands::ManagerState, session::SessionClock, user_manager::UserManager,
+    vault_manager::VaultManager,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -36,6 +40,7 @@ pub fn run() {
                 user_manager,
                 master_password: None,
                 secret_key: None,
+                session: SessionClock::new(),
             };
 
             app.manage(Mutex::new(app_state));
@@ -73,6 +78,7 @@ pub fn run() {
             commands::get_item_password_strength,
             // Util
             commands::get_password_strength,
+            commands::get_session_policy,
             commands::flush_vault,
             commands::flush_all,
             commands::set_autosave,

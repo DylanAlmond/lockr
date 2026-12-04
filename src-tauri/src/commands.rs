@@ -6,6 +6,7 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 use zxcvbn::{zxcvbn, Entropy};
 
+use crate::session::{SessionClock, SessionNow};
 use crate::user_manager::UserManager;
 use crate::vault_manager::VaultManager;
 use crate::{
@@ -29,7 +30,13 @@ fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), String> {
 
 /// Parse `vault_id` and prove the active User owns it, in one place. Every
 /// vault/item/secret command starts here before touching the unlocked map.
+/// The session check is repeated here so command bodies reached directly
+/// (in-module tests) enforce expiry too.
 fn owned_vault(state: &ManagerState, vault_id: &str) -> Result<VaultId, String> {
+    if state.session.check(SessionNow::now()).is_err() {
+        return Err(VaultError::SessionExpired.to_string());
+    }
+
     let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
     let owned = state
         .user_manager
@@ -59,9 +66,57 @@ pub struct ManagerState {
     /// re-entering their password. Zeroized on logout.
     pub master_password: Option<String>,
     pub secret_key: Option<Vec<u8>>,
+
+    /// Idle and absolute lifetime state (F-19). Every authenticated command
+    /// checks it before touching a vault; login/register start it.
+    pub session: SessionClock,
 }
 
 type AppState<'a> = State<'a, Mutex<ManagerState>>;
+
+impl ManagerState {
+    /// Validate the active session and record the command as activity. On
+    /// expiry the session is torn down, not merely hidden: vaults lock and
+    /// cached credentials are zeroized before the error returns.
+    fn require_session(&mut self) -> Result<(), String> {
+        if self.session.activity(SessionNow::now()).is_err() {
+            self.end_session();
+            return Err(VaultError::SessionExpired.to_string());
+        }
+
+        Ok(())
+    }
+
+    /// Drop the unlocked vaults and cached credentials, leaving the active
+    /// User in place. Used by deletion, which must still know whose profile to
+    /// remove, and by the full teardown below.
+    fn clear_credentials(&mut self) {
+        self.vault_manager.lock_vault(None);
+
+        if let Some(mut mp) = self.master_password.take() {
+            mp.zeroize();
+        }
+        if let Some(mut sk) = self.secret_key.take() {
+            sk.zeroize();
+        }
+    }
+
+    /// Full, idempotent teardown: flush the active User's dirty vaults, lock
+    /// every vault, zeroize the cached master password and secret key, and
+    /// clear the active User. Shared by logout, expiry and profile switch
+    /// (F-13, 7.4.1, 7.4.2).
+    fn end_session(&mut self) {
+        // Best-effort flush: a write failure must not leave the vaults
+        // unlocked or the credentials resident.
+        if let Ok(owned) = self.user_manager.active_vault_ids() {
+            let _ = self.vault_manager.flush_vaults(&owned);
+        }
+
+        self.clear_credentials();
+        self.user_manager.clear_active();
+        self.session.end();
+    }
+}
 
 #[tauri::command]
 pub fn register_user(
@@ -78,12 +133,17 @@ fn register_user_impl(
     name: String,
     master_password: String,
 ) -> Result<Vec<SafeVault>, String> {
+    // F-13: a new registration ends whatever session existed first, so the
+    // previous User's vaults never stay decrypted beside the new credentials.
+    state.end_session();
+
     {
         let ManagerState {
             vault_manager,
             user_manager,
             master_password: mp_state,
             secret_key: sk_state,
+            ..
         } = state;
 
         let user = user_manager
@@ -110,7 +170,9 @@ fn register_user_impl(
             .map_err(|e| e.to_string())?;
     }
 
-    // Only the new User's vaults, even if older Users' vaults stay unlocked.
+    // The teardown above locked every prior vault, so this is exactly the
+    // new User's default vault.
+    state.session.start(SessionNow::now());
     get_unlocked_vaults_impl(state)
 }
 
@@ -128,7 +190,8 @@ pub fn get_users(state: AppState) -> Result<Vec<SafeUser>, String> {
 
 #[tauri::command]
 pub fn get_user(state: AppState) -> Result<SafeUser, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     get_user_impl(&state)
 }
 
@@ -174,6 +237,7 @@ pub fn update_profile(
     icon: Option<String>,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     state
         .user_manager
         .update_profile(name, color, icon)
@@ -195,12 +259,17 @@ fn login_user_impl(
     id: &str,
     master_password: String,
 ) -> Result<Vec<SafeVault>, String> {
+    // F-13: end the prior session before adopting new credentials. A failed
+    // login leaves no session rather than the previous User's unlocked vaults.
+    state.end_session();
+
     {
         let ManagerState {
             vault_manager,
             user_manager,
             master_password: mp_state,
             secret_key: sk_state,
+            ..
         } = state;
 
         let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
@@ -224,8 +293,9 @@ fn login_user_impl(
         }
     }
 
-    // Only the active User's vaults, even if a prior User's vaults stay
-    // unlocked in RAM (F-13's session lifetime is separate).
+    // The teardown above locked every prior vault; only the active User's
+    // vaults remain unlocked.
+    state.session.start(SessionNow::now());
     get_unlocked_vaults_impl(state)
 }
 
@@ -233,42 +303,42 @@ fn login_user_impl(
 pub fn logout(state: AppState) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
 
-    state.user_manager.logout().map_err(|e| e.to_string())?;
-
-    // Flush any unsaved changes before locking
-    state.vault_manager.flush_all().map_err(|e| e.to_string())?;
-
-    state.vault_manager.lock_vault(None);
-
-    if let Some(mut mp) = state.master_password.take() {
-        mp.zeroize();
-    }
-    if let Some(mut sk) = state.secret_key.take() {
-        sk.zeroize();
-    }
+    // The one full teardown: flush, lock, zeroize, clear the active User and
+    // end the session clock. Idempotent, so an expiry-driven teardown can be
+    // followed by a renderer logout without an error.
+    state.end_session();
 
     Ok(())
+}
+
+/// The idle and absolute lifetimes, in seconds, so the renderer drives its
+/// timer from the core's policy instead of a second hard-coded copy.
+#[tauri::command]
+pub fn get_session_policy() -> crate::session::SessionPolicy {
+    crate::session::policy()
 }
 
 #[tauri::command]
 pub fn delete_user(state: AppState) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
 
-    state.vault_manager.lock_vault(None);
+    state.require_session()?;
 
-    if let Some(mut mp) = state.master_password.take() {
-        mp.zeroize();
-    }
-    if let Some(mut sk) = state.secret_key.take() {
-        sk.zeroize();
-    }
+    state.clear_credentials();
+    state.session.end();
 
-    state.user_manager.delete_user().map_err(|e| e.to_string())
+    let deleted = state.user_manager.delete_user();
+    if deleted.is_err() {
+        // Do not leave a half-torn-down active User if removal failed.
+        state.end_session();
+    }
+    deleted.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn list_vault_ids(state: AppState) -> Result<Vec<String>, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     list_vault_ids_impl(&state)
 }
 
@@ -286,7 +356,8 @@ fn list_vault_ids_impl(state: &ManagerState) -> Result<Vec<String>, String> {
 /// the active User.
 #[tauri::command]
 pub fn get_unlocked_vaults(state: AppState) -> Result<Vec<SafeVault>, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     get_unlocked_vaults_impl(&state)
 }
 
@@ -307,6 +378,7 @@ fn get_unlocked_vaults_impl(state: &ManagerState) -> Result<Vec<SafeVault>, Stri
 #[tauri::command]
 pub fn create_vault(state: AppState, name: String, color: String) -> Result<SafeVault, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
 
     // Fail before creating a file if no User is active: the new vault would
     // otherwise be orphaned on disk.
@@ -320,6 +392,7 @@ pub fn create_vault(state: AppState, name: String, color: String) -> Result<Safe
         master_password,
         secret_key,
         user_manager,
+        ..
     } = &mut *state;
 
     let mp = master_password.as_ref().ok_or("Not logged in")?;
@@ -338,7 +411,8 @@ pub fn create_vault(state: AppState, name: String, color: String) -> Result<Safe
 
 #[tauri::command]
 pub fn get_vault_by_id(state: AppState, vault_id: String) -> Result<SafeVault, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     get_vault_by_id_impl(&state, &vault_id)
 }
 
@@ -356,6 +430,7 @@ fn get_vault_by_id_impl(state: &ManagerState, vault_id: &str) -> Result<SafeVaul
 #[tauri::command]
 pub fn unlock_vault(state: AppState, vault_id: String) -> Result<SafeVault, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     unlock_vault_impl(&mut state, &vault_id)
 }
 
@@ -383,6 +458,7 @@ fn unlock_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<SafeVau
 #[tauri::command]
 pub fn lock_vault(state: AppState, vault_id: Option<String>) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     lock_vault_impl(&mut state, vault_id)
 }
 
@@ -404,6 +480,7 @@ pub fn update_vault(
     color: Option<String>,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     update_vault_impl(&mut state, &vault_id, name, color)
 }
 
@@ -432,6 +509,7 @@ pub fn delete_vault(
     master_password: String,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     delete_vault_impl(&mut state, &vault_id, &master_password)
 }
 
@@ -469,7 +547,8 @@ pub fn get_item_password_strength(
     vault_id: String,
     item_id: String,
 ) -> Result<Entropy, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     get_item_password_strength_impl(&state, &vault_id, &item_id)
 }
 
@@ -497,6 +576,7 @@ pub fn get_password_strength(password: String) -> Result<Entropy, String> {
 #[tauri::command]
 pub fn flush_vault(state: AppState, vault_id: String) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     flush_vault_impl(&mut state, &vault_id)
 }
 
@@ -514,6 +594,7 @@ fn flush_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<(), Stri
 #[tauri::command]
 pub fn flush_all(state: AppState) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     flush_all_impl(&mut state)
 }
 
@@ -535,6 +616,7 @@ fn flush_all_impl(state: &mut ManagerState) -> Result<(), String> {
 #[tauri::command]
 pub fn set_autosave(state: AppState, enabled: bool) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     state.vault_manager.set_autosave(enabled);
     Ok(())
 }
@@ -542,7 +624,8 @@ pub fn set_autosave(state: AppState, enabled: bool) -> Result<(), String> {
 /// Check if a vault has unsaved changes.
 #[tauri::command]
 pub fn is_vault_dirty(state: AppState, vault_id: String) -> Result<bool, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     is_vault_dirty_impl(&state, &vault_id)
 }
 
@@ -564,6 +647,7 @@ pub fn add_item(
     secrets: Option<Vec<SecretInput>>,
 ) -> Result<SafeItem, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     add_item_impl(
         &mut state,
         &vault_id,
@@ -603,6 +687,7 @@ pub fn update_item(
     data: Option<NewItemData>,
 ) -> Result<SafeItem, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     update_item_impl(
         &mut state,
         &vault_id,
@@ -645,6 +730,7 @@ fn update_item_impl(
 #[tauri::command]
 pub fn delete_item(state: AppState, vault_id: String, item_id: String) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     delete_item_impl(&mut state, &vault_id, &item_id)
 }
 
@@ -670,6 +756,7 @@ pub fn move_item(
     target_vault_id: String,
 ) -> Result<SafeItem, String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     move_item_impl(&mut state, &vault_id, &item_id, &target_vault_id)
 }
 
@@ -691,7 +778,8 @@ fn move_item_impl(
 
 #[tauri::command]
 pub fn get_item_by_id(state: AppState, item_id: String) -> Result<SafeItem, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     get_item_by_id_impl(&state, &item_id)
 }
 
@@ -721,7 +809,8 @@ fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, 
 
 #[tauri::command]
 pub fn get_all_items(state: AppState, filter: ItemFilter) -> Result<Vec<SafeItem>, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     get_all_items_impl(&state, filter)
 }
 
@@ -757,7 +846,8 @@ pub fn get_item_secret(
     item_id: String,
     field_key: String,
 ) -> Result<Option<String>, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     get_item_secret_impl(&state, &vault_id, &item_id, &field_key)
 }
 
@@ -785,6 +875,7 @@ pub fn update_item_secret(
     value: Option<String>,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|e| e.to_string())?;
+    state.require_session()?;
     update_item_secret_impl(&mut state, &vault_id, &item_id, &field_key, value)
 }
 
@@ -819,9 +910,11 @@ mod tests {
     use crate::{
         AccountData, ItemId, NoteData, SECRET_FIELD_PASSWORD, VaultId,
     };
+    use crate::session::{SessionError, ABSOLUTE_LIFETIME, IDLE_TIMEOUT};
     use crate::user_manager::UserManager;
     use crate::vault_manager::VaultManager;
     use std::path::PathBuf;
+    use std::time::Duration;
 
     struct Fixture {
         state: ManagerState,
@@ -831,6 +924,7 @@ mod tests {
         alice_vault: VaultId,
         bob_vault: VaultId,
         foreign_item: ItemId,
+        bob_item: ItemId,
     }
 
     impl Drop for Fixture {
@@ -900,12 +994,36 @@ mod tests {
             .unwrap();
         users.add_vault_to_user(bob_vault.id).unwrap();
 
+        let bob_item = vaults
+            .add_item(
+                bob_vault.id,
+                Some("Bob login".into()),
+                None,
+                NewItemData::Account(AccountData {
+                    username: "bob".into(),
+                    email: None,
+                }),
+                Some(vec![SecretInput::new(
+                    SECRET_FIELD_PASSWORD,
+                    "bob-secret".into(),
+                )]),
+            )
+            .unwrap();
+        let bob_item = match bob_item {
+            SafeItem::Account(account) => account.id,
+            _ => unreachable!("fixture adds an account"),
+        };
+
+        let session = SessionClock::new();
+        session.start(SessionNow::now());
+
         Fixture {
             state: ManagerState {
                 vault_manager: vaults,
                 user_manager: users,
                 master_password: Some("bob-pw".into()),
                 secret_key: Some(bob_key),
+                session,
             },
             dir,
             alice_id: alice.id,
@@ -913,6 +1031,7 @@ mod tests {
             alice_vault: alice_vault.id,
             bob_vault: bob_vault.id,
             foreign_item,
+            bob_item,
         }
     }
 
@@ -1022,51 +1141,223 @@ mod tests {
         assert!(filtered.is_err(), "bulk read accepted a foreign vault filter");
     }
 
-    /// rust:ownership — login and registration return only the new active
-    /// User's vaults, even while a previous User's vaults stay unlocked.
+    /// rust:profile-switch-lock — logging in as another User ends Bob's
+    /// session first: every prior vault locks, Bob's cached credentials are
+    /// replaced, and only Alice's vaults are unlocked. Registering Carol does
+    /// the same to Alice.
     #[test]
-    fn login_and_register_return_only_the_active_users_vaults() {
+    fn rust_profile_switch_lock_ends_prior_sessions() {
         let mut fixture = build_fixture();
+        let bob_key = fixture
+            .state
+            .secret_key
+            .clone()
+            .expect("fixture cached Bob's key");
+        assert!(fixture
+            .state
+            .vault_manager
+            .get_vault(fixture.bob_vault)
+            .is_ok());
+        assert!(fixture
+            .state
+            .vault_manager
+            .get_vault(fixture.alice_vault)
+            .is_ok());
 
-        // Bob's vault is unlocked; logging in as Alice must not return it.
         let alice_vaults = login_user_impl(
             &mut fixture.state,
             &fixture.alice_id.to_string(),
             "alice-pw".into(),
         )
         .unwrap();
-        let alice = fixture.state.user_manager.get_user(&fixture.alice_id).unwrap();
-        assert_eq!(alice_vaults.len(), 1);
-        assert_eq!(alice_vaults[0].id, fixture.alice_vault);
+
+        // Bob's session ended: his vault is no longer decrypted in RAM.
         assert!(
-            alice_vaults.iter().all(|v| alice.vault_ids.contains(&v.id)),
-            "login returned a vault outside the active User's ACL"
+            matches!(
+                fixture.state.vault_manager.get_vault(fixture.bob_vault),
+                Err(VaultError::VaultLocked)
+            ),
+            "Bob's vault stayed unlocked after Alice logged in"
         );
+        let unlocked = get_unlocked_vaults_impl(&fixture.state).unwrap();
+        assert_eq!(unlocked.len(), 1);
+        assert_eq!(unlocked[0].id, fixture.alice_vault);
+        let all = get_all_items_impl(&fixture.state, ItemFilter::default()).unwrap();
         assert!(
-            alice_vaults.iter().all(|v| v.id != fixture.bob_vault),
-            "login returned the previous User's vault"
-        );
-        assert!(
-            fixture.state.vault_manager.get_vault(fixture.bob_vault).is_ok(),
-            "fixture assumption lost: Bob's vault is no longer unlocked"
+            all.iter().all(|item| item.vault_id() != fixture.bob_vault),
+            "bulk read leaked Bob's vault after the switch"
         );
 
-        // Registering Carol must return only her new default vault.
+        // Credentials were replaced, not merely shadowed.
+        assert_eq!(
+            fixture.state.master_password.as_deref(),
+            Some("alice-pw")
+        );
+        assert_ne!(fixture.state.secret_key.as_ref(), Some(&bob_key));
+        assert_eq!(
+            fixture.state.user_manager.active_user_id,
+            Some(fixture.alice_id)
+        );
+        assert!(fixture.state.session.check(SessionNow::now()).is_ok());
+        assert_eq!(alice_vaults.len(), 1);
+
+        // Registering Carol must also end Alice's session.
         let carol_vaults =
             register_user_impl(&mut fixture.state, "Carol".into(), "carol-pw".into()).unwrap();
-        let carol_id = fixture.state.user_manager.active_user_id.unwrap();
+        assert!(
+            matches!(
+                fixture.state.vault_manager.get_vault(fixture.alice_vault),
+                Err(VaultError::VaultLocked)
+            ),
+            "Alice's vault stayed unlocked after Carol registered"
+        );
+        let carol_id = fixture
+            .state
+            .user_manager
+            .active_user_id
+            .expect("Carol is active");
         let carol = fixture.state.user_manager.get_user(&carol_id).unwrap();
         assert_eq!(carol_vaults.len(), 1);
-        assert!(
-            carol_vaults.iter().all(|v| carol.vault_ids.contains(&v.id)),
-            "registration returned a vault outside the new User's ACL"
+        assert!(carol_vaults.iter().all(|v| carol.vault_ids.contains(&v.id)));
+        assert_eq!(
+            fixture.state.master_password.as_deref(),
+            Some("carol-pw")
         );
-        assert!(
-            carol_vaults
-                .iter()
-                .all(|v| v.id != fixture.alice_vault && v.id != fixture.bob_vault),
-            "registration returned a previous User's vault"
+        assert_eq!(get_unlocked_vaults_impl(&fixture.state).unwrap().len(), 1);
+    }
+
+    /// rust:profile-switch-lock — the shared teardown clears the cached
+    /// master password, secret key, active User and every unlocked vault.
+    /// `zeroize` erases the bytes before the containers drop; this pins the
+    /// observable state transition.
+    #[test]
+    fn rust_profile_switch_zeroizes_prior_credentials() {
+        let mut fixture = build_fixture();
+        assert!(fixture.state.master_password.is_some());
+        assert!(fixture.state.secret_key.is_some());
+
+        fixture.state.end_session();
+
+        assert!(fixture.state.master_password.is_none());
+        assert!(fixture.state.secret_key.is_none());
+        assert!(fixture.state.user_manager.active_user_id.is_none());
+        assert!(fixture.state.vault_manager.get_unlocked_vaults().is_empty());
+        assert!(matches!(
+            fixture.state.session.check(SessionNow::now()),
+            Err(SessionError::NotActive)
+        ));
+    }
+
+    /// rust:session-termination — a secret is readable while the session is
+    /// live and rejected immediately after the full teardown.
+    #[test]
+    fn rust_session_termination_rejects_after_logout() {
+        let mut fixture = build_fixture();
+
+        let before = get_item_secret_impl(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            SECRET_FIELD_PASSWORD,
+        )
+        .unwrap();
+        assert_eq!(before.as_deref(), Some("bob-secret"));
+
+        fixture.state.end_session();
+
+        let after = get_item_secret_impl(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            SECRET_FIELD_PASSWORD,
         );
+        assert!(after.is_err(), "a secret was readable after logout");
+        assert!(matches!(
+            fixture.state.session.check(SessionNow::now()),
+            Err(SessionError::NotActive)
+        ));
+    }
+
+    /// rust:session-termination — past the idle deadline the secret fetch is
+    /// rejected, and checking the session tears the vaults and credentials
+    /// down rather than leaving them in RAM.
+    #[test]
+    fn rust_session_termination_rejects_after_idle_expiry() {
+        let mut fixture = build_fixture();
+        fixture.state.session.age(
+            IDLE_TIMEOUT,
+            IDLE_TIMEOUT + Duration::from_secs(1),
+        );
+
+        let secret = get_item_secret_impl(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            SECRET_FIELD_PASSWORD,
+        );
+        assert!(secret.is_err(), "a secret survived the idle timeout");
+
+        assert_eq!(
+            fixture.state.require_session().unwrap_err(),
+            "session expired"
+        );
+        assert!(fixture.state.master_password.is_none());
+        assert!(fixture.state.secret_key.is_none());
+        assert!(fixture.state.user_manager.active_user_id.is_none());
+        assert!(fixture.state.vault_manager.get_unlocked_vaults().is_empty());
+    }
+
+    /// rust:session-termination — the absolute lifetime rejects even a
+    /// session whose idle clock is fresh.
+    #[test]
+    fn rust_session_termination_rejects_after_absolute_expiry() {
+        let mut fixture = build_fixture();
+        fixture.state.session.age(
+            ABSOLUTE_LIFETIME + Duration::from_secs(1),
+            Duration::from_secs(1),
+        );
+
+        let secret = get_item_secret_impl(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            SECRET_FIELD_PASSWORD,
+        );
+        assert!(secret.is_err(), "a secret survived the absolute lifetime");
+
+        assert_eq!(
+            fixture.state.require_session().unwrap_err(),
+            "session expired"
+        );
+        assert!(fixture.state.user_manager.active_user_id.is_none());
+    }
+
+    /// rust:session-termination — after expiry, repeated checks cannot revive
+    /// the session; only a fresh login starts a new one.
+    #[test]
+    fn rust_session_expired_cannot_be_refreshed() {
+        let mut fixture = build_fixture();
+        fixture.state.session.age(
+            IDLE_TIMEOUT,
+            IDLE_TIMEOUT + Duration::from_secs(1),
+        );
+
+        assert!(fixture.state.require_session().is_err());
+        assert!(fixture.state.require_session().is_err());
+        assert!(fixture
+            .state
+            .session
+            .activity(SessionNow::now())
+            .is_err());
+
+        // Only a fresh login starts a usable session.
+        login_user_impl(
+            &mut fixture.state,
+            &fixture.bob_id.to_string(),
+            "bob-pw".into(),
+        )
+        .unwrap();
+        assert!(fixture.state.require_session().is_ok());
     }
 
     /// F-30 — `get_user_by_id` reads the requested profile, not the active one.

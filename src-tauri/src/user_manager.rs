@@ -136,19 +136,16 @@ impl UserManager {
 
     // Logout the active user
     pub fn logout(&mut self) -> Result<(), VaultError> {
-        let user_id = self
-            .active_user_id
-            .as_ref()
-            .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
+        self.clear_active();
+        Ok(())
+    }
 
-        if !self.is_user_registered(user_id) {
-            return Err(VaultError::UserNotFound("User not registered".into()));
-        }
-
+    /// Clear the caller identity without touching disk. Idempotent, so the
+    /// shared session teardown can call it even after an expiry or a failed
+    /// login left no active User.
+    pub fn clear_active(&mut self) {
         self.active_user_id = None;
         self.active_path = None;
-
-        Ok(())
     }
 
     /// Get the user profile metadata (does NOT decrypt the secret key).

@@ -110,8 +110,8 @@ control.
 | `rust:secret-kind` | `get_item_secret` with a key illegal for the kind | rejected |
 | `rust:secret-surface` | `serde_json::to_value(SafeItem)` / `SafeUser` | no secret field names present; no `encrypted_secret_key`/`vault_ids` |
 | `rust:ownership` | every vault/item command with a vault not in `active_user.vault_ids` | rejected |
-| `rust:profile-switch-lock` | `login_user` for a second User | prior vaults locked (after F-13) |
-| `rust:session-termination` | `get_item_secret` after `logout` | `VaultLocked` |
+| `rust:profile-switch-lock` | `login_user` / `register_user` for a second User | prior vaults locked, cached password/key cleared, only the new User's vaults unlocked |
+| `rust:session-termination` | `get_item_secret` after logout, idle expiry and absolute expiry | rejected with `session expired`; an expired session cannot be refreshed |
 | `rust:uuid-traversal` | ids like `../x`, `..%2f`, non-UUID | rejected before any path use |
 | `rust:atomic-write` | save interrupted between write and rename | original file intact (after F-28) |
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
@@ -135,7 +135,7 @@ time-based.
 | Id | Subject | Expected |
 |---|---|---|
 | `renderer:reveal-timeout` | reveal a password, advance 10 s | re-masked; value ref is `null` |
-| `renderer:idle-lock` | no interaction for the configured timeout | vault locks (after F-19) |
+| `renderer:idle-lock` | no interaction for the configured timeout | the session is ended and the renderer returns to `/auth`; activity resets the timer; a `session expired` error does the same and drops secret state |
 | `renderer:clipboard-expiry` | copy, advance 30 s | cleared only if unchanged |
 | `renderer:clipboard-expiry` | copy, replace clipboard, advance 30 s | replacement survives |
 | `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; route has no secret |
@@ -185,8 +185,8 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme` | `rust:profile-switch-lock`, `rust:session-termination` (G4); `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
-| Renderer | `renderer:masking`, `renderer:upload-rasterisation`, `renderer:icon-scheme` | `renderer:idle-lock` (G4); `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme` | `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:upload-rasterisation`, `renderer:icon-scheme` | `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
 `static:source-inline-style`; the pre-existing `static:bundle-sourcemaps` stays active and was not
@@ -211,3 +211,11 @@ pipelines run the guard before `readAsDataURL`). The load-sanitisation and write
 live in-module in `vault_manager.rs` and `user_manager.rs` because they exercise manager state.
 `jsdom` has no image decoder or canvas rasteriser: `renderer:upload-rasterisation` mocks that
 boundary and pins the pipeline contract, not real pixel output.
+
+G4 enabled `rust:profile-switch-lock`, `rust:session-termination` and `renderer:idle-lock`.
+The two Rust ids are in-module in `src-tauri/src/commands.rs` and `src-tauri/src/session.rs` for the
+same `tauri::State` reason as G1: the command wrappers need a running app, so the tests exercise the
+command bodies and the session clock directly. `renderer:idle-lock` mounts the session composable
+with fake timers and a mocked IPC boundary; it pins the idle/absolute call path and the
+session-expired routing, not real desktop event delivery. The authoritative deadlines remain in
+`src-tauri/src/session.rs`; the renderer asks for them through `get_session_policy`.

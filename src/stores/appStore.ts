@@ -19,6 +19,15 @@ const state = reactive<AppStore>({
   vaultMutationCount: 0
 });
 
+/**
+ * Drop renderer state that must not survive a session end. Detail views hold
+ * revealed secret values in their own refs; routing back to /auth unmounts
+ * them, and this clears the shared active-item record.
+ */
+export function clearSensitiveState() {
+  state.activeItem = null;
+}
+
 function useAppStore() {
   const {
     createVault,

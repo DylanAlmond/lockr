@@ -4,15 +4,12 @@
  * visible, not hidden.
  */
 export const pendingSuites = [
-  { id: 'rust:profile-switch-lock', owner: 'G4', reason: 'after F-13' },
-  { id: 'rust:session-termination', owner: 'G4', reason: 'session lifecycle' },
   { id: 'rust:password-policy', owner: 'G5', reason: 'after F-18' },
   { id: 'rust:login-rate-limit', owner: 'G5', reason: 'after F-15' },
   { id: 'rust:command-bounds', owner: 'G7', reason: 'after F-17' },
   { id: 'rust:atomic-write', owner: 'G8', reason: 'after F-28' },
   { id: 'rust:error-messages', owner: 'G8', reason: 'after F-29' },
   { id: 'rust:auth-logging', owner: 'G9', reason: 'after F-27' },
-  { id: 'renderer:idle-lock', owner: 'G4', reason: 'after F-19' },
   { id: 'renderer:reveal-timeout', owner: 'G6', reason: 'after F-10' },
   { id: 'renderer:clipboard-expiry', owner: 'G6', reason: 'after F-11' },
   { id: 'renderer:never-hold', owner: 'G6', reason: 'after the reveal path exists' }
