@@ -142,9 +142,12 @@ A **session** is one unlocked Vault, owned by exactly one User.
 - A User may have several Vaults; several sessions may be open at once, all owned by the active User.
 - Locking a Vault ends that session. `logout` ends every session and zeroizes the cached master
   password and secret key.
-- **Switching the active User must end every prior session.** This is a rule of the model; current
-  code does not implement it — `login_user` overwrites the cached credentials without locking
-  (`commands.rs:193`).
+- **Switching the active User must end every prior session.** G4 implements it: `login_user` and
+  `register_user` run the shared teardown (flush, lock, zeroize, clear the active User) before
+  adopting new credentials.
+- A session is also bounded in time: 15 minutes without an authenticated command and 8 hours from
+  login, enforced by the core; an expired session is torn down and cannot be refreshed by renderer
+  activity. See `auth-policy.md`.
 - A secret's lifetime is bounded by its Vault's session; the exact bounds belong to the
   secret-lifetime policy ticket.
 
@@ -163,8 +166,8 @@ ownership ACL; the session still bounds the authorisation lifetime.
   Vault/Item/secret command calls it before touching the unlocked map; bulk reads and
   `get_unlocked_vaults` are filtered to the same list. Before G1 the gate was "Vault is present in
   the RAM map" (`vault_manager.rs:83-99`), not "Vault belongs to the caller".
-- F-13 (profile switch without locking) would still leave prior vaults decrypted in RAM; G1's ACL
-  blocks the command path but does not end those sessions. G4 owns that fix.
+- F-13 (profile switch without locking) is closed in G4: the shared teardown locks every prior vault
+  and zeroizes the cached credentials before a new session starts.
 
 This section is the direct consequence of treating multiple Users as supported. It is not a
 hypothetical: the product ships a profile picker and a per-User `vault_ids` list.

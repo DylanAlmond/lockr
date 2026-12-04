@@ -33,13 +33,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `b8939a2` app code (G3 head on `security/icon-egress`; base `security/staged-remediation`) |
+| Commit | `4197403` app code (G4 head on `security/session-lifetime`; base `security/staged-remediation`) |
 | Date | 2026-12-04 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (76), `yarn test` (15) |
+| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (88), `yarn test` (18) |
 | Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. Configuration rows below are static-only evidence |
-| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/4/1/3/1 · g3 4/4/1/5/0 · g4 5/0/0/10/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 21 · ⚠️ 11 · ❌ 26 · ➖ 6 · ⬜ 1 (106 rows)** |
+| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/4/1/3/1 · g3 4/5/1/4/0 · g4 5/4/0/6/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 26 · ⚠️ 11 · ❌ 21 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
 
@@ -121,7 +121,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 15.3.3 | Mass assignment prevented with per-action allowlists | `rust:update-allowlist` | ✅ | `update_item` takes explicit named fields; ids, timestamps and `vault_ids` are not caller-settable |
 | P-01 | Renderer untrusted for authorisation (R1/R2) | `rust:ownership` | 🛠️ | F-12 fixed (`ea18e51`, `ed31981`): the core resolves ownership itself instead of trusting the ids the renderer sends |
 | P-10 | Pre-login profile reads expose only safe fields (A2/ACL stay backend-side) | `rust:secret-surface` | 🛠️ | F-30 fixed (`ea18e51`, `ed31981`, 15.3.1 / A2): `get_users`/`get_user`/`get_user_by_id` return `SafeUser`; `encrypted_secret_key` and `vault_ids` never cross IPC. Pinned by `rust_secret_surface_safe_user_omits_secret_material` and `commands::tests::get_user_by_id_returns_the_requested_profile` |
-| P-02 | Switching the active User ends every prior session | `rust:profile-switch-lock` | ❌ | F-13 — `login_user` overwrites credentials without locking |
+| P-02 | Switching the active User ends every prior session | `rust:profile-switch-lock` | 🛠️ | F-13 fixed (`4197403`) — `login_user`/`register_user` run the shared teardown first: flush, lock every vault, zeroize the cached credentials, clear the prior User. Pinned by `commands::tests::rust_profile_switch_lock_ends_prior_sessions` and `..._zeroizes_prior_credentials` |
 
 ---
 
@@ -129,7 +129,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
-| 6.1.1 | Rate limiting and anti-automation documented | `manual:document review (auth policy)` | ❌ | F-20 — no auth policy document; F-15 has the code gap |
+| 6.1.1 | Rate limiting and anti-automation documented | `manual:document review (auth policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §2 documents the current single-factor posture, the exact-password rule and the explicit G5 deferral of strength and throttling. The missing control itself is F-15/F-18, tracked in G5 |
 | 6.2.1 | Minimum password length enforced | `rust:password-policy` | ❌ | F-18 — `register_user` accepts any non-empty password |
 | 6.2.4 | New passwords checked against common passwords | `rust:password-policy` | ❌ | F-18 — zxcvbn runs only on item passwords in the UI, never at registration |
 | 6.2.6 | Password inputs use `type=password` | `static:source-password-inputs` | ✅ | `RegisterView.vue:54`, `LoginView.vue:102` |
@@ -139,11 +139,11 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 6.2.12 | Breached-password check | `manual:standing deviation (local-first)` | ❌ | `security-level.md` §4 — a breach lookup needs a network call |
 | 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` | ❌ | F-15 — no counter, delay or lockout |
 | 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | `security-level.md` §4.1 — the secret key is not independent possession |
-| 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | ❌ | F-20 — no lifetime is defined, documented or implemented |
-| 7.3.1 | Inactivity timeout forces re-authentication | `renderer:idle-lock` | ❌ | F-19 — a session lasts until logout or exit |
-| 7.3.2 | Absolute maximum session lifetime | `renderer:idle-lock` | ❌ | F-19 — none |
-| 7.4.1 | A terminated session cannot be used again | `rust:session-termination` | ✅ | `logout` flushes, locks every vault and zeroizes the cached password and key; a locked vault is unreachable |
-| 7.4.2 | Terminating an account terminates its sessions | `rust:profile-switch-lock` | ✅ | `delete_user` locks all vaults and zeroizes before removing the profile (profile *switching* is F-13) |
+| 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §4–§5 states 15 min idle / 8 h absolute, the reasoning, activity semantics (reads count; no heartbeat revival) and the OS sleep/lock decision |
+| 7.3.1 | Inactivity timeout forces re-authentication | `renderer:idle-lock` + `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`) — the core rejects a command past the 15-minute idle deadline and tears the session down; the renderer timer calls logout. Pinned by `idle-lock.test.ts` and `commands::tests::rust_session_termination_rejects_after_idle_expiry` |
+| 7.3.2 | Absolute maximum session lifetime | `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`) — 8-hour cap from login, unaffected by activity; pinned by `session::tests::absolute_lifetime_expires_despite_activity` and `commands::tests::rust_session_termination_rejects_after_absolute_expiry` |
+| 7.4.1 | A terminated session cannot be used again | `rust:session-termination` | ✅ | `logout`/expiry flush, lock every vault and zeroize the cached password and key; a locked vault is unreachable. G4's teardown is shared by logout, expiry and profile switch (`4197403`) |
+| 7.4.2 | Terminating an account terminates its sessions | `rust:profile-switch-lock` | ✅ | `delete_user` locks and zeroizes before removing the profile; G4 extends the same teardown to `login_user`/`register_user`, so switching User ends every prior session (`4197403`) |
 
 ---
 
@@ -232,3 +232,4 @@ AS6).
 | 2026-12-03 | `e0544cb` | G2 review follow-up: eight-entry capability incl. drag-region double-click; exact CSP/dev-CSP pins; exact sourcemap guard; inline SVG style removed; runtime checks explicitly unverified |
 | 2026-12-04 | `485357f` | G3: F-09 and F-21 fixed; rows 1.2.2, 13.2.4, 14.2.3, 5.1.1 and P-09 marked fixed; totals 41 met / 21 fixed / 11 partial / 26 deviated / 6 n/a / 1 unchecked |
 | 2026-12-04 | `b8939a2` | G3 review follow-up: guard-parity and evidence wording corrected; both upload pipelines pinned; icon write helper renamed; legacy-icon handling documented. No status change |
+| 2026-12-04 | `4197403` | G4: F-13, F-19 and F-20 fixed; rows 6.1.1, 7.1.1, 7.3.1, 7.3.2 and P-02 marked fixed; totals 41 met / 26 fixed / 11 partial / 21 deviated / 6 n/a / 1 unchecked |

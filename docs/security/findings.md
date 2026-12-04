@@ -16,8 +16,8 @@ Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), a
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
-F-12, F-14 and F-30; G3 has closed F-09 and F-21. The remaining groups' findings are pending their
-sweeps.
+F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20. The remaining
+groups' findings are pending their sweeps.
 
 ---
 
@@ -373,8 +373,13 @@ F-12's ownership check now blocks the command surface; it does not remove the un
 
 **Evidence:** `commands.rs` `login_user` (credentials overwritten before any lock);
 `vault_manager.rs:128-133`; `commands.rs` `logout` (the only path that locks).
-**Fix:** end every session at the start of `login_user`/`register_user`.
-**Status:** open.
+**Fix:** `login_user` and `register_user` now call the shared `end_session` teardown before adopting
+new credentials: it flushes the active User's dirty vaults, locks every vault, zeroizes the cached
+master password and secret key, and clears the active User. The next session starts only after a
+successful login/registration.
+**Status:** fixed — `4197403`. Pinned by `rust:profile-switch-lock`
+(`commands::tests::rust_profile_switch_lock_ends_prior_sessions`,
+`commands::tests::rust_profile_switch_zeroizes_prior_credentials`).
 
 ### F-15 — No anti-automation on login · P2
 
@@ -467,7 +472,18 @@ unlocked and every secret one reveal away.
 
 **Evidence:** `commands.rs` `login_user` / `logout`; `lock_vault` registered at `lib.rs:61` with no
 call site; no timer or inactivity listener anywhere in `src/`.
-**Fix:** an idle lock with a documented timeout, plus an absolute lifetime. **Status:** open.
+**Fix:** `src-tauri/src/session.rs` holds an idle deadline (15 minutes) and an absolute lifetime
+(8 hours); every authenticated command checks it, and expiry tears the session down before returning
+`session expired`. The renderer's `useSessionTimeout` drives a real logout after the idle timeout,
+resets on user interaction, and routes any expiry error to login. The constants are exported through
+`get_session_policy`, so the renderer does not keep a second copy.
+**Status:** fixed — `4197403`. Pinned by `rust:session-termination`
+(`commands::tests::rust_session_termination_rejects_after_logout`,
+`..._rejects_after_idle_expiry`, `..._rejects_after_absolute_expiry`,
+`..._expired_cannot_be_refreshed`), the clock tests in `session::tests` (idle, absolute, activity,
+suspend, no revival), and `renderer:idle-lock`
+(`tests/compliance/idle-lock.test.ts`) for the timer, activity reset and expiry routing. Policy:
+`docs/security/auth-policy.md` §4–§7.
 
 ### F-20 — No documented authentication or session policy · P3
 
@@ -480,8 +496,12 @@ There is no written statement of the master-password rules, the lock semantics, 
 session lifetime. Without it, F-18 and F-19 cannot be judged as defects rather than choices.
 
 **Evidence:** no auth or session document in `docs/`.
-**Fix:** a short auth policy covering password rules, lock triggers and session lifetime.
-**Status:** open.
+**Fix:** `docs/security/auth-policy.md` states the master-password rules and their G5 deferral, every
+lock trigger, the 15-minute idle and 8-hour absolute lifetimes with justification, activity
+semantics (including read commands), the OS sleep/lock decision and its revisit trigger, and the
+explicit non-claims.
+**Status:** fixed — `4197403`. Documentation, cited by checklist rows 6.1.1 and 7.1.1; the remaining
+password/session *code* gaps stay with F-15 and F-18 in G5.
 
 ### Two standing deviations, not new findings
 
