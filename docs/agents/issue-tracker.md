@@ -14,6 +14,14 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Branch and Development links
+
+- **Create a linked branch**: `gh issue develop <issue> --base <base> --name <branch>` creates the
+  branch on the remote and links it in the issue's **Development** section. Verify with
+  `gh issue develop --list <issue>`.
+- **Open the PR from that branch** and reference the issue. Both the PR and the issue then show the
+  association; never leave a work branch or PR unlinked from its issue.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
