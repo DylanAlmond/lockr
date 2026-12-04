@@ -5,7 +5,7 @@ use zeroize::Zeroize;
 
 use crate::{
     crypto::{decrypt, encrypt},
-    icon::{normalize_icon, sanitize_icon},
+    icon::{icon_for_write, sanitize_icon},
     User, UserId, VaultError, VaultId,
 };
 
@@ -242,7 +242,7 @@ impl UserManager {
             user.color = c;
         }
         if let Some(i) = icon {
-            user.icon = normalize_icon(Some(i))?;
+            user.icon = icon_for_write(Some(i))?;
         }
 
         self.save_user(&user)

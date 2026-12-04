@@ -187,11 +187,26 @@ export const checks = [
         'the file input accept list does not come from ACCEPTED_IMAGE_TYPES'
       );
 
-      const guard = upload.indexOf('assertUploadAllowed(file)');
-      const decode = upload.indexOf('readAsDataURL(file)');
-      assert(guard !== -1, 'the upload type/size guard is missing');
-      assert(decode !== -1, 'the decode call is missing');
-      assert(guard < decode, 'the upload guard must run before decode (F-21)');
+      const guard = 'assertUploadAllowed(file)';
+      const decode = 'readAsDataURL(file)';
+      const guardCount = upload.split(guard).length - 1;
+      const decodeCount = upload.split(decode).length - 1;
+      assert(guardCount === 2, `expected both upload pipelines to call ${guard}, found ${guardCount}`);
+      assert(decodeCount === 2, `expected both upload pipelines to call ${decode}, found ${decodeCount}`);
+
+      let decodeIndex = upload.indexOf(decode);
+      while (decodeIndex !== -1) {
+        const guardIndex = upload.lastIndexOf(guard, decodeIndex);
+        const functionIndex = Math.max(
+          upload.lastIndexOf('async function', decodeIndex),
+          upload.lastIndexOf('function ', decodeIndex)
+        );
+        assert(
+          guardIndex > functionIndex,
+          'each upload pipeline must run the guard before decode (F-21)'
+        );
+        decodeIndex = upload.indexOf(decode, decodeIndex + 1);
+      }
     }
   })
 ];

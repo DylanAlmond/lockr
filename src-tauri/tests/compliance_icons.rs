@@ -3,7 +3,7 @@
 //! Each test names the checklist id it pins. These exercise the validator at
 //! the single backend seam used by writes, loads and safe views.
 
-use lockr_lib::icon::{normalize_icon, sanitize_icon, validate_icon};
+use lockr_lib::icon::{icon_for_write, sanitize_icon, validate_icon};
 use lockr_lib::VaultError;
 
 const PNG_ICON: &str = "data:image/png;base64,iVBORw0KGgo=";
@@ -69,12 +69,12 @@ fn rust_icon_scheme_rejects_unsafe_values() {
 /// rust:icon-scheme - a write accepts None or an empty string as "no icon" and
 /// returns the validated value otherwise.
 #[test]
-fn rust_icon_scheme_normalizes_optional_values() {
-    assert_eq!(normalize_icon(None).unwrap(), None);
-    assert_eq!(normalize_icon(Some(String::new())).unwrap(), None);
+fn rust_icon_scheme_validates_write_values() {
+    assert_eq!(icon_for_write(None).unwrap(), None);
+    assert_eq!(icon_for_write(Some(String::new())).unwrap(), None);
     assert_eq!(
-        normalize_icon(Some(PNG_ICON.to_string())).unwrap().as_deref(),
+        icon_for_write(Some(PNG_ICON.to_string())).unwrap().as_deref(),
         Some(PNG_ICON)
     );
-    assert!(normalize_icon(Some("https://attacker.example/x.png".to_string())).is_err());
+    assert!(icon_for_write(Some("https://attacker.example/x.png".to_string())).is_err());
 }

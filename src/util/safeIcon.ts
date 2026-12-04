@@ -1,10 +1,10 @@
 /**
  * The only path from a backend icon string to an <img :src> (F-09).
  *
- * Mirrors the Rust validator in `src-tauri/src/icon.rs`: a decodable
- * PNG/WebP data URL, or an app-root-relative path. Everything else becomes
- * `null`, so a tampered vault or profile cannot turn an icon into a network
- * fetch.
+ * Enforces the scheme/prefix, base64 decodability and safe app-relative path
+ * shape. The Rust validator in `src-tauri/src/icon.rs` is authoritative and
+ * additionally checks the decoded image signature; this guard is the renderer
+ * half of the boundary, not a byte-for-byte mirror.
  */
 
 const DATA_URL = /^data:image\/(png|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
@@ -40,6 +40,10 @@ function isSafeAppRelativePath(value: string): boolean {
 
 /**
  * Return the value only when it is a safe icon URL; otherwise `null`.
+ *
+ * Call sites evaluate this in both `v-if` and `:src`. The 512 KiB cap bounds
+ * the repeated decode; a wrapper component was not introduced to keep the
+ * diff contained.
  */
 export function safeIconUrl(value: string | null | undefined): string | null {
   if (!value || value.length > MAX_ICON_LENGTH) return null;

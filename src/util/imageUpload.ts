@@ -25,14 +25,9 @@ function assertUploadAllowed(file: File): void {
  * size checks run before any `FileReader` or decode step.
  */
 export async function processImageToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    try {
-      assertUploadAllowed(file);
-    } catch (error) {
-      reject(error);
-      return;
-    }
+  assertUploadAllowed(file);
 
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
     reader.onload = (e) => {
@@ -99,14 +94,9 @@ export async function processImageToBase64(file: File): Promise<string> {
  * - exported as WebP to reduce the resulting base64 size
  */
 async function processApiLogoToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    try {
-      assertUploadAllowed(file);
-    } catch (error) {
-      reject(error);
-      return;
-    }
+  assertUploadAllowed(file);
 
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
     reader.onload = (e) => {

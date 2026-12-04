@@ -122,7 +122,7 @@ pub fn sanitize_icon(value: Option<String>) -> Option<String> {
 
 /// Validate an optional value on a write path. `None` and an empty string both
 /// mean "no icon".
-pub fn normalize_icon(value: Option<String>) -> Result<Option<String>, VaultError> {
+pub fn icon_for_write(value: Option<String>) -> Result<Option<String>, VaultError> {
     match value {
         Some(v) if v.is_empty() => Ok(None),
         Some(v) => {

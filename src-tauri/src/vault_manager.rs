@@ -7,7 +7,7 @@ use zxcvbn::{zxcvbn, Entropy};
 use crate::crypto::{
     decrypt_with_key, derive_master_key, encrypt_with_key, generate_salt, MasterKey, SALT_LEN,
 };
-use crate::icon::{normalize_icon, sanitize_icon};
+use crate::icon::{icon_for_write, sanitize_icon};
 use crate::{
     ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemSecrets,
     LegacyVault, NewItemData, SecretInput, SECRET_FIELD_PASSWORD, SafeItem, SafeVault, Vault,
@@ -20,8 +20,9 @@ fn normalize(value: Option<String>) -> Option<String> {
 }
 
 /// Drops every unsafe item icon from a vault loaded from disk. Returns whether
-/// anything changed, so the lock/unlock path can mark the vault dirty and
-/// persist the cleaned value.
+/// anything changed. A changed vault is marked dirty so an autosave/flush path
+/// may persist the cleaned value; a plain lock drops it, and the next unlock
+/// re-derives the same sanitised state from the stored file.
 fn sanitize_vault_icons(vault: &mut Vault) -> bool {
     let mut changed = false;
 
@@ -251,8 +252,10 @@ impl VaultManager {
 
         // F-09: a tampered, imported or restored vault must not carry a
         // remote icon URL into the renderer. Drop unsafe values on load and
-        // mark the vault dirty so the cleaned value is persisted. This is not
-        // a schema migration, so it must not overwrite the migration backup.
+        // mark the vault dirty so an autosave/flush path may persist the
+        // cleaned value; a plain lock drops it and the next unlock re-derives
+        // the sanitised state. This is not a schema migration, so it must not
+        // overwrite the migration backup.
         let icons_sanitized = sanitize_vault_icons(&mut vault);
 
         if migrated {
@@ -498,7 +501,7 @@ impl VaultManager {
         let now = Utc::now();
 
         // F-09: validate on write as well as on load.
-        let icon = normalize_icon(icon)?;
+        let icon = icon_for_write(icon)?;
 
         let item = VaultItem {
             id: Uuid::new_v4(),
@@ -557,7 +560,7 @@ impl VaultManager {
         // Validate the icon before mutating any field: a rejected update must
         // leave the item exactly as it was.
         let icon_update = match icon {
-            Some(value) => Some(normalize_icon(Some(value))?),
+            Some(value) => Some(icon_for_write(Some(value))?),
             None => None,
         };
 
