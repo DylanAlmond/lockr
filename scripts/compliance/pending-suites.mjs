@@ -12,8 +12,6 @@ export const pendingSuites = [
   { id: 'rust:atomic-write', owner: 'G8', reason: 'after F-28' },
   { id: 'rust:error-messages', owner: 'G8', reason: 'after F-29' },
   { id: 'rust:auth-logging', owner: 'G9', reason: 'after F-27' },
-  { id: 'renderer:upload-rasterisation', owner: 'G3', reason: 'image pipeline' },
-  { id: 'renderer:icon-scheme', owner: 'G3', reason: 'after F-09' },
   { id: 'renderer:idle-lock', owner: 'G4', reason: 'after F-19' },
   { id: 'renderer:reveal-timeout', owner: 'G6', reason: 'after F-10' },
   { id: 'renderer:clipboard-expiry', owner: 'G6', reason: 'after F-11' },

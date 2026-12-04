@@ -7,6 +7,7 @@ use zxcvbn::{zxcvbn, Entropy};
 use crate::crypto::{
     decrypt_with_key, derive_master_key, encrypt_with_key, generate_salt, MasterKey, SALT_LEN,
 };
+use crate::icon::{normalize_icon, sanitize_icon};
 use crate::{
     ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemSecrets,
     LegacyVault, NewItemData, SecretInput, SECRET_FIELD_PASSWORD, SafeItem, SafeVault, Vault,
@@ -16,6 +17,24 @@ use crate::{
 /// Normalizes an optional text field: empty strings mean "not set".
 fn normalize(value: Option<String>) -> Option<String> {
     value.filter(|s| !s.is_empty())
+}
+
+/// Drops every unsafe item icon from a vault loaded from disk. Returns whether
+/// anything changed, so the lock/unlock path can mark the vault dirty and
+/// persist the cleaned value.
+fn sanitize_vault_icons(vault: &mut Vault) -> bool {
+    let mut changed = false;
+
+    for item in &mut vault.items {
+        let original = item.icon.take();
+        let sanitized = sanitize_icon(original.clone());
+        if sanitized != original {
+            changed = true;
+        }
+        item.icon = sanitized;
+    }
+
+    changed
 }
 
 /// An unlocked vault held in RAM, along with its cached encryption key,
@@ -210,7 +229,7 @@ impl VaultManager {
 
         // Parse — new format first, legacy accounts-only fallback for
         // anything written before schema versioning.
-        let (vault, migrated) = match serde_json::from_slice::<Vault>(&json_bytes) {
+        let (mut vault, migrated) = match serde_json::from_slice::<Vault>(&json_bytes) {
             Ok(mut vault) => {
                 // Versioned shape, but an outdated stamp (or no stamp at
                 // all): re-stamp so the save brings it to the current format.
@@ -230,6 +249,12 @@ impl VaultManager {
             }
         };
 
+        // F-09: a tampered, imported or restored vault must not carry a
+        // remote icon URL into the renderer. Drop unsafe values on load and
+        // mark the vault dirty so the cleaned value is persisted. This is not
+        // a schema migration, so it must not overwrite the migration backup.
+        let icons_sanitized = sanitize_vault_icons(&mut vault);
+
         if migrated {
             // Back up the unmodified encrypted file before any save can
             // persist the transformed format. The on-disk file itself is
@@ -244,7 +269,7 @@ impl VaultManager {
                 vault: vault.clone(),
                 master_key,
                 salt,
-                dirty: migrated,
+                dirty: migrated || icons_sanitized,
             },
         );
 
@@ -471,6 +496,10 @@ impl VaultManager {
         };
 
         let now = Utc::now();
+
+        // F-09: validate on write as well as on load.
+        let icon = normalize_icon(icon)?;
+
         let item = VaultItem {
             id: Uuid::new_v4(),
             vault_id,
@@ -525,6 +554,13 @@ impl VaultManager {
         color: Option<String>,
         data: Option<NewItemData>,
     ) -> Result<SafeItem, VaultError> {
+        // Validate the icon before mutating any field: a rejected update must
+        // leave the item exactly as it was.
+        let icon_update = match icon {
+            Some(value) => Some(normalize_icon(Some(value))?),
+            None => None,
+        };
+
         {
             let vault = self.get_vault_mut(vault_id)?;
 
@@ -546,8 +582,8 @@ impl VaultManager {
             if let Some(name) = display_name {
                 item.display_name = normalize(Some(name));
             }
-            if let Some(icon) = icon {
-                item.icon = normalize(Some(icon));
+            if let Some(icon) = icon_update {
+                item.icon = icon;
             }
 
             if let Some(data) = data {
@@ -860,6 +896,7 @@ mod tests {
 
     const MASTER_PW: &str = "SuperSecret123";
     const KEY: [u8; 32] = [0u8; 32];
+    const PNG_ICON: &str = "data:image/png;base64,iVBORw0KGgo=";
 
     // ============ Legacy (v1) vault file fixtures ============
 
@@ -885,7 +922,7 @@ mod tests {
                 email: Some("legacy@example.com".to_string()),
                 favourite: true,
                 tags: vec!["legacy".to_string()],
-                icon: Some("github".to_string()),
+                icon: Some(PNG_ICON.to_string()),
                 color: "#6240BF".to_string(),
                 created_at: fixture_time(1_700_000_000),
                 updated_at: fixture_time(1_701_000_000),
@@ -1104,6 +1141,186 @@ mod tests {
         // A fresh vault must contain no items and should not need migration
         assert_eq!(unlocked.items.len(), 0);
         assert_eq!(unlocked.secrets.len(), 0);
+    }
+
+    #[test]
+    fn test_icon_validation_on_write() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let note = |body: &str| {
+            crate::NewItemData::Note(crate::NoteData {
+                title: Some("Icon".to_string()),
+                body: body.to_string(),
+            })
+        };
+
+        // A remote value is rejected before anything is stored.
+        let remote = manager.add_item(
+            vault.id,
+            Some("Remote".to_string()),
+            Some("https://attacker.example/x.png".to_string()),
+            note("remote"),
+            None,
+        );
+        assert!(matches!(remote, Err(VaultError::Validation(_))));
+        assert!(manager.get_vault(vault.id).unwrap().items.is_empty());
+
+        // A valid data URL is accepted and visible in the safe view.
+        let valid = manager
+            .add_item(
+                vault.id,
+                Some("Valid".to_string()),
+                Some(PNG_ICON.to_string()),
+                note("valid"),
+                None,
+            )
+            .unwrap();
+        let valid_id = match &valid {
+            SafeItem::Note(view) => view.id,
+            other => panic!("expected note view, got {other:?}"),
+        };
+        let crate::SafeItem::Note(view) = &valid else {
+            unreachable!()
+        };
+        assert_eq!(view.icon.as_deref(), Some(PNG_ICON));
+
+        // Updates are validated too, before any field is mutated.
+        let rejected = manager.update_item(
+            vault.id,
+            valid_id,
+            Some("Should not stick".to_string()),
+            Some("javascript:alert(1)".to_string()),
+            None,
+            None,
+            None,
+            None,
+        );
+        assert!(matches!(rejected, Err(VaultError::Validation(_))));
+        let crate::SafeItem::Note(view) = manager.get_item_by_id(valid_id).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(
+            view.display_name.as_deref(),
+            Some("Valid"),
+            "a rejected icon update must not apply other fields"
+        );
+
+        // An empty string clears the icon.
+        let cleared = manager
+            .update_item(
+                vault.id,
+                valid_id,
+                None,
+                Some(String::new()),
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        let crate::SafeItem::Note(view) = &cleared else {
+            unreachable!()
+        };
+        assert_eq!(view.icon, None);
+    }
+
+    #[test]
+    fn test_valid_icon_survives_write_read_round_trip() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        manager
+            .add_item(
+                vault.id,
+                Some("Valid".to_string()),
+                Some(PNG_ICON.to_string()),
+                crate::NewItemData::Note(crate::NoteData {
+                    title: Some("Icon".to_string()),
+                    body: "body".to_string(),
+                }),
+                None,
+            )
+            .unwrap();
+
+        manager.lock_vault(Some(vault.id));
+        manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+
+        assert_eq!(
+            manager.get_vault(vault.id).unwrap().items[0].icon.as_deref(),
+            Some(PNG_ICON)
+        );
+        let items = manager
+            .get_all_items(crate::ItemFilter::default())
+            .unwrap();
+        let crate::SafeItem::Note(view) = &items[0] else {
+            panic!("expected note view");
+        };
+        assert_eq!(view.icon.as_deref(), Some(PNG_ICON));
+    }
+
+    #[test]
+    fn test_unsafe_icon_is_sanitised_on_load() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        manager
+            .add_item(
+                vault.id,
+                Some("Valid".to_string()),
+                Some(PNG_ICON.to_string()),
+                crate::NewItemData::Note(crate::NoteData {
+                    title: Some("Icon".to_string()),
+                    body: "body".to_string(),
+                }),
+                None,
+            )
+            .unwrap();
+
+        // Simulate a tampered/imported vault: write a remote URL past the
+        // write-path validator, then persist it as the encrypted file.
+        {
+            let unlocked = manager.unlocked_vaults.get_mut(&vault.id).unwrap();
+            unlocked.vault.items[0].icon = Some("https://attacker.example/x.png".to_string());
+            unlocked.dirty = true;
+        }
+        manager.flush_vault(vault.id).unwrap();
+
+        manager.lock_vault(Some(vault.id));
+        let reloaded = manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+
+        assert_eq!(
+            reloaded.items[0].icon, None,
+            "an unsafe value must be dropped on load"
+        );
+        assert!(
+            manager.is_dirty(vault.id),
+            "sanitising on load must schedule a cleaned save"
+        );
+        assert!(
+            !temp_dir
+                .join("vaults")
+                .join(format!("{}.vault.OLD", vault.id))
+                .exists(),
+            "icon sanitisation must not overwrite the migration backup"
+        );
+
+        let items = manager
+            .get_all_items(crate::ItemFilter::default())
+            .unwrap();
+        let crate::SafeItem::Note(view) = &items[0] else {
+            panic!("expected note view");
+        };
+        assert_eq!(view.icon, None);
     }
 
     #[test]

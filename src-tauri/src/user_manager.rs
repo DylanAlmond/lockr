@@ -5,6 +5,7 @@ use zeroize::Zeroize;
 
 use crate::{
     crypto::{decrypt, encrypt},
+    icon::{normalize_icon, sanitize_icon},
     User, UserId, VaultError, VaultId,
 };
 
@@ -52,7 +53,9 @@ impl UserManager {
             let json = std::fs::read_to_string(&path)?;
 
             match serde_json::from_str::<User>(&json) {
-                Ok(user_data) => {
+                Ok(mut user_data) => {
+                    // F-09: a tampered profile cannot carry a remote icon.
+                    user_data.icon = sanitize_icon(user_data.icon);
                     available_accounts.push(user_data);
                 }
                 Err(err) => {
@@ -159,7 +162,11 @@ impl UserManager {
         }
 
         let json: String = std::fs::read_to_string(&path)?;
-        let user_file: User = serde_json::from_str(&json)?;
+        let mut user_file: User = serde_json::from_str(&json)?;
+
+        // F-09: sanitise on load, so the renderer never sees an unsafe icon
+        // even from a hand-edited or imported profile.
+        user_file.icon = sanitize_icon(user_file.icon);
 
         Ok(user_file)
     }
@@ -235,7 +242,7 @@ impl UserManager {
             user.color = c;
         }
         if let Some(i) = icon {
-            user.icon = if i.is_empty() { None } else { Some(i) };
+            user.icon = normalize_icon(Some(i))?;
         }
 
         self.save_user(&user)
@@ -467,6 +474,67 @@ mod tests {
         // Verify the manager can see the migrated user
         assert!(manager.is_registered());
         assert!(manager.is_user_registered(&user.id));
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    #[test]
+    fn test_unsafe_profile_icon_is_sanitised_on_load() {
+        let temp_dir = setup();
+        let mut manager = UserManager::new(temp_dir.clone()).unwrap();
+        let user = manager
+            .register("Icon User".to_string(), "MasterPass123!")
+            .unwrap();
+
+        // Simulate a hand-edited or imported profile carrying a remote icon.
+        let path = temp_dir.join(format!("{}.json", user.id));
+        let mut json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        json["icon"] = serde_json::Value::String("https://attacker.example/x.png".to_string());
+        std::fs::write(&path, serde_json::to_string_pretty(&json).unwrap()).unwrap();
+
+        let loaded = manager.get_user(&user.id).unwrap();
+        assert_eq!(loaded.icon, None, "get_user must drop an unsafe icon");
+        assert_eq!(crate::SafeUser::from(&loaded).icon, None);
+
+        let listed = manager
+            .get_users()
+            .unwrap()
+            .into_iter()
+            .find(|u| u.id == user.id)
+            .unwrap();
+        assert_eq!(listed.icon, None, "get_users must drop an unsafe icon");
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    #[test]
+    fn test_profile_icon_write_is_validated() {
+        let temp_dir = setup();
+        let mut manager = UserManager::new(temp_dir.clone()).unwrap();
+        let user = manager
+            .register("Icon Writer".to_string(), "MasterPass123!")
+            .unwrap();
+        let png = "data:image/png;base64,iVBORw0KGgo=";
+
+        let rejected = manager.update_profile(
+            None,
+            None,
+            Some("https://attacker.example/x.png".to_string()),
+        );
+        assert!(
+            matches!(rejected, Err(VaultError::Validation(_))),
+            "an unsafe profile icon was accepted"
+        );
+        assert_eq!(manager.get_user(&user.id).unwrap().icon, None);
+
+        manager
+            .update_profile(None, None, Some(png.to_string()))
+            .unwrap();
+        assert_eq!(
+            manager.get_user(&user.id).unwrap().icon.as_deref(),
+            Some(png)
+        );
 
         std::fs::remove_dir_all(temp_dir).ok();
     }

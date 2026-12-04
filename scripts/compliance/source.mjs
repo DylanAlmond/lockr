@@ -81,15 +81,18 @@ export const checks = [
       const vueFiles = sources.filter((source) => source.path.endsWith('.vue'));
 
       for (const source of vueFiles) {
-        let index = source.text.indexOf(':src=');
-        while (index !== -1) {
+        for (const binding of source.text.matchAll(/:src\s*=\s*["']([^"']*)["']/g)) {
+          const index = binding.index ?? 0;
           const tagStart = source.text.lastIndexOf('<', index);
           const tag = tagStart === -1 ? null : source.text.slice(tagStart + 1).match(/^[A-Za-z][\w-]*/);
           assert(
             tag !== null && tag[0].toLowerCase() === 'img',
             `${source.path}: :src binding is not on an <img> (found <${tag ? tag[0] : '?'}>)`
           );
-          index = source.text.indexOf(':src=', index + 1);
+          assert(
+            binding[1].includes('safeIconUrl('),
+            `${source.path}: :src binding bypasses the safeIconUrl guard (F-09)`
+          );
         }
       }
 
@@ -171,8 +174,24 @@ export const checks = [
     owner: 'G3',
     run() {
       const upload = readText('src/util/imageUpload.ts');
-      assert(/\.accept\s*=\s*['"]image\/\*['"]/.test(upload), 'file input accept is not set to image/*');
-      assert(/file\.type\.startsWith\(\s*['"]image\/['"]\s*\)/.test(upload), 'file.type is not checked');
+      assert(
+        /ACCEPTED_IMAGE_TYPES\s*=\s*\[[^\]]*'image\/png'[^\]]*'image\/jpeg'[^\]]*'image\/webp'/s.test(upload),
+        'the documented input format list is missing'
+      );
+      assert(
+        /MAX_UPLOAD_BYTES\s*=\s*5\s*\*\s*1024\s*\*\s*1024/.test(upload),
+        'the 5 MiB input limit is missing'
+      );
+      assert(
+        /input\.accept\s*=\s*ACCEPTED_IMAGE_TYPES\.join\(','\)/.test(upload),
+        'the file input accept list does not come from ACCEPTED_IMAGE_TYPES'
+      );
+
+      const guard = upload.indexOf('assertUploadAllowed(file)');
+      const decode = upload.indexOf('readAsDataURL(file)');
+      assert(guard !== -1, 'the upload type/size guard is missing');
+      assert(decode !== -1, 'the decode call is missing');
+      assert(guard < decode, 'the upload guard must run before decode (F-21)');
     }
   })
 ];

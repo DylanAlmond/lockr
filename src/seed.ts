@@ -49,7 +49,7 @@ async function addAccount(
 async function addUser(
   name: string,
   color: string,
-  icon: string,
+  icon: string | null,
   masterPassword: string
 ): Promise<User | null> {
   await invoke<Vault[]>('register_user', { name, masterPassword });
@@ -66,7 +66,7 @@ async function run() {
   console.log(`Master Password: ${MASTER_PASSWORD}`);
 
   try {
-    await addUser('John Doe', '#ff0000', 'icon', MASTER_PASSWORD);
+    await addUser('John Doe', '#ff0000', null, MASTER_PASSWORD);
 
     await createVault('Work');
     await createVault('Family');

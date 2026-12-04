@@ -16,6 +16,7 @@ import MoveItemModal from '../ui/MoveItemModal.vue';
 import useAppStore from '../../stores/appStore.ts';
 import { Entropy, Vault } from '../../types/index.ts';
 import { SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -195,8 +196,8 @@ watch(
       <section class="descriptor-section">
         <div class="item-icon">
           <img
-            v-if="account.icon"
-            :src="account.icon"
+            v-if="safeIconUrl(account.icon)"
+            :src="safeIconUrl(account.icon) ?? undefined"
             alt="Account icon"
             class="icon-image"
           />

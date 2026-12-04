@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { Image } from '@lucide/vue';
 import { selectImageFile, processImageToBase64 } from '../../util/imageUpload.ts';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 interface Props {
   modelValue?: string | null;
@@ -55,7 +56,7 @@ async function handleUpload() {
       @keydown.enter="handleUpload"
       @keydown.space.prevent="handleUpload"
     >
-      <img v-if="modelValue" :src="modelValue" alt="" class="icon-image" />
+      <img v-if="safeIconUrl(modelValue)" :src="safeIconUrl(modelValue) ?? undefined" alt="" class="icon-image" />
       <span v-else class="icon-text">{{ fallbackText }}</span>
       <Image class="upload-overlay" :size="28" />
     </div>

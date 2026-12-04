@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+use crate::icon::sanitize_icon;
+
 pub type UserId = Uuid;
 pub type VaultId = Uuid;
 pub type ItemId = Uuid;
@@ -114,7 +116,7 @@ impl From<&User> for SafeUser {
             id: user.id,
             name: user.name.clone(),
             color: user.color.clone(),
-            icon: user.icon.clone(),
+            icon: sanitize_icon(user.icon.clone()),
         }
     }
 }
@@ -589,7 +591,7 @@ pub fn account_from_item(item: &VaultItem) -> Option<SafeAccount> {
         email: data.email.clone(),
         favourite: item.favourite,
         tags: item.tags.clone(),
-        icon: item.icon.clone(),
+        icon: sanitize_icon(item.icon.clone()),
         color: item.color.clone(),
         created_at: item.created_at,
         updated_at: item.updated_at,
@@ -621,7 +623,7 @@ pub fn card_from_item(item: &VaultItem, secrets: &[ItemSecrets]) -> SafeCard {
         display_name: item.display_name.clone(),
         favourite: item.favourite,
         tags: item.tags.clone(),
-        icon: item.icon.clone(),
+        icon: sanitize_icon(item.icon.clone()),
         color: item.color.clone(),
         created_at: item.created_at,
         updated_at: item.updated_at,
@@ -649,7 +651,7 @@ pub fn item_to_safe(item: &VaultItem, secrets: &[ItemSecrets]) -> SafeItem {
             display_name: item.display_name.clone(),
             favourite: item.favourite,
             tags: item.tags.clone(),
-            icon: item.icon.clone(),
+            icon: sanitize_icon(item.icon.clone()),
             color: item.color.clone(),
             created_at: item.created_at,
             updated_at: item.updated_at,
@@ -662,7 +664,7 @@ pub fn item_to_safe(item: &VaultItem, secrets: &[ItemSecrets]) -> SafeItem {
             display_name: item.display_name.clone(),
             favourite: item.favourite,
             tags: item.tags.clone(),
-            icon: item.icon.clone(),
+            icon: sanitize_icon(item.icon.clone()),
             color: item.color.clone(),
             created_at: item.created_at,
             updated_at: item.updated_at,
