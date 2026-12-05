@@ -88,7 +88,7 @@ the first failure, printing the row id and the observed value.
 |---|---|
 | `static:bundle-sourcemaps` | Zero `*.map` files; zero `sourceMappingURL` |
 | `static:sourcemap-config` | `vite.config.ts` sets `build.sourcemap` to exactly `process.env.TAURI_ENV_DEBUG === 'true'` — no `!!`, `||` or other truthiness loophole |
-| `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` and `test12` all have zero hits |
+| `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts` all have zero hits. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
 | `static:bundle-dead-code` | No dev-only module name appears |
 | `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org}` |
 
@@ -117,10 +117,10 @@ control.
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
 | `rust:crypto-attrs` | Argon2 params and AEAD mode | Argon2id, m=64 MiB, t=3, p=4; AES-256-GCM |
 | `rust:format-version` | a saved vault | carries `schema_version` |
-| `rust:password-policy` | registration with a short, common or product-name password | rejected with a clear policy error; no profile is created and the current session is untouched; a strong passphrase is accepted; the name/product context actually lowers the zxcvbn estimate (F-18) |
+| `rust:password-policy` | registration with a short, common or product-name password | rejected with a clear policy error; no profile is created and the current session is untouched; a strong passphrase is accepted; the name/product context actually lowers the zxcvbn estimate; backend rule text and the policy error are generated from the same thresholds/context (F-18) |
 | `rust:password-verbatim` | leading/trailing spaces | preserved end to end |
 | `rust:no-rotation` | `User` shape | no expiry field |
-| `rust:login-rate-limit` | repeated failures for one profile | five failures lock for 60 s, later lockouts double to a 15-minute cap; a successful login resets; one User's failures do not lock another; the lockout persists across a fresh manager instance; the deadline unlocks; a locked attempt is rejected before Argon2 (F-15) |
+| `rust:login-rate-limit` | repeated failures for one profile | five failures within a 15-minute window lock for 60 s; a served lockout resets the count so one later typo does not re-lock, while five fresh failures do at the next level; a quiet period resets the count; the escalation level decays after 24 h; one User's failures do not lock another; the lockout persists across a fresh manager instance; the deadline unlocks; the cap is bounded; a locked User's verifier is never called (F-15) |
 | `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
@@ -142,8 +142,8 @@ time-based.
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
-| `renderer:password-policy` | the registration form with weak and strong candidates | the rules and score are visible before submit; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a core policy rejection is surfaced |
-| `renderer:login-throttle` | a selected profile with a locked throttle state | the retry window is shown and submit is disabled; the countdown clears the lock; a rejected login produces the generic throttle message, not the core error, and disables submit |
+| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules`; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
+| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit countdown is shown and submit is disabled; the countdown clears the lock; a rejected login displays the backend throttle message, not the core error; a stale response after a rapid profile switch is ignored; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
 
 ## 6. Manual residue
 
@@ -160,6 +160,7 @@ in `security-level.md`.
 | 12.3.2 | No external TLS call exists |
 | 5.4.1 | No export/download feature exists |
 | 7.3.1 / 7.3.2 | The 15-minute idle and 8-hour absolute desktop run: waiting for both real deadlines is impractical in CI, so the values are pinned by fake-timer and aged-clock tests instead |
+| 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 60 s lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
 | 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
 
@@ -229,9 +230,15 @@ authoritative deadlines remain in `src-tauri/src/session.rs`; a 5-second backgro
 G5 enabled `rust:password-policy`, `rust:login-rate-limit`, `renderer:password-policy` and
 `renderer:login-throttle`. The policy and throttle modules are pure Rust unit tests
 (`src-tauri/src/password_policy.rs`, `src-tauri/src/login_throttle.rs`), because they own the
-authoritative thresholds and the injected-clock expiry cases. The registration/session interaction
-is pinned in-module in `commands.rs` (the command body needs `ManagerState`): a weak registration is
-rejected before `end_session()` and does not create a profile, while a locked login is refused before
-Argon2. The renderer tests mount the two auth views with a mocked IPC boundary; they pin the advisory
-rules/score/disabled-submit path and the retry-window/countdown path, not real keystroke timing or
-the wall-clock deadline (which the Rust tests cover).
+authoritative thresholds and the injected-clock cases. `rust:login-rate-limit` proves the threshold,
+served-lockout reset, quiet-window reset, escalation decay, persistence and the locked-verifier
+boundary; `renderer:login-throttle` only proves the display/countdown/sequence-guard path with a
+mocked lock. The registration/session interaction is pinned in-module in `commands.rs` (the command
+body needs `ManagerState`): a weak registration is rejected before `end_session()` and does not
+create a profile, and the fifth failure returns the exact backend throttle message.
+`tests/compliance/fixture-secret.test.ts` pins that the `static:bundle-secrets` fixture needle is
+derived from `src/seed.ts`, not a stale literal. The renderer tests mount the two auth views with a
+mocked IPC boundary; they pin backend rule text, policy-vs-generic error selection, the
+countdown/disabled-submit path, the backend message path, stale-response ordering and timer cleanup,
+not real keystroke timing or the wall-clock deadline. The real desktop repeated-failure run is
+recorded as manual residue in §6 and was not performed.

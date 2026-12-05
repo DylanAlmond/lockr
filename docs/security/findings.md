@@ -391,27 +391,40 @@ Rule broken: 2.4.1, 6.3.1
 `login_user` has no attempt counter, delay, lockout or audit entry. Argon2id makes each guess
 expensive, which is the only brake; a local attacker can retry indefinitely and nothing records it.
 
-**Evidence (post-fix):** `src-tauri/src/login_throttle.rs` (per-User counter, exponential backoff,
-persistence file); `commands.rs` `login_user_impl` (lockout check before the Argon2 verifier,
-failure recording and success reset); `src/components/views/LoginView.vue` and
-`src/composables/useUser.ts` (retry window and disabled submit). *Pre-fix evidence:*
-`commands.rs` `login_user`; `user_manager.rs:110-132`.
-**Fix:** `login_throttle.rs` keys the counter by `UserId`. Five consecutive failures lock that User
-for 60 seconds; each later lockout doubles (120 s, 240 s, 480 s) to a 15-minute cap. A successful
-login clears the counter and level, one User's failures cannot lock another, and a locked attempt is
-rejected before the expensive Argon2 derivation. A throttled attempt still runs G4's prior-session
-teardown, so a failed profile switch never leaves the previous User unlocked. State persists across
-restart in `login-throttle.state` under the app data directory; it contains only profile ids, failure
-counts and an epoch-second deadline - no password, key or vault data. The unlock condition is the
-wall clock reaching that deadline. The renderer shows a generic retry window and disables submit
-while locked. Authentication logging is deliberately not part of this fix; G9 owns it.
-**Status:** fixed - `cb5cec2`. Pinned by `rust:login-rate-limit`
-(`login_throttle::tests::{five_failures_lock_then_expire, lockouts_escalate_after_the_first_window,
+**Evidence (post-fix):** `src-tauri/src/login_throttle.rs` (per-User counter, consecutive window,
+exponential backoff, persistence file); `commands.rs` `login_user_impl` (uses the throttle's
+`attempt` boundary); `src/components/views/LoginView.vue` and `src/composables/useUser.ts` (retry
+window and disabled submit). *Pre-fix evidence:* `commands.rs` `login_user`;
+`user_manager.rs:110-132`.
+**Fix:** `login_throttle.rs` keys the counter by `UserId`. Five consecutive failures within a
+15-minute failure window lock that User for 60 seconds. When the lock is served the consecutive count
+resets: a fresh set of five is required before the next lock, which doubles the window (120 s, 240 s,
+480 s) to a 15-minute cap. The escalation level decays after 24 hours without a failure, so a victim
+is not ratcheted to the cap forever. A successful login clears the counter and level; one User's
+failures cannot lock another. The throttle's `attempt` method owns the order - lock check, then the
+verifier, then record success/failure - so a future login caller cannot bypass it; a test passes a
+counting verifier for a locked User and asserts zero calls. A throttled attempt still runs G4's
+prior-session teardown, so a failed profile switch never leaves the previous User unlocked. State
+persists across restart in `login-throttle.state` under the app data directory; it contains only
+profile ids, failure counts, the escalation level, the last-failure timestamp and an epoch-second
+deadline - no password, key or vault data. The unlock condition is the wall clock reaching that
+deadline. The lockout is temporary, capped, per-User and destroys no data; an attacker with app-data
+write access can delete the state but already has the vault file and can attack it offline, so the
+control defends the interactive path rather than a determined local DoS. The renderer shows a
+pre-submit countdown (one template) and displays the backend message for a rejected login.
+Authentication logging is deliberately not part of this fix; G9 owns it.
+**Status:** fixed - `cb5cec2`, review follow-up `0417228`. Pinned by `rust:login-rate-limit`
+(`login_throttle::tests::{five_failures_lock_then_expire,
+one_failure_after_a_served_lockout_does_not_immediately_relock,
+a_quiet_period_resets_the_consecutive_count, escalation_decays_after_a_long_quiet_period,
 success_resets_the_counter, failures_are_isolated_by_user, lockout_persists_across_restart,
+a_locked_user_never_calls_the_verifier, an_allowed_attempt_runs_the_verifier_and_records_success,
 corrupt_state_file_starts_clean, lockout_duration_is_capped}`,
 `commands::tests::{rust_login_rate_limit_locks_after_the_threshold,
 rust_login_rate_limit_success_resets_the_counter}`) and `renderer:login-throttle`
-(`tests/compliance/login-throttle.test.ts`).
+(`tests/compliance/login-throttle.test.ts`). The renderer test covers the display path with a mocked
+lock; the Rust tests cover the threshold. **Manual residue:** the repeated-failure desktop run in
+`compliance-tests.md` 6 has not been performed.
 
 ### F-16 — Validation and authorisation rules are undocumented · P3
 
@@ -484,15 +497,20 @@ of 3 (of 4). zxcvbn's user-input list is the User's name plus `lockr`, `lockr pa
 `UserManager::register` enforce the policy in Rust, and `register_user_impl` validates before
 `end_session()` so a policy failure leaves the current User logged in. The rejection names only the
 failed rule, never the candidate. The pre-auth `check_master_password` command drives the
-registration hint; the existing item strength path (`get_password_strength`,
+registration hint; its evaluation carries backend-generated `rules` and `errorMessage`, so the UI
+renders the enforced thresholds and context rather than local literals. A post-failure registration
+error is shown as a policy message only when the re-check is a policy rejection; arbitrary Io/serde
+errors stay generic. The existing item strength path (`get_password_strength`,
 `get_item_password_strength`) is unchanged.
-**Status:** fixed - `cb5cec2`. Pinned by `rust:password-policy`
+**Status:** fixed - `cb5cec2`, review follow-up `0417228`. Pinned by `rust:password-policy`
 (`password_policy::tests::{rejects_a_password_below_the_minimum_length,
 rejects_common_and_product_passwords, accepts_a_strong_passphrase, context_words_lower_the_score,
-context_list_contains_product_terms_and_not_the_password}`,
+context_list_contains_product_terms_and_not_the_password,
+rules_reflect_the_enforced_thresholds_and_context}`,
 `commands::tests::{rust_password_policy_weak_registration_keeps_the_current_session,
 rust_password_policy_accepts_a_strong_registration}`) and `renderer:password-policy`
-(`tests/compliance/password-policy.test.ts`).
+(`tests/compliance/password-policy.test.ts`). The registration and strength meter remain unthrottled;
+2.4.1 records that partial scope.
 
 ### F-19 — No idle or absolute session timeout · P2
 
@@ -702,7 +720,9 @@ back in the bundle.
 ### Controls that held
 
 - `dist/` contains no seed fixture, no source map, no token and no dev-only module; 0 hits for
-  `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` or `test12`.
+  `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` or the current `src/seed.ts` fixture password.
+  The bundle check derives that fixture needle from `MASTER_PASSWORD` in `src/seed.ts`; the
+  historical `test12` value is no longer hard-coded in the check.
 - The only external string literals in the bundle are `http://www.w3.org` (SVG namespace) and
   `https://vuejs.org` (Vue error text).
 - The lockfile resolves 388 packages with no git, URL, file or portal resolutions and no non-default
@@ -777,12 +797,13 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 31 fixed, 11 partial,
-16 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+All seven sweep groups are recorded. Totals across 106 rows: **41 met, 30 fixed, 13 partial,
+15 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
-findings that were fix-specified: F-01–F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
+findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
 F-21 (upload limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18
-(master-password policy).
+(master-password policy); rows 2.3.2 and 2.4.1 remain partial because the wider validation rules and
+registration/strength monitoring are follow-up work.
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is

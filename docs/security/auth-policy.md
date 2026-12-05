@@ -35,9 +35,9 @@ Only a fresh login starts a new session.
 | Breached-password lookup | Standing deviation — needs a network call, which contradicts the local-first premise (`security-level.md` §4) |
 | MFA / second factor | Standing deviation — the secret key is encrypted under the master password, not independent possession (`security-level.md` §4.1) |
 
-G5 ([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`) sets the concrete thresholds
-and the throttling design. Both controls are enforced in the Rust core; the renderer hint and meter
-are advisory.
+G5 ([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`, review follow-up `0417228`)
+sets the concrete thresholds and the throttling design. Both controls are enforced in the Rust core;
+the renderer hint and meter are advisory.
 
 The master password and decrypted 32-byte secret key are cached in `ManagerState` so that additional
 vaults can be unlocked without re-entry. They are never written to disk, never cross IPC, and are
@@ -52,8 +52,8 @@ vaults can be unlocked without re-entry. They are never written to disk, never c
 | Context words passed to zxcvbn | the User's name, `lockr`, `lockr password manager`, `master password` |
 | Candidate password as a zxcvbn user input | **No** - it is the value being scored, not context |
 | Enforcement point | `password_policy::ensure_master_password` in `register_user_impl` and `UserManager::register` |
-| UI | `RegisterView` shows the rules and the score before submit; `check_master_password` is a pre-auth, advisory command |
-| Failure behaviour | The core returns a message naming the failed rule and no part of the password. Validation runs **before** `end_session()`, so a rejected registration leaves the current User logged in |
+| UI | `RegisterView` shows the backend-generated `rules` and the score before submit; it hides the rules until the evaluation loads. `check_master_password` is a pre-auth, advisory command |
+| Failure behaviour | The core returns a message naming the failed rule and no part of the password. Validation runs **before** `end_session()`, so a rejected registration leaves the current User logged in. The UI shows a rule-specific message only for a policy rejection; arbitrary Io/serde failures stay generic |
 
 `get_password_strength` (item editors) is unchanged and still uses no user-input list; the master
 password policy is a separate registration gate.
@@ -62,20 +62,27 @@ password policy is a separate registration gate.
 
 | Rule | Value |
 |---|---|
-| Threshold | **5 consecutive failures** for one User |
-| Lockout shape | 60 seconds on the first lockout, doubling to 120, 240 and 480 seconds, capped at **15 minutes** |
+| Threshold | **5 consecutive failures within a 15-minute failure window** for one User |
+| Lockout shape | 60 seconds on the first lockout. When the lock is served the consecutive count resets; a fresh set of five is required before the next lock, which doubles to 120, 240 and 480 seconds, capped at **15 minutes** |
+| Escalation decay | The escalation level resets after **24 hours without a failure**, so a victim is not ratcheted to the cap forever |
 | Scope | Per User (`UserId`); one User's failures never lock another |
-| Reset | A successful login clears the failure count and the escalation level |
-| Persistence | `login-throttle.state` in the app data directory, across restart. It contains only profile ids, failure counts and an epoch-second deadline - no password, key or vault data |
+| Reset | A served lockout and a 15-minute quiet window both reset the consecutive count; a successful login clears the count and the escalation level |
+| Persistence | `login-throttle.state` in the app data directory, across restart. It contains only profile ids, failure counts, the escalation level, the last-failure timestamp and an epoch-second deadline - no password, key or vault data |
 | Unlock condition | The wall clock reaches the recorded deadline. A forward clock jump can shorten a lockout and a backward jump can lengthen it; this is a local, non-secret counter, not a boundary against an attacker who already has the filesystem |
-| Cheap rejection | A locked attempt is refused **before** the Argon2 verifier runs |
+| Cheap rejection | The throttle's `attempt` method checks the lock and calls the verifier only when allowed. A test passes a counting verifier for a locked User and asserts zero calls, which is the direct "rejected before Argon2" evidence |
 | Session effect | A login attempt still ends the prior session first (G4): a profile switch that does not succeed must not leave the previous User unlocked. A throttled attempt is no exception |
-| Renderer | `LoginView` shows a generic retry window and disables submit while locked; the core re-checks the deadline on every attempt |
+| Renderer | `LoginView` shows one pre-submit countdown template and disables submit while locked; a rejected login displays the backend message. The core re-checks the deadline on every attempt |
+| Malicious lockout | The lockout is temporary and capped at 15 minutes, per-User, and destroys no data. It cannot be used to corrupt or delete a vault |
 | Logging | Deliberately absent here; G9 owns the authentication log |
 
 The counter file is not a security boundary. A local attacker who can delete or rewrite it already
 has the encrypted vault and can attack it offline; the throttle raises the cost of the interactive,
-renderer-driven guessing path that F-15 describes.
+renderer-driven guessing path that F-15 describes. The same attacker can also delete the state to
+clear a lockout (fail-open). The control therefore defends the interactive login path, not a
+determined local denial-of-service; its lockout is bounded and never destructive.
+
+Registration and `check_master_password` are not throttled. Row 2.4.1 is partial for that reason;
+the login path itself is throttled.
 
 ## 3. Lock triggers
 
