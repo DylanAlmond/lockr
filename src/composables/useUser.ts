@@ -1,7 +1,8 @@
 import { ref } from 'vue';
-import { invoke } from '@tauri-apps/api/core';
 import type { User, Vault } from '../types';
 import { useRouter } from 'vue-router';
+import { invoke } from '../util/ipc';
+import { clearSensitiveState } from '../stores/appStore';
 
 const user = ref<User | null>(null);
 const isLoading = ref(false);
@@ -50,6 +51,11 @@ export function useUser() {
       return vaults;
     } catch (e) {
       error.value = String(e);
+      // The core ended any prior session before checking these credentials.
+      // Do not leave the renderer pointing at a session that no longer exists.
+      user.value = null;
+      clearSensitiveState();
+      await router.replace('/auth');
       return null;
     } finally {
       isLoading.value = false;
@@ -57,15 +63,38 @@ export function useUser() {
   }
 
   async function logout(): Promise<boolean> {
+    let ok = true;
     try {
       await invoke('logout');
-      user.value = null;
-      router.replace('/auth');
-      return true;
     } catch (e) {
       error.value = String(e);
-      return false;
+      ok = false;
     }
+
+    // Clear renderer state even if the backend was already torn down.
+    user.value = null;
+    clearSensitiveState();
+    await router.replace('/auth');
+    return ok;
+  }
+
+  /**
+   * Session-expiry teardown. The core has already locked the vaults and
+   * zeroized the credentials, so the backend logout is best-effort; the
+   * renderer must still drop secret state and return to login.
+   */
+  async function handleSessionExpired(): Promise<void> {
+    user.value = null;
+    clearSensitiveState();
+    error.value = null;
+
+    try {
+      await invoke('logout');
+    } catch {
+      // The core already ended the session; nothing to recover.
+    }
+
+    await router.replace('/auth');
   }
 
   async function fetchUser(): Promise<User | null> {
@@ -113,6 +142,7 @@ export function useUser() {
     try {
       await invoke<User>('delete_user');
       user.value = null;
+      clearSensitiveState();
       router.replace('/auth');
       return true;
     } catch (e) {
@@ -129,6 +159,7 @@ export function useUser() {
     register,
     login,
     logout,
+    handleSessionExpired,
     fetchUser,
     updateProfile,
     deleteUser

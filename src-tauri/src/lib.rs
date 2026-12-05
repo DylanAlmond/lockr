@@ -3,6 +3,7 @@ mod crypto;
 mod error;
 pub mod icon;
 mod models;
+pub mod session;
 pub mod user_manager;
 mod vault_manager;
 
@@ -12,7 +13,27 @@ pub use error::VaultError;
 pub use models::*;
 use tauri::Manager;
 
-use crate::{commands::ManagerState, user_manager::UserManager, vault_manager::VaultManager};
+use crate::{
+    commands::ManagerState, session::SessionClock, user_manager::UserManager,
+    vault_manager::VaultManager,
+};
+
+/// The authoritative half of the session bound: a detached thread wakes every
+/// `MONITOR_INTERVAL` and tears down an expired session. A renderer command is
+/// not needed for expiry, which is what keeps a silent, unattended process from
+/// leaving its vaults decrypted past either deadline.
+fn spawn_expiry_monitor(handle: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(crate::session::MONITOR_INTERVAL);
+        expire_once(&handle.state::<Mutex<ManagerState>>());
+    });
+}
+
+fn expire_once(state: &Mutex<ManagerState>) {
+    if let Ok(mut state) = state.lock() {
+        state.expire_if_due();
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -36,9 +57,12 @@ pub fn run() {
                 user_manager,
                 master_password: None,
                 secret_key: None,
+                session: SessionClock::new(),
             };
 
             app.manage(Mutex::new(app_state));
+
+            spawn_expiry_monitor(app.handle().clone());
 
             Ok(())
         })
@@ -73,6 +97,8 @@ pub fn run() {
             commands::get_item_password_strength,
             // Util
             commands::get_password_strength,
+            commands::get_session_policy,
+            commands::touch_session,
             commands::flush_vault,
             commands::flush_all,
             commands::set_autosave,

@@ -7,7 +7,7 @@ import {
   SecretInput,
   Vault
 } from '../types';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../util/ipc';
 
 const isLoading = ref(false);
 const error = ref<string | null>(null);
@@ -92,6 +92,21 @@ export function useVault() {
   async function deleteVault(vaultId: string, masterPassword: string): Promise<boolean> {
     try {
       await invoke('delete_vault', { vaultId, masterPassword });
+      return true;
+    } catch (e) {
+      error.value = String(e);
+      return false;
+    }
+  }
+
+  /**
+   * Lock one vault (`vaultId`) or every vault (`null`). The "Lock now" action
+   * flushes first, calls this, then runs the full session teardown so the
+   * cached credentials do not survive.
+   */
+  async function lockVault(vaultId: string | null): Promise<boolean> {
+    try {
+      await invoke('lock_vault', { vaultId });
       return true;
     } catch (e) {
       error.value = String(e);
@@ -286,6 +301,7 @@ export function useVault() {
     createVault,
     updateVault,
     deleteVault,
+    lockVault,
 
     // Items (the generic surface, all kinds)
     getItembyId,
