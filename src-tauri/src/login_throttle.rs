@@ -78,18 +78,34 @@ impl LoginThrottleView {
     }
 }
 
-/// Format a countdown as HH:MM:SS. Used by the wire message and mirrored by
-/// the renderer's button countdown.
+/// Format a countdown in natural language, e.g. `5 minutes` or
+/// `1 hour 2 minutes 3 seconds`. Used by the wire message and mirrored by the
+/// renderer's button countdown.
 pub fn format_duration(retry_after_secs: u64) -> String {
+    fn part(value: u64, unit: &str) -> String {
+        format!("{value} {unit}{}", if value == 1 { "" } else { "s" })
+    }
+
     let hours = retry_after_secs / 3600;
     let minutes = (retry_after_secs % 3600) / 60;
     let seconds = retry_after_secs % 60;
-    format!("{hours:02}:{minutes:02}:{seconds:02}")
+
+    let mut parts = Vec::new();
+    if hours > 0 {
+        parts.push(part(hours, "hour"));
+    }
+    if minutes > 0 {
+        parts.push(part(minutes, "minute"));
+    }
+    if seconds > 0 || parts.is_empty() {
+        parts.push(part(seconds, "second"));
+    }
+    parts.join(" ")
 }
 
 /// The public wire message. It names no credential and is the same for every
 /// locked User. The renderer displays this string for a rejected login; the
-/// pre-submit countdown uses the same HH:MM:SS shape.
+/// pre-submit countdown uses the same natural-language shape.
 pub fn throttled_message(retry_after_secs: u64) -> String {
     format!(
         "Too many failed login attempts. Try again in {}.",
@@ -559,16 +575,17 @@ mod tests {
     }
 
     // rust:login-rate-limit - the wire message and renderer countdown use
-    // HH:MM:SS, not a bare seconds count.
+    // natural language, not a bare seconds count.
     #[test]
-    fn formats_lockout_as_hh_mm_ss() {
-        assert_eq!(format_duration(0), "00:00:00");
-        assert_eq!(format_duration(5), "00:00:05");
-        assert_eq!(format_duration(BASE_LOCKOUT_SECS), "00:05:00");
-        assert_eq!(format_duration(3661), "01:01:01");
+    fn formats_lockout_naturally() {
+        assert_eq!(format_duration(0), "0 seconds");
+        assert_eq!(format_duration(5), "5 seconds");
+        assert_eq!(format_duration(60), "1 minute");
+        assert_eq!(format_duration(BASE_LOCKOUT_SECS), "5 minutes");
+        assert_eq!(format_duration(3661), "1 hour 1 minute 1 second");
         assert_eq!(
             throttled_message(BASE_LOCKOUT_SECS),
-            "Too many failed login attempts. Try again in 00:05:00."
+            "Too many failed login attempts. Try again in 5 minutes."
         );
     }
 }

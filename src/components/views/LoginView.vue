@@ -21,12 +21,11 @@ let throttleTimer: number | null = null;
 let throttleSequence = 0;
 
 const isThrottled = computed(() => !!throttle.value?.locked);
-// Prefer the backend's message; fall back to the same wording with the
-// authoritative remaining seconds when a status has no message.
+// Derive the message from the ticking remaining seconds, not the backend's
+// static message, so the label and the button count down together.
 const preSubmitThrottleMessage = computed(() =>
   throttle.value
-    ? throttle.value.message ||
-      `Too many failed login attempts. Try again in ${formatDuration(
+    ? `Too many failed login attempts. Try again in ${formatDuration(
         throttle.value.retryAfterSecs
       )}.`
     : ''

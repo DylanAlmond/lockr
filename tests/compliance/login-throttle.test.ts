@@ -61,7 +61,7 @@ describe('renderer:login-throttle', () => {
         return {
           locked: true,
           retryAfterSecs: 2,
-          message: 'Too many failed login attempts. Try again in 00:00:02.'
+          message: 'Too many failed login attempts. Try again in 2 seconds.'
         };
       }
       return undefined;
@@ -72,14 +72,17 @@ describe('renderer:login-throttle', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain(
-      'Too many failed login attempts. Try again in 00:00:02.'
+      'Too many failed login attempts. Try again in 2 seconds.'
     );
-    expect(wrapper.text()).toContain('Try again in 00:00:02');
+    expect(wrapper.text()).toContain('Try again in 2 seconds');
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
-    expect(wrapper.text()).toContain('Try again in 00:00:01');
+    expect(wrapper.text()).toContain(
+      'Too many failed login attempts. Try again in 1 second.'
+    );
+    expect(wrapper.text()).toContain('Try again in 1 second');
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
@@ -90,7 +93,7 @@ describe('renderer:login-throttle', () => {
   it('displays the backend throttle message for a rejected login, not the core error', async () => {
     let loginAttempted = false;
     const backendMessage =
-      'Too many failed login attempts. Try again in 00:05:00.';
+      'Too many failed login attempts. Try again in 5 minutes.';
 
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === 'get_users') return [ALICE];

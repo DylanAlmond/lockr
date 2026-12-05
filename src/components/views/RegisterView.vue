@@ -180,6 +180,12 @@ async function handleRegister() {
   gap: 0.4rem;
 }
 
+.password-policy__rules li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .password-policy__rules li.met {
   color: var(--color-green);
 }
