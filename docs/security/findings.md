@@ -391,40 +391,45 @@ Rule broken: 2.4.1, 6.3.1
 `login_user` has no attempt counter, delay, lockout or audit entry. Argon2id makes each guess
 expensive, which is the only brake; a local attacker can retry indefinitely and nothing records it.
 
-**Evidence (post-fix):** `src-tauri/src/login_throttle.rs` (per-User counter, consecutive window,
-exponential backoff, persistence file); `commands.rs` `login_user_impl` (uses the throttle's
+**Evidence (post-fix):** `src-tauri/src/login_throttle.rs` (installation-wide counter, consecutive
+window, exponential backoff, persistence file); `commands.rs` `login_user_impl` (uses the throttle's
 `attempt` boundary); `src/components/views/LoginView.vue` and `src/composables/useUser.ts` (retry
 window and disabled submit). *Pre-fix evidence:* `commands.rs` `login_user`;
 `user_manager.rs:110-132`.
-**Fix:** `login_throttle.rs` keys the counter by `UserId`. Five consecutive failures within a
-15-minute failure window lock that User for 5 minutes. When the lock is served the consecutive count
-resets: a fresh set of five is required before the next lock, which doubles the window (10 minutes,
-then the 15-minute cap). The escalation level decays after 24 hours without a failure, so a victim
-is not ratcheted to the cap forever. A successful login clears the counter and level; one User's
-failures cannot lock another. The throttle's `attempt` method owns the order - lock check, then the
-verifier, then record success/failure - so a future login caller cannot bypass it; a test passes a
-counting verifier for a locked User and asserts zero calls. A throttled attempt still runs G4's
-prior-session teardown, so a failed profile switch never leaves the previous User unlocked. State
-persists across restart in `login-throttle.state` under the app data directory; it contains only
-profile ids, failure counts, the escalation level, the last-failure timestamp and an epoch-second
-deadline - no password, key or vault data. The unlock condition is the wall clock reaching that
-deadline. The lockout is temporary, capped, per-User and destroys no data; an attacker with app-data
-write access can delete the state but already has the vault file and can attack it offline, so the
-control defends the interactive path rather than a determined local DoS. The renderer shows a
-pre-submit countdown (one template) and displays the backend message for a rejected login.
+**Fix:** `login_throttle.rs` keeps one counter for the installation. Five consecutive failures
+within a 15-minute failure window lock every profile for 5 minutes, so cycling accounts cannot reset
+the counter. When the lock is served the consecutive count resets: a fresh set of five is required
+before the next lock, which doubles the window (10 minutes, then the 15-minute cap). The escalation
+level decays after 24 hours without a failure, so a victim is not ratcheted to the cap forever. A
+successful login clears the counter and level. The throttle's `attempt` method owns the order - lock
+check, then the verifier, then record success/failure - so a future login caller cannot bypass it; a
+test passes a counting verifier while locked and asserts zero calls. A throttled attempt still runs
+G4's prior-session teardown, so a failed profile switch never leaves the previous User unlocked.
+State persists across restart in `login-throttle.state` under the app data directory; it contains
+only one failure count, the escalation level, the last-failure timestamp and an epoch-second deadline
+under a fixed key - no profile ids, password, key or vault data. A file from the earlier per-User
+version is merged into the global entry so an active lockout survives the upgrade. The unlock
+condition is the wall clock reaching that deadline. The lockout is temporary, capped,
+installation-wide and destroys no data; an attacker with app-data write access can delete the state
+but already has the vault file and can attack it offline, so the control defends the interactive path
+rather than a determined local DoS. The renderer shows one pre-submit countdown template that drives
+both the label and button, derives its text from the ticking remaining seconds, and clears the
+failure when the route returns to the user list.
 Authentication logging is deliberately not part of this fix; G9 owns it.
 **Status:** fixed - `cb5cec2`, review follow-up `0417228`. Pinned by `rust:login-rate-limit`
 (`login_throttle::tests::{five_failures_lock_then_expire,
 one_failure_after_a_served_lockout_does_not_immediately_relock,
 a_quiet_period_resets_the_consecutive_count, escalation_decays_after_a_long_quiet_period,
-success_resets_the_counter, failures_are_isolated_by_user, lockout_persists_across_restart,
-a_locked_user_never_calls_the_verifier, an_allowed_attempt_runs_the_verifier_and_records_success,
+success_resets_the_counter, lockout_is_installation_wide, legacy_per_user_state_becomes_global,
+lockout_persists_across_restart,
+a_locked_installation_never_calls_the_verifier,
+an_allowed_attempt_runs_the_verifier_and_records_success,
 corrupt_state_file_starts_clean, lockout_duration_is_capped}`,
 `commands::tests::{rust_login_rate_limit_locks_after_the_threshold,
-rust_login_rate_limit_success_resets_the_counter}`) and `renderer:login-throttle`
-(`tests/compliance/login-throttle.test.ts`). The renderer test covers the display path with a mocked
-lock; the Rust tests cover the threshold. **Manual residue:** the repeated-failure desktop run in
-`compliance-tests.md` 6 has not been performed.
+rust_login_rate_limit_success_resets_the_counter, rust_login_rate_limit_locks_every_profile}`) and
+`renderer:login-throttle` (`tests/compliance/login-throttle.test.ts`). The renderer test covers the
+display path with a mocked lock; the Rust tests cover the threshold. **Manual residue:** the
+repeated-failure desktop run in `compliance-tests.md` 6 has not been performed.
 
 ### F-16 — Validation and authorisation rules are undocumented · P3
 

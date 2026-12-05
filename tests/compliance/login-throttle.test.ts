@@ -213,14 +213,13 @@ describe('renderer:login-throttle', () => {
   );
 
   it('ignores a stale throttle response after a rapid profile switch', async () => {
-    const resolvers: Record<string, (value: unknown) => void> = {};
+    const resolvers: Array<(value: unknown) => void> = [];
 
-    mockedInvoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+    mockedInvoke.mockImplementation(async (command: string) => {
       if (command === 'get_users') return [ALICE, BOB];
       if (command === 'get_login_throttle') {
-        const id = String(args?.id);
         return new Promise((resolve) => {
-          resolvers[id] = resolve;
+          resolvers.push(resolve);
         });
       }
       return undefined;
@@ -230,13 +229,99 @@ describe('renderer:login-throttle', () => {
     await router.push('/auth?user=user-2');
     await flushPromises();
 
-    resolvers['user-2']({ locked: false, retryAfterSecs: 0, message: '' });
+    expect(resolvers).toHaveLength(2);
+
+    resolvers[1]({ locked: false, retryAfterSecs: 0, message: '' });
     await flushPromises();
-    resolvers['user-1']({ locked: true, retryAfterSecs: 60, message: 'Alice is locked' });
+    resolvers[0]({
+      locked: true,
+      retryAfterSecs: 60,
+      message: 'The installation is locked'
+    });
     await flushPromises();
 
-    expect(wrapper.text()).not.toContain('Alice is locked');
+    expect(wrapper.text()).not.toContain('The installation is locked');
     expect(wrapper.text()).not.toContain('Too many failed attempts');
+  });
+
+  it('clears the login error when returning to the user list', async () => {
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [ALICE];
+      if (command === 'get_login_throttle') {
+        return { locked: false, retryAfterSecs: 0, message: '' };
+      }
+      if (command === 'login_user') throw 'Wrong master password';
+      return undefined;
+    });
+
+    const { wrapper, router } = await mountLogin('/auth?user=user-1');
+    await wrapper.find('input[name="master_password"]').setValue('wrong-password');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.find('.error-text').text()).toContain(
+      'Failed to unlock vaults'
+    );
+
+    await router.replace('/auth');
+    await flushPromises();
+
+    expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('form').exists()).toBe(false);
+  });
+
+  it('discards an in-flight failure after navigating back', async () => {
+    let rejectLogin: ((reason?: unknown) => void) | null = null;
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [ALICE];
+      if (command === 'get_login_throttle') {
+        return { locked: false, retryAfterSecs: 0, message: '' };
+      }
+      if (command === 'login_user') {
+        return new Promise((_resolve, reject) => {
+          rejectLogin = reject;
+        });
+      }
+      return undefined;
+    });
+
+    const { wrapper, router } = await mountLogin('/auth?user=user-1');
+    await wrapper.find('input[name="master_password"]').setValue('wrong-password');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    await router.replace('/auth');
+    await flushPromises();
+
+    rejectLogin?.('Wrong master password');
+    await flushPromises();
+
+    expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('form').exists()).toBe(false);
+  });
+
+  it('clears a previous failure when another profile is selected', async () => {
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [ALICE, BOB];
+      if (command === 'get_login_throttle') {
+        return { locked: false, retryAfterSecs: 0, message: '' };
+      }
+      if (command === 'login_user') throw 'Wrong master password';
+      return undefined;
+    });
+
+    const { wrapper, router } = await mountLogin('/auth?user=user-1');
+    await wrapper.find('input[name="master_password"]').setValue('wrong-password');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('.error-text').text()).toContain('Failed to unlock');
+
+    await router.push('/auth?user=user-2');
+    await flushPromises();
+
+    expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('form').exists()).toBe(true);
   });
 
   it('clears its countdown timer on unmount', async () => {

@@ -56,13 +56,13 @@ export function useUser() {
   }
 
   /**
-   * The selected profile's login lockout state. Pre-auth and non-secret: it
+   * The installation-wide login lockout state. Pre-auth and non-secret: it
    * lets the screen disable submit and show the retry window before an
    * attempt that the core would reject anyway.
    */
-  async function getLoginThrottle(id: string): Promise<LoginThrottleStatus | null> {
+  async function getLoginThrottle(): Promise<LoginThrottleStatus | null> {
     try {
-      return await invoke<LoginThrottleStatus>('get_login_throttle', { id });
+      return await invoke<LoginThrottleStatus>('get_login_throttle');
     } catch {
       return null;
     }
@@ -82,10 +82,14 @@ export function useUser() {
       error.value = String(e);
       // The core ended any prior session before checking these credentials.
       // Do not leave the renderer pointing at a session that no longer exists.
-      // Keep the selected profile so the lockout state can be shown for it.
       user.value = null;
       clearSensitiveState();
-      await router.replace({ path: '/auth', query: { user: id } });
+      // A login rejected from a protected view returns to the picker. When the
+      // login screen is already showing (including a back navigation during a
+      // late failure), stay there so the user's navigation is not undone.
+      if (router.currentRoute.value.path !== '/auth') {
+        await router.replace({ path: '/auth', query: { user: id } });
+      }
       return null;
     } finally {
       isLoading.value = false;

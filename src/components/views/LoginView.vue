@@ -19,6 +19,7 @@ const isLoading = ref(false);
 const throttle = ref<LoginThrottleStatus | null>(null);
 let throttleTimer: number | null = null;
 let throttleSequence = 0;
+let loginSequence = 0;
 
 const isThrottled = computed(() => !!throttle.value?.locked);
 // One remaining-seconds source for the label and the button. The backend's
@@ -95,14 +96,13 @@ function applyThrottle(status: LoginThrottleStatus | null) {
 
 async function refreshThrottle() {
   const sequence = ++throttleSequence;
-  const user = selectedUser.value;
 
-  if (!user) {
+  if (!selectedUser.value) {
     applyThrottle(null);
     return;
   }
 
-  const status = await getLoginThrottle(user.id);
+  const status = await getLoginThrottle();
   if (sequence !== throttleSequence) {
     return;
   }
@@ -111,6 +111,15 @@ async function refreshThrottle() {
 
 function applyRouteUser() {
   const userId = route.query.user;
+
+  // Leaving a profile (or switching to another one) must not keep a failure
+  // or a typed password from the previous screen. In-flight login results are
+  // ignored through `loginSequence`.
+  loginSequence += 1;
+  error.value = '';
+  masterPassword.value = '';
+  isLoading.value = false;
+
   if (!userId) {
     throttleSequence += 1;
     selectedUser.value = null;
@@ -118,8 +127,13 @@ function applyRouteUser() {
     return;
   }
 
-  selectedUser.value = availableUsers.value.find((u) => u.id === userId) || null;
-  void refreshThrottle();
+  const user = availableUsers.value.find((u) => u.id === userId) || null;
+  selectedUser.value = user;
+  if (user) {
+    void refreshThrottle();
+  } else {
+    applyThrottle(null);
+  }
 }
 
 // Translate vertical wheel scroll into horizontal scroll
@@ -150,28 +164,39 @@ async function handleLogin() {
     return;
   }
 
+  const sequence = loginSequence;
+  const userId = selectedUser.value.id;
+
   isLoading.value = true;
   error.value = '';
 
-  try {
-    const vaults = await login(selectedUser.value.id, masterPassword.value);
-    if (vaults && vaults.length > 0) {
-      applyThrottle(null);
-      router.push('/all-items');
-    } else {
-      await refreshThrottle();
-      // While locked, `visibleError` renders the derived countdown instead.
-      error.value = isThrottled.value
-        ? ''
-        : 'Failed to unlock vaults. Is the password correct?';
-      isLoading.value = false;
-    }
-  } catch {
+  const showFailure = async () => {
+    // A route change while the verifier was running already cleared the
+    // screen; do not repopulate it with a result for the previous profile.
+    if (sequence !== loginSequence) return;
+
     await refreshThrottle();
+    if (sequence !== loginSequence) return;
+
+    // While locked, `visibleError` renders the derived countdown instead.
     error.value = isThrottled.value
       ? ''
       : 'Failed to unlock vaults. Is the password correct?';
     isLoading.value = false;
+  };
+
+  try {
+    const vaults = await login(userId, masterPassword.value);
+    if (sequence !== loginSequence) return;
+
+    if (vaults && vaults.length > 0) {
+      applyThrottle(null);
+      router.push('/all-items');
+    } else {
+      await showFailure();
+    }
+  } catch {
+    await showFailure();
   }
 }
 

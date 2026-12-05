@@ -1,9 +1,11 @@
-//! Per-User login throttling (F-15 / ASVS 2.4.1, 6.3.1).
+//! Installation-wide login throttling (F-15 / ASVS 2.4.1, 6.3.1).
 //!
-//! Five consecutive failures lock that User for 5 minutes. After the lock is
-//! served, a fresh set of five failures is required before the next lock, which
-//! doubles the window (10 minutes, then the 15-minute cap). A successful login
-//! clears the counter and level.
+//! Five consecutive failures lock the installation for 5 minutes. The counter
+//! is shared by every profile, so an attacker cannot reset it by switching
+//! accounts, and a locked installation rejects every profile before the
+//! verifier runs. After the lock is served, a fresh set of five failures is
+//! required before the next lock, which doubles the window (10 minutes, then
+//! the 15-minute cap). A successful login clears the counter and level.
 //!
 //! "Consecutive" has a quiet window: a failure more than [`FAILURE_WINDOW_SECS`]
 //! after the previous one starts a new count. The escalation level is kept
@@ -11,9 +13,10 @@
 //! so a victim is not ratcheted to the cap forever.
 //!
 //! State is persisted to `login-throttle.state` in the app data directory so a
-//! restart does not reset a lockout. The file contains only profile ids,
-//! failure counts, an escalation level, the last-failure timestamp and an
-//! epoch-second deadline: no password, key, vault data or other secret. Losing
+//! restart does not reset a lockout. The file contains only a failure count,
+//! an escalation level, the last-failure timestamp and an epoch-second
+//! deadline under a fixed key: no profile ids, password, key, vault data or
+//! other secret. Losing
 //! the file fails open (the in-memory counters still apply for the running
 //! process); an attacker with write access to the app data directory already
 //! has the vault file and can attack it offline, so the file is not a security
@@ -38,7 +41,9 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use uuid::Uuid;
 
-use crate::UserId;
+/// The single persisted key. The throttle is installation-wide; the map shape
+/// is retained so files written by the earlier per-User version still load.
+const GLOBAL_KEY: &str = "global";
 
 /// Consecutive failures before a lockout starts.
 pub const MAX_FAILED_ATTEMPTS: u32 = 5;
@@ -104,7 +109,7 @@ pub fn format_duration(retry_after_secs: u64) -> String {
 }
 
 /// The public wire message. It names no credential and is the same for every
-/// locked User. The renderer displays this string for a rejected login; the
+/// locked installation. The renderer displays this string for a rejected login; the
 /// pre-submit countdown uses the same natural-language shape.
 pub fn throttled_message(retry_after_secs: u64) -> String {
     format!(
@@ -130,7 +135,7 @@ pub enum AdmitError<E> {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct UserThrottle {
+struct ThrottleEntry {
     failures: u32,
     lockouts: u32,
     /// Epoch seconds. Zero means "not locked".
@@ -143,12 +148,12 @@ struct UserThrottle {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct ThrottleFile {
-    users: BTreeMap<String, UserThrottle>,
+    users: BTreeMap<String, ThrottleEntry>,
 }
 
 pub struct LoginThrottle {
     path: PathBuf,
-    users: BTreeMap<String, UserThrottle>,
+    users: BTreeMap<String, ThrottleEntry>,
 }
 
 impl LoginThrottle {
@@ -158,12 +163,12 @@ impl LoginThrottle {
         Self { path, users }
     }
 
-    pub fn status(&self, user_id: &UserId) -> LoginThrottleView {
-        self.status_at(user_id, now_epoch_secs())
+    pub fn status(&self) -> LoginThrottleView {
+        self.status_at(now_epoch_secs())
     }
 
-    pub fn status_at(&self, user_id: &UserId, now: u64) -> LoginThrottleView {
-        match self.users.get(&user_id.to_string()) {
+    pub fn status_at(&self, now: u64) -> LoginThrottleView {
+        match self.users.get(GLOBAL_KEY) {
             Some(entry) if entry.locked_until > now => {
                 let retry_after_secs = entry.locked_until - now;
                 LoginThrottleView {
@@ -177,37 +182,32 @@ impl LoginThrottle {
     }
 
     /// Run an authentication attempt at the current time. The verifier is
-    /// called only when the User is not locked, and its result is recorded
-    /// here so a caller cannot forget the throttle update.
-    pub fn attempt<T, E, F>(&mut self, user_id: &UserId, verify: F) -> Result<T, AdmitError<E>>
+    /// called only when the installation is not locked, and its result is
+    /// recorded here so a caller cannot forget the throttle update.
+    pub fn attempt<T, E, F>(&mut self, verify: F) -> Result<T, AdmitError<E>>
     where
         F: FnOnce() -> Result<T, E>,
     {
-        self.attempt_at(user_id, now_epoch_secs(), verify)
+        self.attempt_at(now_epoch_secs(), verify)
     }
 
     /// Clock-injected form of [`attempt`](Self::attempt) for tests.
-    pub fn attempt_at<T, E, F>(
-        &mut self,
-        user_id: &UserId,
-        now: u64,
-        verify: F,
-    ) -> Result<T, AdmitError<E>>
+    pub fn attempt_at<T, E, F>(&mut self, now: u64, verify: F) -> Result<T, AdmitError<E>>
     where
         F: FnOnce() -> Result<T, E>,
     {
-        let status = self.status_at(user_id, now);
+        let status = self.status_at(now);
         if status.locked {
             return Err(AdmitError::Locked(status));
         }
 
         match verify() {
             Ok(value) => {
-                self.record_success(user_id);
+                self.record_success();
                 Ok(value)
             }
             Err(error) => {
-                let status = self.record_failure_at(user_id, now);
+                let status = self.record_failure_at(now);
                 if status.locked {
                     Err(AdmitError::Locked(status))
                 } else {
@@ -220,12 +220,12 @@ impl LoginThrottle {
     /// Record a failed authentication and return the state after it. This is
     /// the primitive [`attempt_at`](Self::attempt_at) uses; calling it directly
     /// is for tests and must not replace the attempt boundary in production.
-    pub fn record_failure(&mut self, user_id: &UserId) -> LoginThrottleView {
-        self.record_failure_at(user_id, now_epoch_secs())
+    pub fn record_failure(&mut self) -> LoginThrottleView {
+        self.record_failure_at(now_epoch_secs())
     }
 
-    pub fn record_failure_at(&mut self, user_id: &UserId, now: u64) -> LoginThrottleView {
-        let entry = self.users.entry(user_id.to_string()).or_default();
+    pub fn record_failure_at(&mut self, now: u64) -> LoginThrottleView {
+        let entry = self.users.entry(GLOBAL_KEY.to_string()).or_default();
         normalize(entry, now);
 
         entry.failures = entry.failures.saturating_add(1);
@@ -240,21 +240,14 @@ impl LoginThrottle {
             entry.failures = 0;
         }
 
-        let view = self.status_at(user_id, now);
+        let view = self.status_at(now);
         self.persist();
         view
     }
 
     /// A successful login clears the counter and the escalation level.
-    pub fn record_success(&mut self, user_id: &UserId) {
-        if self.users.remove(&user_id.to_string()).is_some() {
-            self.persist();
-        }
-    }
-
-    /// Drop persisted state for a profile that no longer exists.
-    pub fn forget(&mut self, user_id: &UserId) {
-        if self.users.remove(&user_id.to_string()).is_some() {
+    pub fn record_success(&mut self) {
+        if self.users.remove(GLOBAL_KEY).is_some() {
             self.persist();
         }
     }
@@ -274,7 +267,7 @@ impl LoginThrottle {
 /// Apply the consecutive-window and escalation-decay rules before a failure
 /// is counted. A lockout that has expired is treated as served: the count
 /// resets, while the escalation level survives until it decays.
-fn normalize(entry: &mut UserThrottle, now: u64) {
+fn normalize(entry: &mut ThrottleEntry, now: u64) {
     if entry.locked_until != 0 && now >= entry.locked_until {
         entry.failures = 0;
         entry.locked_until = 0;
@@ -298,12 +291,31 @@ fn lockout_duration(lockouts: u32) -> u64 {
         .min(MAX_LOCKOUT_SECS)
 }
 
-fn load_users(path: &Path) -> BTreeMap<String, UserThrottle> {
-    std::fs::read_to_string(path)
+fn load_users(path: &Path) -> BTreeMap<String, ThrottleEntry> {
+    let mut users = std::fs::read_to_string(path)
         .ok()
         .and_then(|json| serde_json::from_str::<ThrottleFile>(&json).ok())
         .map(|file| file.users)
-        .unwrap_or_default()
+        .unwrap_or_default();
+
+    // Files written before the throttle became installation-wide hold one
+    // entry per profile. Merge them into the global entry, keeping the most
+    // restrictive field of each, so an upgrade does not clear an active
+    // lockout. Only the global entry is kept afterwards.
+    if !users.contains_key(GLOBAL_KEY) {
+        let merged = users.values().cloned().reduce(|a, b| ThrottleEntry {
+            failures: a.failures.max(b.failures),
+            lockouts: a.lockouts.max(b.lockouts),
+            locked_until: a.locked_until.max(b.locked_until),
+            last_failure_at: a.last_failure_at.max(b.last_failure_at),
+        });
+        users.clear();
+        if let Some(merged) = merged {
+            users.insert(GLOBAL_KEY.to_string(), merged);
+        }
+    }
+    users.retain(|key, _| key == GLOBAL_KEY);
+    users
 }
 
 #[cfg(test)]
@@ -316,47 +328,40 @@ mod tests {
         dir
     }
 
-    fn user() -> UserId {
-        Uuid::new_v4()
-    }
-
-    fn lock_at(throttle: &mut LoginThrottle, id: &UserId, now: u64) -> LoginThrottleView {
+    fn lock_at(throttle: &mut LoginThrottle, now: u64) -> LoginThrottleView {
         for _ in 0..MAX_FAILED_ATTEMPTS {
-            throttle.record_failure_at(id, now);
+            throttle.record_failure_at(now);
         }
-        throttle.status_at(id, now)
+        throttle.status_at(now)
     }
 
-    // rust:login-rate-limit - five failures lock the User; the retry window is
+    // rust:login-rate-limit - five failures lock the installation; the retry window is
     // reported with the backend message and the lock lifts when the deadline
     // is reached.
     #[test]
     fn five_failures_lock_then_expire() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let id = user();
 
         for attempt in 1..MAX_FAILED_ATTEMPTS {
-            let view = throttle.record_failure_at(&id, 1_000);
+            let view = throttle.record_failure_at(1_000);
             assert!(
                 !view.locked,
                 "attempt {attempt} locked before the threshold"
             );
         }
 
-        let locked = throttle.record_failure_at(&id, 1_000);
+        let locked = throttle.record_failure_at(1_000);
         assert!(locked.locked);
         assert_eq!(locked.retry_after_secs, BASE_LOCKOUT_SECS);
         assert_eq!(locked.message, throttled_message(BASE_LOCKOUT_SECS));
         assert_eq!(
             throttle
-                .status_at(&id, 1_000 + BASE_LOCKOUT_SECS - 1)
+                .status_at(1_000 + BASE_LOCKOUT_SECS - 1)
                 .retry_after_secs,
             1
         );
-        assert!(!throttle
-            .status_at(&id, 1_000 + BASE_LOCKOUT_SECS)
-            .locked);
+        assert!(!throttle.status_at(1_000 + BASE_LOCKOUT_SECS).locked);
 
         std::fs::remove_dir_all(dir).ok();
     }
@@ -368,12 +373,11 @@ mod tests {
     fn one_failure_after_a_served_lockout_does_not_immediately_relock() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let id = user();
         let after = 1_000 + BASE_LOCKOUT_SECS;
 
-        assert!(lock_at(&mut throttle, &id, 1_000).locked);
+        assert!(lock_at(&mut throttle, 1_000).locked);
 
-        let first = throttle.record_failure_at(&id, after);
+        let first = throttle.record_failure_at(after);
         assert!(
             !first.locked,
             "one failure after a served lockout re-locked immediately"
@@ -381,7 +385,7 @@ mod tests {
 
         let mut second = first;
         for _ in 1..MAX_FAILED_ATTEMPTS {
-            second = throttle.record_failure_at(&id, after);
+            second = throttle.record_failure_at(after);
         }
         assert!(
             second.locked,
@@ -398,20 +402,21 @@ mod tests {
     fn a_quiet_period_resets_the_consecutive_count() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let id = user();
-
         for _ in 0..(MAX_FAILED_ATTEMPTS - 1) {
-            throttle.record_failure_at(&id, 1_000);
+            throttle.record_failure_at(1_000);
         }
 
         let quiet = 1_000 + FAILURE_WINDOW_SECS;
-        let first = throttle.record_failure_at(&id, quiet);
-        assert!(!first.locked, "the stale count carried across a quiet period");
+        let first = throttle.record_failure_at(quiet);
+        assert!(
+            !first.locked,
+            "the stale count carried across a quiet period"
+        );
 
         for _ in 1..MAX_FAILED_ATTEMPTS {
-            throttle.record_failure_at(&id, quiet);
+            throttle.record_failure_at(quiet);
         }
-        assert!(throttle.status_at(&id, quiet).locked);
+        assert!(throttle.status_at(quiet).locked);
 
         std::fs::remove_dir_all(dir).ok();
     }
@@ -422,14 +427,12 @@ mod tests {
     fn escalation_decays_after_a_long_quiet_period() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let id = user();
-
-        assert!(lock_at(&mut throttle, &id, 1_000).locked);
+        assert!(lock_at(&mut throttle, 1_000).locked);
         let second_window = 1_000 + BASE_LOCKOUT_SECS;
-        assert!(lock_at(&mut throttle, &id, second_window).locked);
+        assert!(lock_at(&mut throttle, second_window).locked);
 
         let after_decay = second_window + ESCALATION_DECAY_SECS;
-        let decayed = lock_at(&mut throttle, &id, after_decay);
+        let decayed = lock_at(&mut throttle, after_decay);
         assert!(decayed.locked);
         assert_eq!(
             decayed.retry_after_secs, BASE_LOCKOUT_SECS,
@@ -444,38 +447,80 @@ mod tests {
     fn success_resets_the_counter() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let id = user();
-
         for _ in 0..(MAX_FAILED_ATTEMPTS - 1) {
-            throttle.record_failure_at(&id, 1_000);
+            throttle.record_failure_at(1_000);
         }
-        assert!(!throttle.status_at(&id, 1_000).locked);
+        assert!(!throttle.status_at(1_000).locked);
 
-        throttle.record_success(&id);
-        assert!(!throttle.status_at(&id, 1_000).locked);
+        throttle.record_success();
+        assert!(!throttle.status_at(1_000).locked);
 
         // The counter is gone, so the next run of failures needs the full
         // threshold again rather than locking on the first one.
         for _ in 0..(MAX_FAILED_ATTEMPTS - 1) {
-            assert!(!throttle.record_failure_at(&id, 1_000).locked);
+            assert!(!throttle.record_failure_at(1_000).locked);
         }
-        assert!(throttle.record_failure_at(&id, 1_000).locked);
+        assert!(throttle.record_failure_at(1_000).locked);
 
         std::fs::remove_dir_all(dir).ok();
     }
 
-    // rust:login-rate-limit - one User's failures do not lock another User.
+    // rust:login-rate-limit - the counter is installation-wide, so a lockout
+    // applies to every profile rather than the one that failed.
     #[test]
-    fn failures_are_isolated_by_user() {
+    fn lockout_is_installation_wide() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let alice = user();
-        let bob = user();
 
-        lock_at(&mut throttle, &alice, 1_000);
+        lock_at(&mut throttle, 1_000);
 
-        assert!(throttle.status_at(&alice, 1_000).locked);
-        assert!(!throttle.status_at(&bob, 1_000).locked);
+        // There is no per-profile lookup any more: the one status is locked.
+        assert!(throttle.status_at(1_000).locked);
+        assert_eq!(
+            throttle.status_at(1_000).retry_after_secs,
+            BASE_LOCKOUT_SECS
+        );
+
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    // rust:login-rate-limit - a file written by the earlier per-User version
+    // is merged into the global entry, keeping an active lockout across the
+    // upgrade.
+    #[test]
+    fn legacy_per_user_state_becomes_global() {
+        let dir = temp_dir();
+        let legacy = r#"{
+          "users": {
+            "alice": {
+              "failures": 4,
+              "lockouts": 1,
+              "locked_until": 1600,
+              "last_failure_at": 1100
+            },
+            "bob": {
+              "failures": 2,
+              "lockouts": 2,
+              "locked_until": 1900,
+              "last_failure_at": 1200
+            }
+          }
+        }"#;
+        std::fs::write(dir.join(THROTTLE_FILE), legacy).unwrap();
+
+        let throttle = LoginThrottle::new(dir.clone());
+        let view = throttle.status_at(1_500);
+        assert!(view.locked, "the legacy lockout was dropped");
+        assert_eq!(view.retry_after_secs, 400);
+        assert_eq!(throttle.status_at(2_000).retry_after_secs, 0);
+
+        // The escalation level survives the migration: the next lock is the
+        // 15-minute cap, not the base window.
+        let mut throttle = throttle;
+        assert_eq!(
+            lock_at(&mut throttle, 2_000).retry_after_secs,
+            MAX_LOCKOUT_SECS
+        );
 
         std::fs::remove_dir_all(dir).ok();
     }
@@ -485,16 +530,14 @@ mod tests {
     #[test]
     fn lockout_persists_across_restart() {
         let dir = temp_dir();
-        let id = user();
-
         {
             let mut throttle = LoginThrottle::new(dir.clone());
-            lock_at(&mut throttle, &id, 1_000);
-            assert!(throttle.status_at(&id, 1_000).locked);
+            lock_at(&mut throttle, 1_000);
+            assert!(throttle.status_at(1_000).locked);
         }
 
         let restarted = LoginThrottle::new(dir.clone());
-        let view = restarted.status_at(&id, 1_000);
+        let view = restarted.status_at(1_000);
         assert!(view.locked, "a restart cleared the lockout");
         assert_eq!(view.retry_after_secs, BASE_LOCKOUT_SECS);
         assert_eq!(view.message, throttled_message(BASE_LOCKOUT_SECS));
@@ -502,17 +545,16 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    // rust:login-rate-limit - a locked User's verifier is never called. This
-    // is the direct proof of "rejected before the expensive Argon2 work".
+    // rust:login-rate-limit - a locked installation's verifier is never called.
+    // This is the direct proof of "rejected before the expensive Argon2 work".
     #[test]
-    fn a_locked_user_never_calls_the_verifier() {
+    fn a_locked_installation_never_calls_the_verifier() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let id = user();
-        lock_at(&mut throttle, &id, 1_000);
+        lock_at(&mut throttle, 1_000);
 
         let mut verifier_calls = 0;
-        let result: Result<(), AdmitError<&str>> = throttle.attempt_at(&id, 1_000, || {
+        let result: Result<(), AdmitError<&str>> = throttle.attempt_at(1_000, || {
             verifier_calls += 1;
             Ok(())
         });
@@ -532,23 +574,21 @@ mod tests {
     fn an_allowed_attempt_runs_the_verifier_and_records_success() {
         let dir = temp_dir();
         let mut throttle = LoginThrottle::new(dir.clone());
-        let id = user();
-
         for _ in 0..(MAX_FAILED_ATTEMPTS - 1) {
-            throttle.record_failure_at(&id, 1_000);
+            throttle.record_failure_at(1_000);
         }
 
         let result: Result<&str, AdmitError<&str>> =
-            throttle.attempt_at(&id, 1_000, || Ok("secret-key"));
+            throttle.attempt_at(1_000, || Ok("secret-key"));
         assert!(matches!(result, Ok("secret-key")));
-        assert!(!throttle.status_at(&id, 1_000).locked);
+        assert!(!throttle.status_at(1_000).locked);
 
         // The success cleared the four failures: five fresh failures are
         // needed to lock.
         for _ in 0..(MAX_FAILED_ATTEMPTS - 1) {
-            assert!(!throttle.record_failure_at(&id, 1_000).locked);
+            assert!(!throttle.record_failure_at(1_000).locked);
         }
-        assert!(throttle.record_failure_at(&id, 1_000).locked);
+        assert!(throttle.record_failure_at(1_000).locked);
 
         std::fs::remove_dir_all(dir).ok();
     }
@@ -561,7 +601,7 @@ mod tests {
         std::fs::write(dir.join(THROTTLE_FILE), "{not json").unwrap();
 
         let throttle = LoginThrottle::new(dir.clone());
-        assert!(!throttle.status_at(&user(), 1_000).locked);
+        assert!(!throttle.status_at(1_000).locked);
 
         std::fs::remove_dir_all(dir).ok();
     }

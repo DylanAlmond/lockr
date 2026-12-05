@@ -315,7 +315,7 @@ fn login_user_impl(
             user_manager,
             ..
         } = state;
-        login_throttle.attempt(&user_id, || user_manager.login(&user_id, &master_password))
+        login_throttle.attempt(|| user_manager.login(&user_id, &master_password))
     };
 
     let sk = match login {
@@ -403,13 +403,8 @@ pub fn delete_user(state: AppState) -> Result<(), String> {
         state.clear_credentials();
         state.session.end();
 
-        let deleted_user = state.user_manager.active_user_id;
         let deleted = state.user_manager.delete_user();
-        if deleted.is_ok() {
-            if let Some(user_id) = deleted_user {
-                state.login_throttle.forget(&user_id);
-            }
-        } else {
+        if deleted.is_err() {
             // Do not leave a half-torn-down active User if removal failed.
             state.end_session();
         }
@@ -669,16 +664,13 @@ pub fn check_master_password(name: String, password: String) -> MasterPasswordEv
     password_policy::evaluate(&name, &password)
 }
 
-/// Pre-auth throttle status for the selected profile, so the login screen can
-/// disable submit and show the retry window before a doomed attempt.
+/// Pre-auth throttle status, so the login screen can disable submit and show
+/// the retry window before a doomed attempt. The throttle is installation-wide,
+/// so the status is the same for every profile.
 #[tauri::command]
-pub fn get_login_throttle(
-    state: AppState,
-    id: String,
-) -> Result<LoginThrottleView, String> {
-    let user_id: UserId = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+pub fn get_login_throttle(state: AppState) -> Result<LoginThrottleView, String> {
     let state = state.lock().map_err(|e| e.to_string())?;
-    Ok(state.login_throttle.status(&user_id))
+    Ok(state.login_throttle.status())
 }
 
 /// Flush a specific vault's unsaved changes to disk.
@@ -1698,10 +1690,10 @@ mod tests {
         assert!(fixture.state.require_session().is_ok());
     }
 
-    /// rust:login-rate-limit - the fifth consecutive failure locks the User,
-    /// and a locked attempt is rejected before Argon2 even when the password
-    /// is correct. The prior session is still torn down by G4's profile-switch
-    /// policy.
+    /// rust:login-rate-limit - the fifth consecutive failure locks the
+    /// installation, and a locked attempt is rejected before Argon2 even when
+    /// the password is correct. The prior session is still torn down by G4's
+    /// profile-switch policy.
     #[test]
     fn rust_login_rate_limit_locks_after_the_threshold() {
         let mut fixture = build_fixture();
@@ -1739,7 +1731,7 @@ mod tests {
             fixture
                 .state
                 .login_throttle
-                .status_at(&fixture.bob_id, now)
+                .status_at(now)
                 .locked
         );
 
@@ -1787,7 +1779,7 @@ mod tests {
             !fixture
                 .state
                 .login_throttle
-                .status_at(&fixture.bob_id, now)
+                .status_at(now)
                 .locked
         );
 
@@ -1804,9 +1796,44 @@ mod tests {
             !fixture
                 .state
                 .login_throttle
-                .status_at(&fixture.bob_id, now)
+                .status_at(now)
                 .locked,
             "the failure counter survived a successful login"
+        );
+    }
+
+    /// rust:login-rate-limit - the counter is installation-wide: failing one
+    /// profile locks every other profile too, so switching accounts cannot
+    /// reset the counter or reach the verifier.
+    #[test]
+    fn rust_login_rate_limit_locks_every_profile() {
+        let mut fixture = build_fixture();
+        let wrong = "Totally-Wrong-Password-1";
+
+        for _ in 0..crate::login_throttle::MAX_FAILED_ATTEMPTS {
+            let _ = login_user_impl(
+                &mut fixture.state,
+                &fixture.bob_id.to_string(),
+                wrong.into(),
+            );
+        }
+
+        let now = crate::login_throttle::now_epoch_secs();
+        assert!(
+            fixture.state.login_throttle.status_at(now).locked,
+            "the failure count did not lock the installation"
+        );
+
+        // Alice's correct password is rejected before the verifier.
+        let alice = login_user_impl(
+            &mut fixture.state,
+            &fixture.alice_id.to_string(),
+            ALICE_PW.into(),
+        )
+        .expect_err("another profile logged in while the installation was locked");
+        assert!(
+            alice.contains("Too many"),
+            "the other profile did not receive the throttle error: {alice}"
         );
     }
 }
