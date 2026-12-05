@@ -37,24 +37,43 @@ pub struct MasterPasswordEvaluation {
     pub minimum_score: u8,
     pub warning: Option<String>,
     pub suggestions: Vec<String>,
+    /// Rule text rendered by the registration screen. It is generated from
+    /// the same constants and context list the core enforces, so the UI cannot
+    /// silently disagree with them.
+    pub rules: Vec<String>,
+    /// The policy error for a rejected candidate; empty when acceptable.
+    pub error_message: String,
 }
 
-impl MasterPasswordEvaluation {
-    /// The user-facing policy violation. It never contains the password and
-    /// does not quote the score, so a failure cannot be used as an oracle for
-    /// anything beyond "the policy rejected this password".
-    pub fn error_message(&self) -> String {
-        if !self.length_ok {
-            format!(
-                "Master password must be at least {} characters long.",
-                self.minimum_length
-            )
-        } else {
-            format!(
-                "Master password is too weak. Use at least {} characters and a zxcvbn score of {} or higher, and avoid your name and product terms.",
-                self.minimum_length, self.minimum_score
-            )
-        }
+/// Rule text for the registration screen, generated from the enforcement
+/// constants and [`PRODUCT_CONTEXT`].
+pub fn rules() -> Vec<String> {
+    let terms = PRODUCT_CONTEXT
+        .iter()
+        .map(|term| format!("\"{term}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    vec![
+        format!("At least {} characters", MIN_MASTER_PASSWORD_CHARS),
+        format!(
+            "zxcvbn strength score {} of 4 or higher",
+            MIN_MASTER_PASSWORD_SCORE
+        ),
+        format!("Not based on your name or the terms: {terms}"),
+    ]
+}
+
+fn violation_message(length_ok: bool) -> String {
+    if !length_ok {
+        format!(
+            "Master password must be at least {} characters long.",
+            MIN_MASTER_PASSWORD_CHARS
+        )
+    } else {
+        format!(
+            "Master password is too weak. Use at least {} characters and a zxcvbn score of {} or higher, and avoid your name and product terms.",
+            MIN_MASTER_PASSWORD_CHARS, MIN_MASTER_PASSWORD_SCORE
+        )
     }
 }
 
@@ -88,9 +107,10 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
 
     let length_ok = password.chars().count() >= MIN_MASTER_PASSWORD_CHARS;
     let strength_ok = score >= MIN_MASTER_PASSWORD_SCORE;
+    let acceptable = length_ok && strength_ok;
 
     MasterPasswordEvaluation {
-        acceptable: length_ok && strength_ok,
+        acceptable,
         length_ok,
         strength_ok,
         score,
@@ -98,6 +118,12 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
         minimum_score: MIN_MASTER_PASSWORD_SCORE,
         warning,
         suggestions,
+        rules: rules(),
+        error_message: if acceptable {
+            String::new()
+        } else {
+            violation_message(length_ok)
+        },
     }
 }
 
@@ -107,7 +133,7 @@ pub fn ensure_master_password(name: &str, password: &str) -> Result<(), String> 
     if evaluation.acceptable {
         Ok(())
     } else {
-        Err(evaluation.error_message())
+        Err(evaluation.error_message)
     }
 }
 
@@ -122,7 +148,7 @@ mod tests {
         let evaluation = evaluate("Alice", "Ab1!xyz");
         assert!(!evaluation.acceptable);
         assert!(!evaluation.length_ok);
-        assert!(evaluation.error_message().contains("at least 12"));
+        assert!(evaluation.error_message.contains("at least 12"));
     }
 
     // rust:password-policy - a common password and a product/context password
@@ -191,5 +217,17 @@ mod tests {
             !words.contains(&password),
             "the candidate password must not be passed as user input"
         );
+    }
+
+    // rust:password-policy - the rule text is generated from the enforcement
+    // constants and the product context, so the UI cannot drift from the core.
+    #[test]
+    fn rules_reflect_the_enforced_thresholds_and_context() {
+        let rules = rules().join(" ");
+        assert!(rules.contains(&MIN_MASTER_PASSWORD_CHARS.to_string()));
+        assert!(rules.contains(&MIN_MASTER_PASSWORD_SCORE.to_string()));
+        for product in PRODUCT_CONTEXT {
+            assert!(rules.contains(product), "rule text omits {product}");
+        }
     }
 }

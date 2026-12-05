@@ -7,7 +7,7 @@ import { useUser } from '../../composables/useUser.ts';
 import { LockOpen } from '@lucide/vue';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
 
-const { register, checkMasterPassword, error: userError } = useUser();
+const { register, checkMasterPassword } = useUser();
 const router = useRouter();
 
 const name = ref('');
@@ -47,20 +47,24 @@ async function handleRegister() {
 
   isLoading.value = true;
   error.value = '';
-  userError.value = null;
 
   try {
     const vaults = await register(name.value, masterPassword.value);
     if (vaults && vaults.length > 0) {
       router.push('/all-items');
     } else {
-      // The core is authoritative; surface its policy message verbatim.
-      error.value = userError.value || 'Failed to create a new user.';
+      // Re-evaluate the same policy before showing anything. Only a policy
+      // rejection gets its rule-specific message; Io/serde and other core
+      // errors stay generic so no path or identifier is echoed (F-29/G8).
+      const check = await checkMasterPassword(name.value, masterPassword.value);
+      error.value =
+        check && !check.acceptable && check.errorMessage
+          ? check.errorMessage
+          : 'Failed to create a new user.';
       isLoading.value = false;
     }
-  } catch (e) {
-    console.error(e);
-    error.value = String(e);
+  } catch {
+    error.value = 'Failed to create a new user.';
     isLoading.value = false;
   }
 }
@@ -83,25 +87,19 @@ async function handleRegister() {
       name="master_password"
     />
 
-    <div class="password-policy" aria-live="polite">
+    <div v-if="passwordCheck" class="password-policy" aria-live="polite">
       <p class="password-policy__title">Master password rules</p>
       <ul class="password-policy__rules">
-        <li :class="{ met: passwordCheck?.lengthOk }">
-          At least {{ passwordCheck?.minimumLength ?? 12 }} characters
-        </li>
-        <li :class="{ met: passwordCheck?.strengthOk }">
-          Strength score {{ passwordCheck?.minimumScore ?? 3 }} of 4 or higher
-        </li>
-        <li>Not based on your name, Lockr or the words "master password"</li>
+        <li v-for="rule in passwordCheck.rules" :key="rule">{{ rule }}</li>
       </ul>
 
-      <p v-if="passwordCheck" class="password-strength">
+      <p class="password-strength">
         Strength: {{ passwordCheck.score }} / 4
         <span v-if="passwordCheck.acceptable"> - ready</span>
       </p>
 
       <p
-        v-if="passwordCheck && !passwordCheck.acceptable && passwordCheck.warning"
+        v-if="!passwordCheck.acceptable && passwordCheck.warning"
         class="password-hint"
       >
         {{ passwordCheck.warning }}
@@ -147,10 +145,6 @@ async function handleRegister() {
   margin: 0;
   padding-left: 1.1rem;
   color: var(--color-text-muted);
-}
-
-.password-policy__rules li.met {
-  color: var(--color-accent);
 }
 
 .password-strength {

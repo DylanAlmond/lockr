@@ -8,7 +8,7 @@ import { LockOpen, Plus } from '@lucide/vue';
 import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 
-const { login, getUsers, getLoginThrottle, error: userError } = useUser();
+const { login, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
 const router = useRouter();
 
@@ -17,21 +17,21 @@ const error = ref('');
 const isLoading = ref(false);
 const throttle = ref<LoginThrottleStatus | null>(null);
 let throttleTimer: number | null = null;
+let throttleSequence = 0;
 
 const isThrottled = computed(() => !!throttle.value?.locked);
-const throttleMessage = computed(() =>
+// The one renderer-owned pre-submit countdown template. A throttled login
+// response is displayed from the backend's `message` field instead.
+const preSubmitThrottleMessage = computed(() =>
   throttle.value
     ? `Too many failed attempts. Try again in ${throttle.value.retryAfterSecs} seconds.`
-    : 'Too many failed attempts. Try again shortly.'
+    : ''
 );
 
 const availableUsers = ref<User[]>([]);
 const selectedUser = ref<User | null>(null);
 
-const hasUser = computed(() => {
-  error.value = '';
-  return !!selectedUser.value;
-});
+const hasUser = computed(() => !!selectedUser.value);
 
 const scrollContainer = ref<HTMLElement | null>(null);
 
@@ -40,7 +40,10 @@ onMounted(async () => {
   applyRouteUser();
 });
 
-onUnmounted(clearThrottleTimer);
+onUnmounted(() => {
+  throttleSequence += 1;
+  clearThrottleTimer();
+});
 
 function clearThrottleTimer() {
   if (throttleTimer !== null) {
@@ -61,7 +64,7 @@ function applyThrottle(status: LoginThrottleStatus | null) {
     return;
   }
 
-  throttle.value = { locked: true, retryAfterSecs: status.retryAfterSecs };
+  throttle.value = { ...status, locked: true };
   throttleTimer = window.setInterval(() => {
     if (!throttle.value) {
       clearThrottleTimer();
@@ -76,22 +79,31 @@ function applyThrottle(status: LoginThrottleStatus | null) {
     if (throttle.value.retryAfterSecs <= 0) {
       clearThrottleTimer();
       throttle.value = null;
+      error.value = '';
     }
   }, 1000);
 }
 
 async function refreshThrottle() {
-  if (!selectedUser.value) {
+  const sequence = ++throttleSequence;
+  const user = selectedUser.value;
+
+  if (!user) {
     applyThrottle(null);
     return;
   }
 
-  applyThrottle(await getLoginThrottle(selectedUser.value.id));
+  const status = await getLoginThrottle(user.id);
+  if (sequence !== throttleSequence) {
+    return;
+  }
+  applyThrottle(status);
 }
 
 function applyRouteUser() {
   const userId = route.query.user;
   if (!userId) {
+    throttleSequence += 1;
     selectedUser.value = null;
     applyThrottle(null);
     return;
@@ -114,12 +126,13 @@ function handleWheel(e: WheelEvent) {
 
 function selectUser(user: User) {
   selectedUser.value = user;
+  error.value = '';
   router.push({ path: '/auth', query: { user: user.id } });
 }
 
 async function handleLogin() {
   if (isThrottled.value) {
-    error.value = throttleMessage.value;
+    error.value = preSubmitThrottleMessage.value;
     return;
   }
 
@@ -130,7 +143,6 @@ async function handleLogin() {
 
   isLoading.value = true;
   error.value = '';
-  userError.value = null;
 
   try {
     const vaults = await login(selectedUser.value.id, masterPassword.value);
@@ -139,16 +151,18 @@ async function handleLogin() {
       router.push('/all-items');
     } else {
       await refreshThrottle();
-      error.value = isThrottled.value
-        ? throttleMessage.value
-        : 'Failed to unlock vaults. Is the password correct?';
+      error.value =
+        isThrottled.value && throttle.value?.message
+          ? throttle.value.message
+          : 'Failed to unlock vaults. Is the password correct?';
       isLoading.value = false;
     }
-  } catch (e) {
+  } catch {
     await refreshThrottle();
-    error.value = isThrottled.value
-      ? throttleMessage.value
-      : 'Failed to unlock vaults. Is the password correct?';
+    error.value =
+      isThrottled.value && throttle.value?.message
+        ? throttle.value.message
+        : 'Failed to unlock vaults. Is the password correct?';
     isLoading.value = false;
   }
 }
@@ -192,7 +206,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
       <span v-else>Unlock</span>
     </Button>
 
-    <p v-if="isThrottled" class="error-text">{{ throttleMessage }}</p>
+    <p v-if="isThrottled && !error" class="error-text">{{ preSubmitThrottleMessage }}</p>
   </form>
 
   <!-- User Selection List -->

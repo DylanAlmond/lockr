@@ -300,33 +300,32 @@ fn login_user_impl(
 
     let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
 
-    // F-15: reject a locked User before the expensive Argon2 derivation. The
-    // counter is per User, so one profile's lockout does not affect another.
-    let now = login_throttle::now_epoch_secs();
-    let throttle = state.login_throttle.status_at(&user_id, now);
-    if throttle.locked {
-        return Err(login_throttle::throttled_message(
-            throttle.retry_after_secs,
-        ));
+    // Do not grow the throttle file for random UUIDs; a profile that does not
+    // exist cannot be locked and has no verifier to run.
+    if !state.user_manager.is_user_registered(&user_id) {
+        return Err(VaultError::UserNotFound("User not registered".into()).to_string());
     }
 
-    let login = state.user_manager.login(&user_id, &master_password);
+    // F-15: the throttle owns the order - it checks the lock before the
+    // expensive Argon2 verifier and records success/failure itself. The
+    // fields are split so the closure borrows the verifier, not the throttle.
+    let login = {
+        let ManagerState {
+            login_throttle,
+            user_manager,
+            ..
+        } = state;
+        login_throttle.attempt(&user_id, || user_manager.login(&user_id, &master_password))
+    };
+
     let sk = match login {
-        Ok(sk) => {
-            state.login_throttle.record_success(&user_id);
-            sk
+        Ok(sk) => sk,
+        Err(login_throttle::AdmitError::Locked(status)) => {
+            return Err(login_throttle::throttled_message(
+                status.retry_after_secs,
+            ));
         }
-        Err(error) => {
-            // Only count attempts against a real profile; a random UUID must
-            // not grow the throttle file indefinitely.
-            if state.user_manager.is_user_registered(&user_id) {
-                let locked = state.login_throttle.record_failure_at(&user_id, now);
-                if locked.locked {
-                    return Err(login_throttle::throttled_message(
-                        locked.retry_after_secs,
-                    ));
-                }
-            }
+        Err(login_throttle::AdmitError::Verifier(error)) => {
             return Err(error.to_string());
         }
     };
@@ -404,8 +403,13 @@ pub fn delete_user(state: AppState) -> Result<(), String> {
         state.clear_credentials();
         state.session.end();
 
+        let deleted_user = state.user_manager.active_user_id;
         let deleted = state.user_manager.delete_user();
-        if deleted.is_err() {
+        if deleted.is_ok() {
+            if let Some(user_id) = deleted_user {
+                state.login_throttle.forget(&user_id);
+            }
+        } else {
             // Do not leave a half-torn-down active User if removal failed.
             state.end_session();
         }
@@ -1722,9 +1726,12 @@ mod tests {
             wrong.into(),
         )
         .expect_err("the threshold attempt unexpectedly succeeded");
-        assert!(
-            threshold.contains("Too many"),
-            "the fifth failure did not report the throttle: {threshold}"
+        assert_eq!(
+            threshold,
+            crate::login_throttle::throttled_message(
+                crate::login_throttle::BASE_LOCKOUT_SECS
+            ),
+            "the fifth failure did not return the exact throttle message"
         );
 
         let now = crate::login_throttle::now_epoch_secs();

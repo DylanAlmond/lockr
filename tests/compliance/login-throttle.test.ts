@@ -9,7 +9,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
 const mockedInvoke = vi.mocked(tauriInvoke);
 
-const USER = { id: 'user-1', name: 'Alice', color: '#6240BF', icon: null };
+const ALICE = { id: 'user-1', name: 'Alice', color: '#6240BF', icon: null };
+const BOB = { id: 'user-2', name: 'Bob', color: '#6240BF', icon: null };
 
 const Blank = defineComponent({
   setup() {
@@ -51,13 +52,17 @@ describe('renderer:login-throttle', () => {
     vi.useRealTimers();
   });
 
-  it('shows the retry window and disables submit while the profile is locked', async () => {
+  it('shows the pre-submit countdown and disables submit while the profile is locked', async () => {
     vi.useFakeTimers();
 
     mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === 'get_users') return [USER];
+      if (command === 'get_users') return [ALICE];
       if (command === 'get_login_throttle') {
-        return { locked: true, retryAfterSecs: 2 };
+        return {
+          locked: true,
+          retryAfterSecs: 2,
+          message: 'Backend lockout message for 2 seconds.'
+        };
       }
       return undefined;
     });
@@ -79,15 +84,16 @@ describe('renderer:login-throttle', () => {
     expect(submitButton(wrapper).attributes('disabled')).toBeUndefined();
   });
 
-  it('turns a rejected login into a generic throttle message, not the core error', async () => {
+  it('displays the backend throttle message for a rejected login, not the core error', async () => {
     let loginAttempted = false;
+    const backendMessage = 'Too many failed login attempts. Try again in 60 seconds.';
 
     mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === 'get_users') return [USER];
+      if (command === 'get_users') return [ALICE];
       if (command === 'get_login_throttle') {
         return loginAttempted
-          ? { locked: true, retryAfterSecs: 60 }
-          : { locked: false, retryAfterSecs: 0 };
+          ? { locked: true, retryAfterSecs: 60, message: backendMessage }
+          : { locked: false, retryAfterSecs: 0, message: '' };
       }
       if (command === 'login_user') {
         loginAttempted = true;
@@ -111,8 +117,53 @@ describe('renderer:login-throttle', () => {
       id: 'user-1',
       masterPassword: 'wrong-password'
     });
-    expect(wrapper.text()).toContain('Too many failed attempts. Try again in 60 seconds.');
+    expect(wrapper.text()).toContain(backendMessage);
     expect(wrapper.text()).not.toContain('Wrong master password');
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
+  });
+
+  it('ignores a stale throttle response after a rapid profile switch', async () => {
+    const resolvers: Record<string, (value: unknown) => void> = {};
+
+    mockedInvoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'get_users') return [ALICE, BOB];
+      if (command === 'get_login_throttle') {
+        const id = String(args?.id);
+        return new Promise((resolve) => {
+          resolvers[id] = resolve;
+        });
+      }
+      return undefined;
+    });
+
+    const { wrapper, router } = await mountLogin('/auth?user=user-1');
+    await router.push('/auth?user=user-2');
+    await flushPromises();
+
+    resolvers['user-2']({ locked: false, retryAfterSecs: 0, message: '' });
+    await flushPromises();
+    resolvers['user-1']({ locked: true, retryAfterSecs: 60, message: 'Alice is locked' });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('Alice is locked');
+    expect(wrapper.text()).not.toContain('Too many failed attempts');
+  });
+
+  it('clears its countdown timer on unmount', async () => {
+    vi.useFakeTimers();
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [ALICE];
+      if (command === 'get_login_throttle') {
+        return { locked: true, retryAfterSecs: 5, message: 'locked' };
+      }
+      return undefined;
+    });
+
+    const { wrapper } = await mountLogin('/auth?user=user-1');
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    wrapper.unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

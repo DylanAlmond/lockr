@@ -192,10 +192,16 @@ export interface MasterPasswordEvaluation {
   minimumScore: number;
   warning: string | null;
   suggestions: string[];
+  /** Backend-generated rule text; render these instead of local literals. */
+  rules: string[];
+  /** Backend policy error; empty when acceptable. */
+  errorMessage: string;
 }
 
 /** Mirrors `login_throttle::LoginThrottleView` on the Rust side. */
 export interface LoginThrottleStatus {
   locked: boolean;
   retryAfterSecs: number;
+  /** Backend-owned message for a rejected login; empty when unlocked. */
+  message: string;
 }
