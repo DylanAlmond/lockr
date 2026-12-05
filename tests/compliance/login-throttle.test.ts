@@ -90,7 +90,7 @@ describe('renderer:login-throttle', () => {
     expect(submitButton(wrapper).attributes('disabled')).toBeUndefined();
   });
 
-  it('displays the backend throttle message for a rejected login, not the core error', async () => {
+  it('displays the throttle message for a rejected login, not the core error', async () => {
     let loginAttempted = false;
     const backendMessage =
       'Too many failed login attempts. Try again in 5 minutes.';
