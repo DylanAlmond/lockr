@@ -407,8 +407,9 @@ test passes a counting verifier while locked and asserts zero calls. A throttled
 G4's prior-session teardown, so a failed profile switch never leaves the previous User unlocked.
 State persists across restart in `login-throttle.state` under the app data directory; it contains
 only one failure count, the escalation level, the last-failure timestamp and an epoch-second deadline
-under a fixed key - no profile ids, password, key or vault data. A file from the earlier per-User
-version is merged into the global entry so an active lockout survives the upgrade. The unlock
+as a single entry - no profile ids, password, key or vault data. A file from the earlier per-User
+version is merged into that entry and rewritten in the single-entry form on load, so an active
+lockout survives the upgrade without keeping profile ids on disk. The unlock
 condition is the wall clock reaching that deadline. The lockout is temporary, capped,
 installation-wide and destroys no data; an attacker with app-data write access can delete the state
 but already has the vault file and can attack it offline, so the control defends the interactive path
@@ -416,7 +417,7 @@ rather than a determined local DoS. The renderer shows one pre-submit countdown 
 both the label and button, derives its text from the ticking remaining seconds, and clears the
 failure when the route returns to the user list.
 Authentication logging is deliberately not part of this fix; G9 owns it.
-**Status:** fixed - `cb5cec2`, review follow-up `0417228`. Pinned by `rust:login-rate-limit`
+**Status:** fixed - `cb5cec2`, review follow-ups `0417228` and `7d75c15`. Pinned by `rust:login-rate-limit`
 (`login_throttle::tests::{five_failures_lock_then_expire,
 one_failure_after_a_served_lockout_does_not_immediately_relock,
 a_quiet_period_resets_the_consecutive_count, escalation_decays_after_a_long_quiet_period,

@@ -74,6 +74,34 @@ describe('renderer:login-throttle', () => {
     vi.useRealTimers();
   });
 
+  it('shows the installation-wide countdown on the user list', async () => {
+    vi.useFakeTimers();
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [ALICE, BOB];
+      if (command === 'get_login_throttle') {
+        return { locked: true, retryAfterSecs: 2, message: '' };
+      }
+      return undefined;
+    });
+
+    const { wrapper } = await mountLogin('/auth');
+    await flushPromises();
+
+    expect(wrapper.find('form').exists()).toBe(false);
+    expect(wrapper.find('.error-text').text()).toContain(
+      'Too many failed login attempts. Try again in 2 seconds.'
+    );
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(wrapper.find('.error-text').text()).toContain('Try again in 1 second.');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(wrapper.find('.error-text').exists()).toBe(false);
+  });
+
   it('shows the pre-submit countdown and disables submit while the profile is locked', async () => {
     vi.useFakeTimers();
 
@@ -298,6 +326,39 @@ describe('renderer:login-throttle', () => {
     await flushPromises();
 
     expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('form').exists()).toBe(false);
+  });
+
+  it('logs out when a login succeeds after navigating back', async () => {
+    let resolveLogin: ((value: unknown) => void) | null = null;
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [ALICE];
+      if (command === 'get_user') return ALICE;
+      if (command === 'get_login_throttle') {
+        return { locked: false, retryAfterSecs: 0, message: '' };
+      }
+      if (command === 'login_user') {
+        return new Promise((resolve) => {
+          resolveLogin = resolve;
+        });
+      }
+      if (command === 'logout') return undefined;
+      return undefined;
+    });
+
+    const { wrapper, router } = await mountLogin('/auth?user=user-1');
+    await wrapper.find('input[name="master_password"]').setValue('correct-password');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    await router.replace('/auth');
+    await flushPromises();
+
+    resolveLogin?.([{ id: 'vault-1', name: 'Vault' }]);
+    await flushPromises();
+
+    expect(mockedInvoke).toHaveBeenCalledWith('logout', undefined);
     expect(wrapper.find('form').exists()).toBe(false);
   });
 

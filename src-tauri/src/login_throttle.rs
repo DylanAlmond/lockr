@@ -15,7 +15,7 @@
 //! State is persisted to `login-throttle.state` in the app data directory so a
 //! restart does not reset a lockout. The file contains only a failure count,
 //! an escalation level, the last-failure timestamp and an epoch-second
-//! deadline under a fixed key: no profile ids, password, key, vault data or
+//! deadline as a single entry: no profile ids, password, key, vault data or
 //! other secret. Losing
 //! the file fails open (the in-memory counters still apply for the running
 //! process); an attacker with write access to the app data directory already
@@ -40,10 +40,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use uuid::Uuid;
-
-/// The single persisted key. The throttle is installation-wide; the map shape
-/// is retained so files written by the earlier per-User version still load.
-const GLOBAL_KEY: &str = "global";
 
 /// Consecutive failures before a lockout starts.
 pub const MAX_FAILED_ATTEMPTS: u32 = 5;
@@ -148,19 +144,30 @@ struct ThrottleEntry {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct ThrottleFile {
+    /// Current format: one installation-wide entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    throttle: Option<ThrottleEntry>,
+    /// Per-profile entries from the earlier format; read only for migration.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     users: BTreeMap<String, ThrottleEntry>,
 }
 
 pub struct LoginThrottle {
     path: PathBuf,
-    users: BTreeMap<String, ThrottleEntry>,
+    entry: Option<ThrottleEntry>,
 }
 
 impl LoginThrottle {
     pub fn new(app_data_dir: PathBuf) -> Self {
         let path = app_data_dir.join(THROTTLE_FILE);
-        let users = load_users(&path);
-        Self { path, users }
+        let (entry, migrated) = load_entry(&path);
+        let throttle = Self { path, entry };
+        if migrated {
+            // Rewrite the legacy per-profile file in the single-entry form so
+            // profile ids do not remain on disk.
+            throttle.persist();
+        }
+        throttle
     }
 
     pub fn status(&self) -> LoginThrottleView {
@@ -168,7 +175,7 @@ impl LoginThrottle {
     }
 
     pub fn status_at(&self, now: u64) -> LoginThrottleView {
-        match self.users.get(GLOBAL_KEY) {
+        match self.entry.as_ref() {
             Some(entry) if entry.locked_until > now => {
                 let retry_after_secs = entry.locked_until - now;
                 LoginThrottleView {
@@ -225,7 +232,7 @@ impl LoginThrottle {
     }
 
     pub fn record_failure_at(&mut self, now: u64) -> LoginThrottleView {
-        let entry = self.users.entry(GLOBAL_KEY.to_string()).or_default();
+        let entry = self.entry.get_or_insert_with(ThrottleEntry::default);
         normalize(entry, now);
 
         entry.failures = entry.failures.saturating_add(1);
@@ -247,14 +254,15 @@ impl LoginThrottle {
 
     /// A successful login clears the counter and the escalation level.
     pub fn record_success(&mut self) {
-        if self.users.remove(GLOBAL_KEY).is_some() {
+        if self.entry.take().is_some() {
             self.persist();
         }
     }
 
     fn persist(&self) {
         let file = ThrottleFile {
-            users: self.users.clone(),
+            throttle: self.entry.clone(),
+            users: BTreeMap::new(),
         };
         if let Ok(json) = serde_json::to_string_pretty(&file) {
             // Best effort: losing persistence must not fail a login. The
@@ -291,31 +299,33 @@ fn lockout_duration(lockouts: u32) -> u64 {
         .min(MAX_LOCKOUT_SECS)
 }
 
-fn load_users(path: &Path) -> BTreeMap<String, ThrottleEntry> {
-    let mut users = std::fs::read_to_string(path)
+fn load_entry(path: &Path) -> (Option<ThrottleEntry>, bool) {
+    let Some(file) = std::fs::read_to_string(path)
         .ok()
         .and_then(|json| serde_json::from_str::<ThrottleFile>(&json).ok())
-        .map(|file| file.users)
-        .unwrap_or_default();
+    else {
+        return (None, false);
+    };
 
-    // Files written before the throttle became installation-wide hold one
-    // entry per profile. Merge them into the global entry, keeping the most
-    // restrictive field of each, so an upgrade does not clear an active
-    // lockout. Only the global entry is kept afterwards.
-    if !users.contains_key(GLOBAL_KEY) {
-        let merged = users.values().cloned().reduce(|a, b| ThrottleEntry {
-            failures: a.failures.max(b.failures),
-            lockouts: a.lockouts.max(b.lockouts),
-            locked_until: a.locked_until.max(b.locked_until),
-            last_failure_at: a.last_failure_at.max(b.last_failure_at),
-        });
-        users.clear();
-        if let Some(merged) = merged {
-            users.insert(GLOBAL_KEY.to_string(), merged);
-        }
+    if file.throttle.is_some() {
+        return (file.throttle, false);
     }
-    users.retain(|key, _| key == GLOBAL_KEY);
-    users
+    if file.users.is_empty() {
+        return (None, false);
+    }
+    (merge_legacy(file.users), true)
+}
+
+/// Files written before the throttle became installation-wide hold one entry
+/// per profile. Merge them into a single entry, keeping the most restrictive
+/// field of each, so an upgrade does not clear an active lockout.
+fn merge_legacy(users: BTreeMap<String, ThrottleEntry>) -> Option<ThrottleEntry> {
+    users.into_values().reduce(|a, b| ThrottleEntry {
+        failures: a.failures.max(b.failures),
+        lockouts: a.lockouts.max(b.lockouts),
+        locked_until: a.locked_until.max(b.locked_until),
+        last_failure_at: a.last_failure_at.max(b.last_failure_at),
+    })
 }
 
 #[cfg(test)]
@@ -485,8 +495,8 @@ mod tests {
     }
 
     // rust:login-rate-limit - a file written by the earlier per-User version
-    // is merged into the global entry, keeping an active lockout across the
-    // upgrade.
+    // is merged into the single entry, keeping an active lockout across the
+    // upgrade and rewriting the file without profile ids.
     #[test]
     fn legacy_per_user_state_becomes_global() {
         let dir = temp_dir();
@@ -513,6 +523,11 @@ mod tests {
         assert!(view.locked, "the legacy lockout was dropped");
         assert_eq!(view.retry_after_secs, 400);
         assert_eq!(throttle.status_at(2_000).retry_after_secs, 0);
+
+        let rewritten = std::fs::read_to_string(dir.join(THROTTLE_FILE)).unwrap();
+        assert!(rewritten.contains("\"throttle\""));
+        assert!(!rewritten.contains("alice"));
+        assert!(!rewritten.contains("users"));
 
         // The escalation level survives the migration: the next lock is the
         // 15-minute cap, not the base window.

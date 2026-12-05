@@ -9,7 +9,7 @@ import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { formatDuration } from '../../util/time.ts';
 
-const { login, getUsers, getLoginThrottle } = useUser();
+const { login, logout, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
 const router = useRouter();
 
@@ -39,6 +39,7 @@ const visibleError = computed(() =>
 );
 
 const availableUsers = ref<User[]>([]);
+const usersLoaded = ref(false);
 const selectedUser = ref<User | null>(null);
 
 const hasUser = computed(() => !!selectedUser.value);
@@ -47,7 +48,10 @@ const scrollContainer = ref<HTMLElement | null>(null);
 
 onMounted(async () => {
   availableUsers.value = (await getUsers()) || [];
-  applyRouteUser();
+  usersLoaded.value = true;
+  // The immediate watcher already refreshed the picker; only re-apply once
+  // the profiles are available to resolve a `?user=` deep link.
+  if (route.query.user) applyRouteUser();
 });
 
 onUnmounted(() => {
@@ -97,11 +101,8 @@ function applyThrottle(status: LoginThrottleStatus | null) {
 async function refreshThrottle() {
   const sequence = ++throttleSequence;
 
-  if (!selectedUser.value) {
-    applyThrottle(null);
-    return;
-  }
-
+  // The lock is installation-wide, so the picker shows it too. The query does
+  // not need a selected profile.
   const status = await getLoginThrottle();
   if (sequence !== throttleSequence) {
     return;
@@ -121,19 +122,19 @@ function applyRouteUser() {
   isLoading.value = false;
 
   if (!userId) {
-    throttleSequence += 1;
     selectedUser.value = null;
-    applyThrottle(null);
+    void refreshThrottle();
     return;
   }
 
   const user = availableUsers.value.find((u) => u.id === userId) || null;
   selectedUser.value = user;
-  if (user) {
-    void refreshThrottle();
-  } else {
-    applyThrottle(null);
-  }
+
+  // Wait for the profile list before deciding that a deep link is invalid;
+  // `onMounted` re-applies once the list is available.
+  if (!user && !usersLoaded.value) return;
+
+  void refreshThrottle();
 }
 
 // Translate vertical wheel scroll into horizontal scroll
@@ -151,6 +152,10 @@ function selectUser(user: User) {
   selectedUser.value = user;
   error.value = '';
   router.push({ path: '/auth', query: { user: user.id } });
+}
+
+function isStale(sequence: number) {
+  return sequence !== loginSequence;
 }
 
 async function handleLogin() {
@@ -173,10 +178,10 @@ async function handleLogin() {
   const showFailure = async () => {
     // A route change while the verifier was running already cleared the
     // screen; do not repopulate it with a result for the previous profile.
-    if (sequence !== loginSequence) return;
+    if (isStale(sequence)) return;
 
     await refreshThrottle();
-    if (sequence !== loginSequence) return;
+    if (isStale(sequence)) return;
 
     // While locked, `visibleError` renders the derived countdown instead.
     error.value = isThrottled.value
@@ -187,7 +192,13 @@ async function handleLogin() {
 
   try {
     const vaults = await login(userId, masterPassword.value);
-    if (sequence !== loginSequence) return;
+    if (isStale(sequence)) {
+      // The profile was abandoned while the verifier ran. A success has
+      // already unlocked the core; tear it down instead of leaving an active
+      // session behind the picker.
+      if (vaults) await logout();
+      return;
+    }
 
     if (vaults && vaults.length > 0) {
       applyThrottle(null);

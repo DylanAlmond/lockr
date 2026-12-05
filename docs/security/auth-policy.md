@@ -35,7 +35,7 @@ Only a fresh login starts a new session.
 | Breached-password lookup | Standing deviation — needs a network call, which contradicts the local-first premise (`security-level.md` §4) |
 | MFA / second factor | Standing deviation — the secret key is encrypted under the master password, not independent possession (`security-level.md` §4.1) |
 
-G5 ([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`, review follow-up `0417228`)
+G5 ([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`, review follow-ups `0417228` and `7d75c15`)
 sets the concrete thresholds and the throttling design. Both controls are enforced in the Rust core;
 the renderer hint and meter are advisory.
 
@@ -68,11 +68,11 @@ password policy is a separate registration gate.
 | Escalation decay | The escalation level resets after **24 hours without a failure**, so a victim is not ratcheted to the cap forever |
 | Scope | Installation-wide: a failure against **any** profile counts, and a lockout rejects every profile. Switching accounts cannot reset or bypass the counter |
 | Reset | A served lockout and a 15-minute quiet window both reset the consecutive count; a successful login clears the count and the escalation level |
-| Persistence | `login-throttle.state` in the app data directory, across restart. It contains only one failure count, the escalation level, the last-failure timestamp and an epoch-second deadline - no profile ids, password, key or vault data. A file from the earlier per-User version is merged into the global entry so an active lockout survives the upgrade |
+| Persistence | `login-throttle.state` in the app data directory, across restart. It contains only one failure count, the escalation level, the last-failure timestamp and an epoch-second deadline - no profile ids, password, key or vault data. A file from the earlier per-User version is merged into that entry and rewritten in the single-entry form on load, so an active lockout survives the upgrade without keeping profile ids on disk |
 | Unlock condition | The wall clock reaches the recorded deadline. A forward clock jump can shorten a lockout and a backward jump can lengthen it; this is a local, non-secret counter, not a boundary against an attacker who already has the filesystem |
-| Cheap rejection | The throttle's `attempt` method checks the lock and calls the verifier only when allowed. A test passes a counting verifier for a locked User and asserts zero calls, which is the direct "rejected before Argon2" evidence |
+| Cheap rejection | The throttle's `attempt` method checks the lock and calls the verifier only when allowed. A test passes a counting verifier for a locked installation and asserts zero calls, which is the direct "rejected before Argon2" evidence |
 | Session effect | A login attempt still ends the prior session first (G4): a profile switch that does not succeed must not leave the previous User unlocked. A throttled attempt is no exception |
-| Renderer | `LoginView` shows one pre-submit countdown template that drives both the label and the button, disables submit while locked, and clears the failure when the route returns to the user list. The live text is derived from the ticking remaining seconds, not the backend's static message. The core re-checks the deadline on every attempt |
+| Renderer | `LoginView` shows one pre-submit countdown template that drives both the label and the button, disables submit while locked, and clears the failure when the route returns to the user list. The picker shows the same installation-wide countdown because the lock covers every profile. The live text is derived from the ticking remaining seconds, not the backend's static message. The core re-checks the deadline on every attempt |
 | Malicious lockout | The lockout is temporary, capped at 15 minutes and installation-wide, and destroys no data. It cannot be used to corrupt or delete a vault, though it does temporarily block every profile |
 | Logging | Deliberately absent here; G9 owns the authentication log |
 
