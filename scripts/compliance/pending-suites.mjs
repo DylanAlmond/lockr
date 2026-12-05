@@ -4,8 +4,6 @@
  * visible, not hidden.
  */
 export const pendingSuites = [
-  { id: 'rust:password-policy', owner: 'G5', reason: 'after F-18' },
-  { id: 'rust:login-rate-limit', owner: 'G5', reason: 'after F-15' },
   { id: 'rust:command-bounds', owner: 'G7', reason: 'after F-17' },
   { id: 'rust:atomic-write', owner: 'G8', reason: 'after F-28' },
   { id: 'rust:error-messages', owner: 'G8', reason: 'after F-29' },

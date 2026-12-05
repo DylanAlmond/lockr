@@ -27,14 +27,14 @@ fn rust_ownership_resolves_the_active_users_acl() {
     let mut manager = UserManager::new(dir.clone()).expect("manager initializes");
 
     let alice = manager
-        .register("Alice".into(), "alice-pw")
+        .register("Alice".into(), "Marmalade-Quartz-Falcon-91")
         .expect("alice registers");
     let alice_vault = Uuid::new_v4();
     manager
         .add_vault_to_user(alice_vault)
         .expect("alice's vault is recorded");
 
-    manager.register("Bob".into(), "bob-pw").expect("bob registers");
+    manager.register("Bob".into(), "Copper-Meadow-Falcon-82").expect("bob registers");
     let bob_vault: VaultId = Uuid::new_v4();
     manager
         .add_vault_to_user(bob_vault)

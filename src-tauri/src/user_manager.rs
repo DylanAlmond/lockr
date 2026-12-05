@@ -6,6 +6,7 @@ use zeroize::Zeroize;
 use crate::{
     crypto::{decrypt, encrypt},
     icon::{icon_for_write, sanitize_icon},
+    password_policy,
     User, UserId, VaultError, VaultId,
 };
 
@@ -81,7 +82,13 @@ impl UserManager {
 
     /// Create a brand new user profile.
     /// Generates a random Secret Key and encrypts it with the Master Password.
+    /// The master-password policy is enforced here as well as in the command
+    /// wrapper, so no other caller can create a profile with a weak password
+    /// (F-18).
     pub fn register(&mut self, name: String, master_password: &str) -> Result<User, VaultError> {
+        password_policy::ensure_master_password(&name, master_password)
+            .map_err(VaultError::Validation)?;
+
         let mut secret_key_bytes = [0u8; 32];
         OsRng.fill_bytes(&mut secret_key_bytes);
 
@@ -332,7 +339,7 @@ mod tests {
 
         // Register a new user
         let user = manager
-            .register("Alice".to_string(), "MasterPass123!")
+            .register("Alice".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
 
         // Verify metadata
@@ -356,7 +363,7 @@ mod tests {
 
         // Setup: Register a user
         let user = manager
-            .register("Charlie".to_string(), "RightPassword")
+            .register("Charlie".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
 
         // Action: Attempt to login with the wrong password
@@ -375,7 +382,7 @@ mod tests {
         let mut manager = UserManager::new(temp_dir.clone()).unwrap();
 
         let user = manager
-            .register("Dave".to_string(), "SomePassword")
+            .register("Dave".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
 
         // Action: Call get_user (should not require a password)
@@ -393,7 +400,7 @@ mod tests {
         let temp_dir = setup();
         let mut manager = UserManager::new(temp_dir.clone()).unwrap();
 
-        let user = manager.register("Eve".to_string(), "Password").unwrap();
+        let user = manager.register("Eve".to_string(), "Marmalade-Quartz-Falcon-91").unwrap();
 
         let vault_id_1 = Uuid::new_v4();
         let vault_id_2 = Uuid::new_v4();
@@ -480,7 +487,7 @@ mod tests {
         let temp_dir = setup();
         let mut manager = UserManager::new(temp_dir.clone()).unwrap();
         let user = manager
-            .register("Icon User".to_string(), "MasterPass123!")
+            .register("Icon User".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
 
         // Simulate a hand-edited or imported profile carrying a remote icon.
@@ -510,7 +517,7 @@ mod tests {
         let temp_dir = setup();
         let mut manager = UserManager::new(temp_dir.clone()).unwrap();
         let user = manager
-            .register("Icon Writer".to_string(), "MasterPass123!")
+            .register("Icon Writer".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
         let png = "data:image/png;base64,iVBORw0KGgo=";
 

@@ -1,0 +1,118 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { defineComponent, h } from 'vue';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createRouter, createMemoryHistory, type Router } from 'vue-router';
+import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import LoginView from '../../src/components/views/LoginView.vue';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+const mockedInvoke = vi.mocked(tauriInvoke);
+
+const USER = { id: 'user-1', name: 'Alice', color: '#6240BF', icon: null };
+
+const Blank = defineComponent({
+  setup() {
+    return () => h('div');
+  }
+});
+
+function makeRouter(): Router {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: Blank },
+      { path: '/auth', component: LoginView },
+      { path: '/all-items', component: Blank }
+    ]
+  });
+}
+
+async function mountLogin(route: string): Promise<{ wrapper: ReturnType<typeof mount>; router: Router }> {
+  const router = makeRouter();
+  await router.push(route);
+  await router.isReady();
+
+  const wrapper = mount(LoginView, { global: { plugins: [router] } });
+  await flushPromises();
+  return { wrapper, router };
+}
+
+function submitButton(wrapper: ReturnType<typeof mount>) {
+  return wrapper.find('button[type="submit"]');
+}
+
+describe('renderer:login-throttle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the retry window and disables submit while the profile is locked', async () => {
+    vi.useFakeTimers();
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [USER];
+      if (command === 'get_login_throttle') {
+        return { locked: true, retryAfterSecs: 2 };
+      }
+      return undefined;
+    });
+
+    const { wrapper } = await mountLogin('/auth?user=user-1');
+    await wrapper.find('input[name="master_password"]').setValue('some-password');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Too many failed attempts. Try again in 2 seconds.');
+    expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Try again in 1s');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Too many failed attempts');
+    expect(submitButton(wrapper).attributes('disabled')).toBeUndefined();
+  });
+
+  it('turns a rejected login into a generic throttle message, not the core error', async () => {
+    let loginAttempted = false;
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [USER];
+      if (command === 'get_login_throttle') {
+        return loginAttempted
+          ? { locked: true, retryAfterSecs: 60 }
+          : { locked: false, retryAfterSecs: 0 };
+      }
+      if (command === 'login_user') {
+        loginAttempted = true;
+        throw 'Wrong master password';
+      }
+      if (command === 'logout') return undefined;
+      return undefined;
+    });
+
+    const { wrapper } = await mountLogin('/auth?user=user-1');
+    await wrapper.find('input[name="master_password"]').setValue('wrong-password');
+    await flushPromises();
+
+    expect(submitButton(wrapper).attributes('disabled')).toBeUndefined();
+
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(loginAttempted).toBe(true);
+    expect(mockedInvoke).toHaveBeenCalledWith('login_user', {
+      id: 'user-1',
+      masterPassword: 'wrong-password'
+    });
+    expect(wrapper.text()).toContain('Too many failed attempts. Try again in 60 seconds.');
+    expect(wrapper.text()).not.toContain('Wrong master password');
+    expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
+  });
+});
