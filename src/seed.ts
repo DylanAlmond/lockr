@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { SafeItem, User, Vault } from './types';
 
-const MASTER_PASSWORD = 'test12';
+const MASTER_PASSWORD = 'Plum-Orbit-Marble-73!';
 
 function generatePassword(length: number = 16): string {
   const chars =

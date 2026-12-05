@@ -33,13 +33,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `c675cf2` app code (G4 review head; fix `4197403`; base `security/staged-remediation`) |
-| Date | 2026-12-04 |
+| Commit | `0417228` app code (G5 review head; fix `cb5cec2`; base `security/staged-remediation`) |
+| Date | 2026-12-05 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (92), `yarn test` (23) |
-| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. Configuration rows below are static-only evidence |
-| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/4/1/3/1 · g3 4/5/1/4/0 · g4 5/4/0/6/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 26 · ⚠️ 11 · ❌ 21 · ➖ 6 · ⬜ 1 (106 rows)** |
+| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (113), `yarn test` (35) |
+| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. G5's repeated-failure desktop run (`compliance-tests.md` §6) was not performed; the threshold/backoff is covered by Rust tests and the renderer path by a mocked-IPC UI test. Configuration rows below are static-only evidence |
+| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/4/1/3/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 30 · ⚠️ 13 · ❌ 15 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
 
@@ -111,8 +111,8 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 2.1.1 | Input-validation rules documented per data item | `manual:document review (validation rules)` | ❌ | F-16 — no validation-rules document exists |
 | 2.2.1 | All input validated against allowlists/patterns/ranges | `rust:command-validation` | ⚠️ | UUIDs parsed, kinds and field keys checked; no string length bounds (F-17) |
 | 2.2.2 | Validation enforced at a trusted layer | `rust:command-validation` | ✅ | All checks live in `commands.rs`/`vault_manager.rs`, never only in Vue |
-| 2.3.2 | Documented business-logic limits implemented | `rust:login-limits` | ❌ | F-16 — no documented limits, no attempt counter |
-| 2.4.1 | Anti-automation controls on abusable functions | `rust:login-rate-limit` | ❌ | F-15 — `login_user` has no counter, delay or lockout |
+| 2.3.2 | Documented business-logic limits implemented | `rust:login-rate-limit` + `manual:document review (auth-policy.md §2)` | ⚠️ | G5 (`cb5cec2`, follow-up `0417228`) documents and implements the master-password and login-attempt limits. The wider per-command validation/business logic remains undocumented (F-16), so the row stays partial |
+| 2.4.1 | Anti-automation controls on abusable functions | `rust:login-rate-limit` + `renderer:login-throttle` | ⚠️ | Login is throttled (F-15 fixed, `cb5cec2`, follow-up `0417228`): five failures within a 15-minute window lock for 60 s, then a fresh five at 120/240/480 s up to a 15-minute cap, with per-User isolation, success reset, persistence, escalation decay and a verifier that is never called while locked. Registration and `check_master_password` remain unthrottled (follow-up), so the row is partial |
 | 8.1.1 | Function- and data-authorisation rules documented | `manual:document review (command→caller matrix)` | ❌ | F-16 — `vault_ids` is the only ACL and it is undocumented as such |
 | 8.2.2 | Data-specific access requires explicit permission (IDOR/BOLA) | `rust:ownership` | 🛠️ | F-12 and F-14 fixed (`ea18e51`, `ed31981`): every vault/item/secret command proves `vault_id ∈ active_user.vault_ids`; deletion adds re-auth and a tombstone rename |
 | 8.2.3 | Field-level read/write restricted (BOPLA) | `rust:secret-surface`, `rust:secret-kind` | ✅ | `SafeItem`/`SafeVault`/`SafeUser` structurally omit secrets; `get_item_secret` is the only egress and validates kind + field key |
@@ -129,15 +129,15 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
-| 6.1.1 | Rate limiting and anti-automation documented | `manual:document review (auth policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §2 documents the current single-factor posture, the exact-password rule and the explicit G5 deferral of strength and throttling. The missing control itself is F-15/F-18, tracked in G5 |
-| 6.2.1 | Minimum password length enforced | `rust:password-policy` | ❌ | F-18 — `register_user` accepts any non-empty password |
-| 6.2.4 | New passwords checked against common passwords | `rust:password-policy` | ❌ | F-18 — zxcvbn runs only on item passwords in the UI, never at registration |
+| 6.1.1 | Rate limiting and anti-automation documented | `manual:document review (auth policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §2 documents the single-factor posture and exact-password rule; G5 (`cb5cec2`) replaces the deferral there with the enforced 12-character/score-3 policy and the 5-failure lockout |
+| 6.2.1 | Minimum password length enforced | `rust:password-policy` | 🛠️ | F-18 fixed (`cb5cec2`) — registration requires at least 12 characters; the check runs in the command before `end_session()` and again in `UserManager::register` |
+| 6.2.4 | New passwords checked against common passwords | `rust:password-policy` | 🛠️ | F-18 fixed (`cb5cec2`) — zxcvbn score 3 (of 4) floor at registration; common passwords and the User's name/product terms are penalised by the user-input list |
 | 6.2.6 | Password inputs use `type=password` | `static:source-password-inputs` | ✅ | `RegisterView.vue:54`, `LoginView.vue:102` |
 | 6.2.8 | Passwords verified exactly, no truncation/case change | `rust:password-verbatim` | ✅ | The exact string is fed to the KDF; no trim or case folding in `user_manager.login` |
 | 6.2.10 | No forced periodic credential rotation | `rust:no-rotation` | ✅ | `User` has no expiry or rotation field; no prompt exists |
-| 6.2.11 | Context-specific word list blocks guessable passwords | `rust:password-policy` | ❌ | F-18 — `zxcvbn(&password, &[])` passes an empty user-input list, so product names are not penalised |
+| 6.2.11 | Context-specific word list blocks guessable passwords | `rust:password-policy` | 🛠️ | F-18 fixed (`cb5cec2`) — zxcvbn user inputs are the User's name, `lockr`, `lockr password manager` and `master password`; the candidate password is not added as an input |
 | 6.2.12 | Breached-password check | `manual:standing deviation (local-first)` | ❌ | `security-level.md` §4 — a breach lookup needs a network call |
-| 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` | ❌ | F-15 — no counter, delay or lockout |
+| 6.3.1 | Brute-force/credential-stuffing controls | `rust:login-rate-limit` + `renderer:login-throttle` | 🛠️ | F-15 fixed (`cb5cec2`, follow-up `0417228`) — five failures within a 15-minute window lock for 60 s; a served lockout resets the count, a fresh five doubles to 120/240/480 s up to a 15-minute cap, the escalation decays after 24 h, state persists in `login-throttle.state`, and the locked `attempt` never calls the verifier; successful login resets |
 | 6.3.3 | MFA, or a combination of single factors | `manual:standing deviation (single factor)` | ❌ | `security-level.md` §4.1 — the secret key is not independent possession |
 | 7.1.1 | Inactivity and absolute lifetimes documented with justification | `manual:document review (session policy)` | 🛠️ | F-20 fixed (`4197403`) — `auth-policy.md` §4–§5 states 15 min idle / 8 h absolute, the reasoning, activity semantics (reads and reported interaction count; no heartbeat revival), the 5-second core monitor and the OS sleep/lock decision |
 | 7.3.1 | Inactivity timeout forces re-authentication | `renderer:idle-lock` + `rust:session-termination` | 🛠️ | F-19 fixed (`4197403`, follow-ups `a528a70`, `c675cf2`) — the core rejects a command past the 15-minute idle deadline and a 5-second monitor calls `expire_if_due` even with no command; the renderer timer calls logout and reports real interaction through the throttled `touch_session`. Pinned by `idle-lock.test.ts`, `rust_session_monitor_expires_without_a_command` and `rust_session_termination_rejects_after_idle_expiry` |
@@ -183,7 +183,7 @@ AS6).
 | 15.2.1 | No component past its remediation timeframe | `static:deps-audit` | ❌ | F-25 — `vite` 6.4.3 carries 5 advisories; no timeframe or gate exists |
 | 15.2.3 | Production contains only required functionality | `static:bundle-dead-code` + `static:sourcemap-config` | ✅ | `dist/` has no seed fixture, no source map, no token, no dev-only module; the release sourcemap guard is asserted exactly rather than incidentally (F-07, release build) |
 | 15.3.6 | JavaScript resists prototype pollution | `static:freeze-prototype` | 🛠️ | F-03 fixed (`abd37db`) — `freezePrototype: true` |
-| P-08 | Disabled-feature code and tokens absent from the bundle | `static:bundle-secrets` | ✅ | 0 hits for `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data`, `test12`; dead source remains (F-26) |
+| P-08 | Disabled-feature code and tokens absent from the bundle | `static:bundle-secrets` | ✅ | 0 hits for `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` or the current `src/seed.ts` fixture password. The check derives that needle from `MASTER_PASSWORD` rather than hard-coding the historical `test12`; dead source remains (F-26) |
 | P-09 | No network egress from the renderer | `static:csp` + `static:bundle-external-hosts` + `static:source-url-attrs` | 🛠️ | F-09 fixed (`485357f`, follow-up `b8939a2`) — G2's CSP blocks the remote fetch, G3's validator rejects/sanitises the stored value, and `safeIconUrl` is the only path to `src`. The dormant `fetch(logoUrl)` still exists in `imageUpload.ts`; CSP `connect-src` blocks any runtime call and G10/F-26 removes the dead path. **Runtime unverified** (baseline §9.7 not run). The only bundle host literals are `w3.org` and `vuejs.org` |
 
 ---
@@ -236,3 +236,5 @@ AS6).
 | 2026-12-04 | G4 follow-up | Pin the camelCase policy fields and the `session expired` wire message; no status change |
 | 2026-12-04 | `a528a70` | G4 follow-up: renderer interaction is reported to the core via throttled `touch_session`, so the idle clock follows reading/scrolling; no status change |
 | 2026-12-04 | `c675cf2` | G4 review: 5-second core expiry monitor, renderer fetch-only policy (no fallback), sidebar **Lock now** call site for `lock_vault`, failed-login teardown, one `with_session` command boundary, monitor/backwards-clock/renderer tests; no status change |
+| 2026-12-05 | `cb5cec2` | G5: F-15 and F-18 fixed; rows 6.2.1, 6.2.4, 6.2.11 and 6.3.1 marked fixed; 2.3.2 and 2.4.1 recorded partial after review |
+| 2026-12-05 | `0417228` | G5 review follow-up: consecutive-window reset and escalation decay, `attempt` boundary with locked-verifier test, derived fixture needle, backend rule text, login sequence guard, backend throttle message; totals 41 met / 30 fixed / 13 partial / 15 deviated / 6 n/a / 1 unchecked |

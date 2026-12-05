@@ -6,6 +6,8 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 use zxcvbn::{zxcvbn, Entropy};
 
+use crate::login_throttle::{self, LoginThrottle, LoginThrottleView};
+use crate::password_policy::{self, MasterPasswordEvaluation};
 use crate::session::{SessionClock, SessionError, SessionNow};
 use crate::user_manager::UserManager;
 use crate::vault_manager::VaultManager;
@@ -66,6 +68,10 @@ pub struct ManagerState {
     /// Idle and absolute lifetime state (F-19). Every authenticated command
     /// checks it before touching a vault; login/register start it.
     pub session: SessionClock,
+
+    /// Per-User login failure counters and lockout deadlines (F-15).
+    /// Persisted separately from the vault schema; contains no secret.
+    pub login_throttle: LoginThrottle,
 }
 
 type AppState<'a> = State<'a, Mutex<ManagerState>>;
@@ -154,6 +160,10 @@ fn register_user_impl(
     name: String,
     master_password: String,
 ) -> Result<Vec<SafeVault>, String> {
+    // F-18: reject a weak candidate before the teardown. A policy failure
+    // must not log out the User who is currently active.
+    password_policy::ensure_master_password(&name, &master_password)?;
+
     // F-13: a new registration ends whatever session existed first, so the
     // previous User's vaults never stay decrypted beside the new credentials.
     state.end_session();
@@ -284,7 +294,41 @@ fn login_user_impl(
 ) -> Result<Vec<SafeVault>, String> {
     // F-13: end the prior session before adopting new credentials. A failed
     // login leaves no session rather than the previous User's unlocked vaults.
+    // This also applies to a throttled attempt: a profile switch that does not
+    // succeed must not leave the prior User unlocked.
     state.end_session();
+
+    let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
+
+    // Do not grow the throttle file for random UUIDs; a profile that does not
+    // exist cannot be locked and has no verifier to run.
+    if !state.user_manager.is_user_registered(&user_id) {
+        return Err(VaultError::UserNotFound("User not registered".into()).to_string());
+    }
+
+    // F-15: the throttle owns the order - it checks the lock before the
+    // expensive Argon2 verifier and records success/failure itself. The
+    // fields are split so the closure borrows the verifier, not the throttle.
+    let login = {
+        let ManagerState {
+            login_throttle,
+            user_manager,
+            ..
+        } = state;
+        login_throttle.attempt(&user_id, || user_manager.login(&user_id, &master_password))
+    };
+
+    let sk = match login {
+        Ok(sk) => sk,
+        Err(login_throttle::AdmitError::Locked(status)) => {
+            return Err(login_throttle::throttled_message(
+                status.retry_after_secs,
+            ));
+        }
+        Err(login_throttle::AdmitError::Verifier(error)) => {
+            return Err(error.to_string());
+        }
+    };
 
     {
         let ManagerState {
@@ -295,12 +339,6 @@ fn login_user_impl(
             ..
         } = state;
 
-        let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
-
-        let sk = user_manager
-            .login(&user_id, &master_password)
-            .map_err(|e| e.to_string())?;
-
         *mp_state = Some(master_password);
         *sk_state = Some(sk);
 
@@ -309,7 +347,7 @@ fn login_user_impl(
 
         let user = user_manager.get_user(&user_id).map_err(|e| e.to_string())?;
 
-        // Unlock all vaults — each derives its master key once (Argon2id).
+        // Unlock all vaults - each derives its master key once (Argon2id).
         // After this, all further operations use the cached keys.
         for vault_id in &user.vault_ids {
             let _ = vault_manager.unlock_vault(*vault_id, mp, sk);
@@ -365,8 +403,13 @@ pub fn delete_user(state: AppState) -> Result<(), String> {
         state.clear_credentials();
         state.session.end();
 
+        let deleted_user = state.user_manager.active_user_id;
         let deleted = state.user_manager.delete_user();
-        if deleted.is_err() {
+        if deleted.is_ok() {
+            if let Some(user_id) = deleted_user {
+                state.login_throttle.forget(&user_id);
+            }
+        } else {
             // Do not leave a half-torn-down active User if removal failed.
             state.end_session();
         }
@@ -616,6 +659,26 @@ fn get_item_password_strength_impl(
 #[tauri::command]
 pub fn get_password_strength(password: String) -> Result<Entropy, String> {
     Ok(zxcvbn(&password, &[]).into())
+}
+
+/// Pre-auth master-password meter for registration. It evaluates the
+/// candidate against the same policy the core enforces and returns no secret;
+/// it needs no session and is advisory - `register_user` is authoritative.
+#[tauri::command]
+pub fn check_master_password(name: String, password: String) -> MasterPasswordEvaluation {
+    password_policy::evaluate(&name, &password)
+}
+
+/// Pre-auth throttle status for the selected profile, so the login screen can
+/// disable submit and show the retry window before a doomed attempt.
+#[tauri::command]
+pub fn get_login_throttle(
+    state: AppState,
+    id: String,
+) -> Result<LoginThrottleView, String> {
+    let user_id: UserId = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
+    let state = state.lock().map_err(|e| e.to_string())?;
+    Ok(state.login_throttle.status(&user_id))
 }
 
 /// Flush a specific vault's unsaved changes to disk.
@@ -970,10 +1033,15 @@ mod tests {
         AccountData, ItemId, NoteData, SECRET_FIELD_PASSWORD, VaultId,
     };
     use crate::session::{SessionError, ABSOLUTE_LIFETIME, IDLE_TIMEOUT};
+    use crate::login_throttle::LoginThrottle;
     use crate::user_manager::UserManager;
     use crate::vault_manager::VaultManager;
     use std::path::PathBuf;
     use std::time::Duration;
+
+    const ALICE_PW: &str = "Marmalade-Quartz-Falcon-91";
+    const BOB_PW: &str = "Copper-Meadow-Falcon-82";
+    const CAROL_PW: &str = "Violet-Lantern-Quartz-49";
 
     struct Fixture {
         state: ManagerState,
@@ -1017,10 +1085,10 @@ mod tests {
         let mut users = UserManager::new(dir.clone()).unwrap();
         let mut vaults = VaultManager::new(dir.clone()).unwrap();
 
-        let alice = users.register("Alice".into(), "alice-pw").unwrap();
-        let alice_key = users.login(&alice.id, "alice-pw").unwrap();
+        let alice = users.register("Alice".into(), ALICE_PW).unwrap();
+        let alice_key = users.login(&alice.id, ALICE_PW).unwrap();
         let alice_vault = vaults
-            .create_vault("Alice's vault".into(), "#111111".into(), "alice-pw", &alice_key)
+            .create_vault("Alice's vault".into(), "#111111".into(), ALICE_PW, &alice_key)
             .unwrap();
         users.add_vault_to_user(alice_vault.id).unwrap();
         let item = vaults
@@ -1046,10 +1114,10 @@ mod tests {
         // Registering Bob makes him the active User. Alice's vault stays
         // unlocked in the manager, which is exactly what the ownership
         // predicate must catch.
-        let bob = users.register("Bob".into(), "bob-pw").unwrap();
-        let bob_key = users.login(&bob.id, "bob-pw").unwrap();
+        let bob = users.register("Bob".into(), BOB_PW).unwrap();
+        let bob_key = users.login(&bob.id, BOB_PW).unwrap();
         let bob_vault = vaults
-            .create_vault("Bob's vault".into(), "#222222".into(), "bob-pw", &bob_key)
+            .create_vault("Bob's vault".into(), "#222222".into(), BOB_PW, &bob_key)
             .unwrap();
         users.add_vault_to_user(bob_vault.id).unwrap();
 
@@ -1080,9 +1148,10 @@ mod tests {
             state: ManagerState {
                 vault_manager: vaults,
                 user_manager: users,
-                master_password: Some("bob-pw".into()),
+                master_password: Some(BOB_PW.into()),
                 secret_key: Some(bob_key),
                 session,
+                login_throttle: LoginThrottle::new(dir.clone()),
             },
             dir,
             alice_id: alice.id,
@@ -1226,7 +1295,7 @@ mod tests {
         let alice_vaults = login_user_impl(
             &mut fixture.state,
             &fixture.alice_id.to_string(),
-            "alice-pw".into(),
+            ALICE_PW.into(),
         )
         .unwrap();
 
@@ -1250,7 +1319,7 @@ mod tests {
         // Credentials were replaced, not merely shadowed.
         assert_eq!(
             fixture.state.master_password.as_deref(),
-            Some("alice-pw")
+            Some(ALICE_PW)
         );
         assert_ne!(fixture.state.secret_key.as_ref(), Some(&bob_key));
         assert_eq!(
@@ -1262,7 +1331,7 @@ mod tests {
 
         // Registering Carol must also end Alice's session.
         let carol_vaults =
-            register_user_impl(&mut fixture.state, "Carol".into(), "carol-pw".into()).unwrap();
+            register_user_impl(&mut fixture.state, "Carol".into(), CAROL_PW.into()).unwrap();
         assert!(
             matches!(
                 fixture.state.vault_manager.get_vault(fixture.alice_vault),
@@ -1280,7 +1349,7 @@ mod tests {
         assert!(carol_vaults.iter().all(|v| carol.vault_ids.contains(&v.id)));
         assert_eq!(
             fixture.state.master_password.as_deref(),
-            Some("carol-pw")
+            Some(CAROL_PW)
         );
         assert_eq!(get_unlocked_vaults_impl(&fixture.state).unwrap().len(), 1);
     }
@@ -1442,7 +1511,7 @@ mod tests {
         login_user_impl(
             &mut fixture.state,
             &fixture.bob_id.to_string(),
-            "bob-pw".into(),
+            BOB_PW.into(),
         )
         .unwrap();
         assert!(fixture.state.require_session().is_ok());
@@ -1475,7 +1544,7 @@ mod tests {
         let result = delete_vault_impl(
             &mut fixture.state,
             &fixture.alice_vault.to_string(),
-            "alice-pw",
+            ALICE_PW,
         );
         assert!(result.is_err());
         assert!(live_vault_path(&fixture.dir, fixture.alice_vault).exists());
@@ -1521,7 +1590,7 @@ mod tests {
         let correct = delete_vault_impl(
             &mut fixture.state,
             &fixture.bob_vault.to_string(),
-            "bob-pw",
+            BOB_PW,
         );
         assert!(correct.is_ok(), "correct master password refused: {correct:?}");
         assert!(!live.exists(), "live vault file was not moved");
@@ -1544,7 +1613,7 @@ mod tests {
         );
     }
 
-    /// rust:uuid-traversal — a non-UUID id is rejected at the command
+    /// rust:uuid-traversal - a non-UUID id is rejected at the command
     /// boundary before any manager or filesystem call.
     #[test]
     fn rust_uuid_traversal_rejects_non_uuid_ids() {
@@ -1552,7 +1621,7 @@ mod tests {
 
         assert!(get_vault_by_id_impl(&fixture.state, "../x").is_err());
         assert!(get_item_by_id_impl(&fixture.state, "..%2f").is_err());
-        assert!(delete_vault_impl(&mut fixture.state, "../../x", "bob-pw").is_err());
+        assert!(delete_vault_impl(&mut fixture.state, "../../x", BOB_PW).is_err());
         assert!(
             !fixture
                 .dir
@@ -1560,6 +1629,184 @@ mod tests {
                 .read_dir()
                 .unwrap()
                 .any(|entry| entry.unwrap().file_name() == "x")
+        );
+    }
+
+    /// rust:password-policy - a short or guessable registration is rejected
+    /// before the teardown, so no profile is created and the current User
+    /// stays logged in with the same credentials.
+    #[test]
+    fn rust_password_policy_weak_registration_keeps_the_current_session() {
+        let mut fixture = build_fixture();
+        let before = fixture.state.user_manager.get_users().unwrap().len();
+        let active_before = fixture.state.user_manager.active_user_id;
+        let password_before = fixture.state.master_password.clone();
+
+        let short = register_user_impl(&mut fixture.state, "Weak".into(), "short7!".into());
+        let message = short.expect_err("a seven-character password was accepted");
+        assert!(message.contains("at least 12"), "unexpected error: {message}");
+
+        let common =
+            register_user_impl(&mut fixture.state, "Weak".into(), "lockrlockrlockr".into());
+        assert!(
+            common.is_err(),
+            "a product-name password was accepted at registration"
+        );
+
+        assert_eq!(
+            fixture.state.user_manager.get_users().unwrap().len(),
+            before,
+            "a rejected registration created a profile"
+        );
+        assert_eq!(
+            fixture.state.user_manager.active_user_id, active_before,
+            "a rejected registration ended the current session"
+        );
+        assert_eq!(
+            fixture.state.master_password, password_before,
+            "a rejected registration cleared the cached credentials"
+        );
+        assert!(
+            fixture.state.require_session().is_ok(),
+            "a rejected registration ended the session clock"
+        );
+        assert!(
+            fixture
+                .state
+                .vault_manager
+                .get_vault(fixture.bob_vault)
+                .is_ok(),
+            "a rejected registration locked the current User's vault"
+        );
+    }
+
+    /// rust:password-policy - a strong registration still creates the profile
+    /// and starts the session.
+    #[test]
+    fn rust_password_policy_accepts_a_strong_registration() {
+        let mut fixture = build_fixture();
+        let before = fixture.state.user_manager.get_users().unwrap().len();
+
+        let vaults = register_user_impl(&mut fixture.state, "Carol".into(), CAROL_PW.into())
+            .expect("a strong registration was rejected");
+
+        assert_eq!(
+            fixture.state.user_manager.get_users().unwrap().len(),
+            before + 1
+        );
+        assert_eq!(vaults.len(), 1);
+        assert!(fixture.state.require_session().is_ok());
+    }
+
+    /// rust:login-rate-limit - the fifth consecutive failure locks the User,
+    /// and a locked attempt is rejected before Argon2 even when the password
+    /// is correct. The prior session is still torn down by G4's profile-switch
+    /// policy.
+    #[test]
+    fn rust_login_rate_limit_locks_after_the_threshold() {
+        let mut fixture = build_fixture();
+        let wrong = "Totally-Wrong-Password-1";
+
+        for attempt in 1..crate::login_throttle::MAX_FAILED_ATTEMPTS {
+            let error = login_user_impl(
+                &mut fixture.state,
+                &fixture.bob_id.to_string(),
+                wrong.into(),
+            )
+            .expect_err("a wrong password unlocked the vault");
+            assert!(
+                !error.contains("Too many"),
+                "attempt {attempt} locked before the threshold"
+            );
+        }
+
+        let threshold = login_user_impl(
+            &mut fixture.state,
+            &fixture.bob_id.to_string(),
+            wrong.into(),
+        )
+        .expect_err("the threshold attempt unexpectedly succeeded");
+        assert_eq!(
+            threshold,
+            crate::login_throttle::throttled_message(
+                crate::login_throttle::BASE_LOCKOUT_SECS
+            ),
+            "the fifth failure did not return the exact throttle message"
+        );
+
+        let now = crate::login_throttle::now_epoch_secs();
+        assert!(
+            fixture
+                .state
+                .login_throttle
+                .status_at(&fixture.bob_id, now)
+                .locked
+        );
+
+        let locked_even_with_correct = login_user_impl(
+            &mut fixture.state,
+            &fixture.bob_id.to_string(),
+            BOB_PW.into(),
+        )
+        .expect_err("a locked User logged in");
+        assert!(
+            locked_even_with_correct.contains("Too many"),
+            "a locked attempt did not fail with the throttle error: {locked_even_with_correct}"
+        );
+        assert!(
+            fixture.state.master_password.is_none(),
+            "the failed profile switch left credentials cached"
+        );
+    }
+
+    /// rust:login-rate-limit - a successful login clears the counter, so the
+    /// next run of failures needs the full threshold again.
+    #[test]
+    fn rust_login_rate_limit_success_resets_the_counter() {
+        let mut fixture = build_fixture();
+        let wrong = "Totally-Wrong-Password-1";
+
+        for _ in 0..(crate::login_throttle::MAX_FAILED_ATTEMPTS - 1) {
+            let _ = login_user_impl(
+                &mut fixture.state,
+                &fixture.bob_id.to_string(),
+                wrong.into(),
+            );
+        }
+
+        let vaults = login_user_impl(
+            &mut fixture.state,
+            &fixture.bob_id.to_string(),
+            BOB_PW.into(),
+        )
+        .expect("the correct password did not unlock the vault");
+        assert_eq!(vaults.len(), 1);
+
+        let now = crate::login_throttle::now_epoch_secs();
+        assert!(
+            !fixture
+                .state
+                .login_throttle
+                .status_at(&fixture.bob_id, now)
+                .locked
+        );
+
+        // Four fresh failures stay below the threshold: the counter really
+        // was reset rather than merely unlocked.
+        for _ in 0..(crate::login_throttle::MAX_FAILED_ATTEMPTS - 1) {
+            let _ = login_user_impl(
+                &mut fixture.state,
+                &fixture.bob_id.to_string(),
+                wrong.into(),
+            );
+        }
+        assert!(
+            !fixture
+                .state
+                .login_throttle
+                .status_at(&fixture.bob_id, now)
+                .locked,
+            "the failure counter survived a successful login"
         );
     }
 }

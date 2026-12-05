@@ -19,13 +19,13 @@ fn temp_dir() -> std::path::PathBuf {
 fn rust_password_verbatim_preserves_spaces() {
     let dir = temp_dir();
     let mut manager = UserManager::new(dir.clone()).expect("manager initializes");
-    let password = "  spaced pass  ";
+    let password = "  Marmalade-Quartz-Falcon-91  ";
 
     let user = manager
         .register("Verbatim".into(), password)
         .expect("registration succeeds");
 
-    let trimmed = manager.login(&user.id, "spaced pass");
+    let trimmed = manager.login(&user.id, "Marmalade-Quartz-Falcon-91");
     assert!(
         matches!(trimmed, Err(VaultError::AuthenticationFailed)),
         "a trimmed password unlocked the vault"

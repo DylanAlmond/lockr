@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import type { User, Vault } from '../types';
+import type { LoginThrottleStatus, MasterPasswordEvaluation, User, Vault } from '../types';
 import { useRouter } from 'vue-router';
 import { invoke } from '../util/ipc';
 import { clearSensitiveState } from '../stores/appStore';
@@ -39,6 +39,35 @@ export function useUser() {
     }
   }
 
+  /**
+   * Advisory pre-submit meter for the registration screen. The core's
+   * `register_user` re-evaluates the same policy and is authoritative.
+   */
+  async function checkMasterPassword(
+    name: string,
+    password: string
+  ): Promise<MasterPasswordEvaluation | null> {
+    try {
+      return await invoke<MasterPasswordEvaluation>('check_master_password', { name, password });
+    } catch {
+      // The meter is advisory; a transient failure must not block the form.
+      return null;
+    }
+  }
+
+  /**
+   * The selected profile's login lockout state. Pre-auth and non-secret: it
+   * lets the screen disable submit and show the retry window before an
+   * attempt that the core would reject anyway.
+   */
+  async function getLoginThrottle(id: string): Promise<LoginThrottleStatus | null> {
+    try {
+      return await invoke<LoginThrottleStatus>('get_login_throttle', { id });
+    } catch {
+      return null;
+    }
+  }
+
   async function login(id: string, masterPassword: string): Promise<Vault[] | null> {
     isLoading.value = true;
     error.value = null;
@@ -53,9 +82,10 @@ export function useUser() {
       error.value = String(e);
       // The core ended any prior session before checking these credentials.
       // Do not leave the renderer pointing at a session that no longer exists.
+      // Keep the selected profile so the lockout state can be shown for it.
       user.value = null;
       clearSensitiveState();
-      await router.replace('/auth');
+      await router.replace({ path: '/auth', query: { user: id } });
       return null;
     } finally {
       isLoading.value = false;
@@ -157,6 +187,8 @@ export function useUser() {
     error,
     getUsers,
     register,
+    checkMasterPassword,
+    getLoginThrottle,
     login,
     logout,
     handleSessionExpired,

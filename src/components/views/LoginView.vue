@@ -1,34 +1,117 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from '../../components/ui/Button.vue';
 import Input from '../../components/ui/Input.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { LockOpen, Plus } from '@lucide/vue';
-import { User } from '../../types/index.ts';
+import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 
-const { login, getUsers } = useUser();
+const { login, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
 const router = useRouter();
 
 const masterPassword = ref('');
 const error = ref('');
 const isLoading = ref(false);
+const throttle = ref<LoginThrottleStatus | null>(null);
+let throttleTimer: number | null = null;
+let throttleSequence = 0;
+
+const isThrottled = computed(() => !!throttle.value?.locked);
+// The one renderer-owned pre-submit countdown template. A throttled login
+// response is displayed from the backend's `message` field instead.
+const preSubmitThrottleMessage = computed(() =>
+  throttle.value
+    ? `Too many failed attempts. Try again in ${throttle.value.retryAfterSecs} seconds.`
+    : ''
+);
 
 const availableUsers = ref<User[]>([]);
 const selectedUser = ref<User | null>(null);
 
-const hasUser = computed(() => {
-  error.value = '';
-  return !!selectedUser.value;
-});
+const hasUser = computed(() => !!selectedUser.value);
 
 const scrollContainer = ref<HTMLElement | null>(null);
 
 onMounted(async () => {
   availableUsers.value = (await getUsers()) || [];
+  applyRouteUser();
 });
+
+onUnmounted(() => {
+  throttleSequence += 1;
+  clearThrottleTimer();
+});
+
+function clearThrottleTimer() {
+  if (throttleTimer !== null) {
+    window.clearInterval(throttleTimer);
+    throttleTimer = null;
+  }
+}
+
+/**
+ * Apply the core's lockout state. The countdown is display-only; the backend
+ * deadline is authoritative and re-checked on every login attempt.
+ */
+function applyThrottle(status: LoginThrottleStatus | null) {
+  clearThrottleTimer();
+
+  if (!status?.locked || status.retryAfterSecs <= 0) {
+    throttle.value = null;
+    return;
+  }
+
+  throttle.value = { ...status, locked: true };
+  throttleTimer = window.setInterval(() => {
+    if (!throttle.value) {
+      clearThrottleTimer();
+      return;
+    }
+
+    throttle.value = {
+      ...throttle.value,
+      retryAfterSecs: throttle.value.retryAfterSecs - 1
+    };
+
+    if (throttle.value.retryAfterSecs <= 0) {
+      clearThrottleTimer();
+      throttle.value = null;
+      error.value = '';
+    }
+  }, 1000);
+}
+
+async function refreshThrottle() {
+  const sequence = ++throttleSequence;
+  const user = selectedUser.value;
+
+  if (!user) {
+    applyThrottle(null);
+    return;
+  }
+
+  const status = await getLoginThrottle(user.id);
+  if (sequence !== throttleSequence) {
+    return;
+  }
+  applyThrottle(status);
+}
+
+function applyRouteUser() {
+  const userId = route.query.user;
+  if (!userId) {
+    throttleSequence += 1;
+    selectedUser.value = null;
+    applyThrottle(null);
+    return;
+  }
+
+  selectedUser.value = availableUsers.value.find((u) => u.id === userId) || null;
+  void refreshThrottle();
+}
 
 // Translate vertical wheel scroll into horizontal scroll
 function handleWheel(e: WheelEvent) {
@@ -43,10 +126,16 @@ function handleWheel(e: WheelEvent) {
 
 function selectUser(user: User) {
   selectedUser.value = user;
+  error.value = '';
   router.push({ path: '/auth', query: { user: user.id } });
 }
 
 async function handleLogin() {
+  if (isThrottled.value) {
+    error.value = preSubmitThrottleMessage.value;
+    return;
+  }
+
   if (!selectedUser.value || !masterPassword.value) {
     error.value = 'Please select a user and enter a master password.';
     return;
@@ -58,28 +147,27 @@ async function handleLogin() {
   try {
     const vaults = await login(selectedUser.value.id, masterPassword.value);
     if (vaults && vaults.length > 0) {
+      applyThrottle(null);
       router.push('/all-items');
     } else {
-      error.value = 'Failed to unlock vaults. Is the password correct?';
+      await refreshThrottle();
+      error.value =
+        isThrottled.value && throttle.value?.message
+          ? throttle.value.message
+          : 'Failed to unlock vaults. Is the password correct?';
       isLoading.value = false;
     }
-  } catch (e) {
-    error.value = String(e);
+  } catch {
+    await refreshThrottle();
+    error.value =
+      isThrottled.value && throttle.value?.message
+        ? throttle.value.message
+        : 'Failed to unlock vaults. Is the password correct?';
     isLoading.value = false;
   }
 }
 
-watch(
-  () => route.query.user,
-  (userId) => {
-    if (!userId) {
-      selectedUser.value = null;
-      return;
-    }
-    selectedUser.value = availableUsers.value.find((u) => u.id === userId) || null;
-  },
-  { immediate: true }
-);
+watch(() => route.query.user, applyRouteUser, { immediate: true });
 </script>
 
 <template>
@@ -110,12 +198,15 @@ watch(
       type="submit"
       variant="solid"
       :icon-component="LockOpen"
-      :disabled="isLoading || !masterPassword"
+      :disabled="isLoading || !masterPassword || isThrottled"
       fill
     >
       <span v-if="isLoading">Loading...</span>
+      <span v-else-if="isThrottled">Try again in {{ throttle?.retryAfterSecs }}s</span>
       <span v-else>Unlock</span>
     </Button>
+
+    <p v-if="isThrottled && !error" class="error-text">{{ preSubmitThrottleMessage }}</p>
   </form>
 
   <!-- User Selection List -->
