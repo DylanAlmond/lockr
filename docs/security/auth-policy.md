@@ -35,7 +35,7 @@ Only a fresh login starts a new session.
 | Breached-password lookup | Standing deviation — needs a network call, which contradicts the local-first premise (`security-level.md` §4) |
 | MFA / second factor | Standing deviation — the secret key is encrypted under the master password, not independent possession (`security-level.md` §4.1) |
 
-G5 ([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`, review follow-ups `0417228` and `7d75c15`)
+G5 ([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`, review follow-ups `0417228`, `7d75c15` and `61709d4`)
 sets the concrete thresholds and the throttling design. Both controls are enforced in the Rust core;
 the renderer hint and meter are advisory.
 

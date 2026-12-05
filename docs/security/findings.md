@@ -417,7 +417,7 @@ rather than a determined local DoS. The renderer shows one pre-submit countdown 
 both the label and button, derives its text from the ticking remaining seconds, and clears the
 failure when the route returns to the user list.
 Authentication logging is deliberately not part of this fix; G9 owns it.
-**Status:** fixed - `cb5cec2`, review follow-ups `0417228` and `7d75c15`. Pinned by `rust:login-rate-limit`
+**Status:** fixed - `cb5cec2`, review follow-ups `0417228`, `7d75c15` and `61709d4`. Pinned by `rust:login-rate-limit`
 (`login_throttle::tests::{five_failures_lock_then_expire,
 one_failure_after_a_served_lockout_does_not_immediately_relock,
 a_quiet_period_resets_the_consecutive_count, escalation_decays_after_a_long_quiet_period,

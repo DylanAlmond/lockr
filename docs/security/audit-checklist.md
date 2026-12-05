@@ -33,7 +33,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `7d75c15` app code (G5 follow-up head; base `security/staged-remediation`) |
+| Commit | `61709d4` app code (G5 follow-up head; base `security/staged-remediation`) |
 | Date | 2026-12-05 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
@@ -239,3 +239,4 @@ AS6).
 | 2026-12-05 | `cb5cec2` | G5: F-15 and F-18 fixed; rows 6.2.1, 6.2.4, 6.2.11 and 6.3.1 marked fixed; 2.3.2 and 2.4.1 recorded partial after review |
 | 2026-12-05 | `0417228` | G5 review follow-up: consecutive-window reset and escalation decay, `attempt` boundary with locked-verifier test, derived fixture needle, backend rule text, login sequence guard, backend throttle message; totals 41 met / 30 fixed / 13 partial / 15 deviated / 6 n/a / 1 unchecked |
 | 2026-12-05 | `7d75c15` | G5 navigation and throttle-scope follow-up: returning to the picker clears the failure and typed password, a late in-flight result is discarded (a late success logs out), and the throttle is installation-wide with legacy state merged on load; rows 2.4.1 and 6.3.1 reworded, totals unchanged |
+| 2026-12-05 | `61709d4` | G5 review follow-up: the picker shows the installation-wide countdown, the runtime state is a single entry (legacy per-User files are merged and rewritten without profile ids), and the throttle tests cover the picker and the rewritten file; totals unchanged |
