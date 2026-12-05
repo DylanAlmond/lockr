@@ -397,9 +397,9 @@ exponential backoff, persistence file); `commands.rs` `login_user_impl` (uses th
 window and disabled submit). *Pre-fix evidence:* `commands.rs` `login_user`;
 `user_manager.rs:110-132`.
 **Fix:** `login_throttle.rs` keys the counter by `UserId`. Five consecutive failures within a
-15-minute failure window lock that User for 60 seconds. When the lock is served the consecutive count
-resets: a fresh set of five is required before the next lock, which doubles the window (120 s, 240 s,
-480 s) to a 15-minute cap. The escalation level decays after 24 hours without a failure, so a victim
+15-minute failure window lock that User for 5 minutes. When the lock is served the consecutive count
+resets: a fresh set of five is required before the next lock, which doubles the window (10 minutes,
+then the 15-minute cap). The escalation level decays after 24 hours without a failure, so a victim
 is not ratcheted to the cap forever. A successful login clears the counter and level; one User's
 failures cannot lock another. The throttle's `attempt` method owns the order - lock check, then the
 verifier, then record success/failure - so a future login caller cannot bypass it; a test passes a

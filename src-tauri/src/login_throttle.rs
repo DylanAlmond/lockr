@@ -1,9 +1,9 @@
 //! Per-User login throttling (F-15 / ASVS 2.4.1, 6.3.1).
 //!
-//! Five consecutive failures lock that User for 60 seconds. After the lock is
+//! Five consecutive failures lock that User for 5 minutes. After the lock is
 //! served, a fresh set of five failures is required before the next lock, which
-//! doubles the window (120 s, 240 s, 480 s) up to a 15-minute cap. A successful
-//! login clears the counter and level.
+//! doubles the window (10 minutes, then the 15-minute cap). A successful login
+//! clears the counter and level.
 //!
 //! "Consecutive" has a quiet window: a failure more than [`FAILURE_WINDOW_SECS`]
 //! after the previous one starts a new count. The escalation level is kept
@@ -44,7 +44,7 @@ use crate::UserId;
 pub const MAX_FAILED_ATTEMPTS: u32 = 5;
 
 /// First lockout window. Each subsequent lockout doubles this value.
-pub const BASE_LOCKOUT_SECS: u64 = 60;
+pub const BASE_LOCKOUT_SECS: u64 = 5 * 60;
 
 /// Upper bound for the exponential backoff.
 pub const MAX_LOCKOUT_SECS: u64 = 15 * 60;
@@ -392,7 +392,7 @@ mod tests {
     }
 
     // rust:login-rate-limit - the escalation level decays after a long quiet
-    // period, so the first lock returns to 60 seconds rather than the cap.
+    // period, so the first lock returns to 5 minutes rather than the cap.
     #[test]
     fn escalation_decays_after_a_long_quiet_period() {
         let dir = temp_dir();

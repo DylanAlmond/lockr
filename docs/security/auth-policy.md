@@ -63,7 +63,7 @@ password policy is a separate registration gate.
 | Rule | Value |
 |---|---|
 | Threshold | **5 consecutive failures within a 15-minute failure window** for one User |
-| Lockout shape | 60 seconds on the first lockout. When the lock is served the consecutive count resets; a fresh set of five is required before the next lock, which doubles to 120, 240 and 480 seconds, capped at **15 minutes** |
+| Lockout shape | 5 minutes on the first lockout. When the lock is served the consecutive count resets; a fresh set of five is required before the next lock, which doubles to 10 minutes and then the **15-minute cap** |
 | Escalation decay | The escalation level resets after **24 hours without a failure**, so a victim is not ratcheted to the cap forever |
 | Scope | Per User (`UserId`); one User's failures never lock another |
 | Reset | A served lockout and a 15-minute quiet window both reset the consecutive count; a successful login clears the count and the escalation level |

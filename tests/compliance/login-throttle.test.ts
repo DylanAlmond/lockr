@@ -86,7 +86,7 @@ describe('renderer:login-throttle', () => {
 
   it('displays the backend throttle message for a rejected login, not the core error', async () => {
     let loginAttempted = false;
-    const backendMessage = 'Too many failed login attempts. Try again in 60 seconds.';
+    const backendMessage = 'Too many failed login attempts. Try again in 300 seconds.';
 
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === 'get_users') return [ALICE];

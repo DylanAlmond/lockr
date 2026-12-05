@@ -120,7 +120,7 @@ control.
 | `rust:password-policy` | registration with a short, common or product-name password | rejected with a clear policy error; no profile is created and the current session is untouched; a strong passphrase is accepted; the name/product context actually lowers the zxcvbn estimate; backend rule text and the policy error are generated from the same thresholds/context (F-18) |
 | `rust:password-verbatim` | leading/trailing spaces | preserved end to end |
 | `rust:no-rotation` | `User` shape | no expiry field |
-| `rust:login-rate-limit` | repeated failures for one profile | five failures within a 15-minute window lock for 60 s; a served lockout resets the count so one later typo does not re-lock, while five fresh failures do at the next level; a quiet period resets the count; the escalation level decays after 24 h; one User's failures do not lock another; the lockout persists across a fresh manager instance; the deadline unlocks; the cap is bounded; a locked User's verifier is never called (F-15) |
+| `rust:login-rate-limit` | repeated failures for one profile | five failures within a 15-minute window lock for 5 minutes; a served lockout resets the count so one later typo does not re-lock, while five fresh failures do at the next level; a quiet period resets the count; the escalation level decays after 24 h; one User's failures do not lock another; the lockout persists across a fresh manager instance; the deadline unlocks; the cap is bounded; a locked User's verifier is never called (F-15) |
 | `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
@@ -160,7 +160,7 @@ in `security-level.md`.
 | 12.3.2 | No external TLS call exists |
 | 5.4.1 | No export/download feature exists |
 | 7.3.1 / 7.3.2 | The 15-minute idle and 8-hour absolute desktop run: waiting for both real deadlines is impractical in CI, so the values are pinned by fake-timer and aged-clock tests instead |
-| 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 60 s lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
+| 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 5-minute lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
 | 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
 
