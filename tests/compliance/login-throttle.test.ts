@@ -43,6 +43,28 @@ function submitButton(wrapper: ReturnType<typeof mount>) {
   return wrapper.find('button[type="submit"]');
 }
 
+/** The countdown text as actually rendered by the label and the button. */
+function countdownText(wrapper: ReturnType<typeof mount>) {
+  const label = wrapper.find('.error-text').text();
+  const button = submitButton(wrapper).text();
+  return {
+    label,
+    button,
+    labelValue: label.match(/Try again in (.+)\.$/)?.[1] ?? null,
+    buttonValue: button.match(/^Try again in (.+)$/)?.[1] ?? null
+  };
+}
+
+function expectSyncedCountdown(
+  wrapper: ReturnType<typeof mount>,
+  expected: string
+) {
+  const { labelValue, buttonValue } = countdownText(wrapper);
+  expect(labelValue).toBe(expected);
+  expect(buttonValue).toBe(expected);
+  expect(labelValue).toBe(buttonValue);
+}
+
 describe('renderer:login-throttle', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -90,16 +112,18 @@ describe('renderer:login-throttle', () => {
     expect(submitButton(wrapper).attributes('disabled')).toBeUndefined();
   });
 
-  it('displays the throttle message for a rejected login, not the core error', async () => {
+  it('ignores the backend static message for a rejected login and derives the countdown', async () => {
     let loginAttempted = false;
-    const backendMessage =
-      'Too many failed login attempts. Try again in 5 minutes.';
+    // Deliberately stale, as the backend message is computed at rejection time.
+    // The display must use retryAfterSecs and must not show this value.
+    const staleBackendMessage =
+      'Too many failed login attempts. Try again in 34 seconds.';
 
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === 'get_users') return [ALICE];
       if (command === 'get_login_throttle') {
         return loginAttempted
-          ? { locked: true, retryAfterSecs: 300, message: backendMessage }
+          ? { locked: true, retryAfterSecs: 300, message: staleBackendMessage }
           : { locked: false, retryAfterSecs: 0, message: '' };
       }
       if (command === 'login_user') {
@@ -124,10 +148,69 @@ describe('renderer:login-throttle', () => {
       id: 'user-1',
       masterPassword: 'wrong-password'
     });
-    expect(wrapper.text()).toContain(backendMessage);
+    expectSyncedCountdown(wrapper, '5 minutes');
+    expect(wrapper.text()).not.toContain('34 seconds');
     expect(wrapper.text()).not.toContain('Wrong master password');
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
   });
+
+  it('renders one source of truth for the label and button on every tick', async () => {
+    vi.useFakeTimers();
+
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_users') return [ALICE];
+      if (command === 'get_login_throttle') {
+        return {
+          locked: true,
+          retryAfterSecs: 300,
+          message: 'Too many failed login attempts. Try again in 34 seconds.'
+        };
+      }
+      return undefined;
+    });
+
+    const { wrapper } = await mountLogin('/auth?user=user-1');
+    await flushPromises();
+
+    // The label appears immediately for a selected locked profile.
+    expectSyncedCountdown(wrapper, '5 minutes');
+    expect(wrapper.text()).not.toContain('34 seconds');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expectSyncedCountdown(wrapper, '4 minutes 59 seconds');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expectSyncedCountdown(wrapper, '4 minutes 58 seconds');
+  });
+
+  const durationCases: Array<[number, string]> = [
+    [3661, '1 hour 1 minute 1 second'],
+    [61, '1 minute 1 second'],
+    [2, '2 seconds'],
+    [1, '1 second']
+  ];
+
+  it.each(durationCases)(
+    'formats %i remaining seconds as "%s" in both places',
+    async (retryAfterSecs, expected) => {
+      vi.useFakeTimers();
+
+      mockedInvoke.mockImplementation(async (command: string) => {
+        if (command === 'get_users') return [ALICE];
+        if (command === 'get_login_throttle') {
+          return { locked: true, retryAfterSecs, message: '' };
+        }
+        return undefined;
+      });
+
+      const { wrapper } = await mountLogin('/auth?user=user-1');
+      await flushPromises();
+
+      expectSyncedCountdown(wrapper, expected);
+    }
+  );
 
   it('ignores a stale throttle response after a rapid profile switch', async () => {
     const resolvers: Record<string, (value: unknown) => void> = {};

@@ -13,7 +13,7 @@ const STRONG = 'Marmalade-Quartz-Falcon-91';
 const RULES = [
   'At least 12 characters',
   'Strength: Good or better',
-  'Not based on your name or the terms: "lockr", "lockr password manager", "master password"'
+  'Not based on your name, Lockr or "master password"'
 ];
 
 const Blank = defineComponent({

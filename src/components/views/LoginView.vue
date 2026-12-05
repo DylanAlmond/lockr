@@ -21,13 +21,16 @@ let throttleTimer: number | null = null;
 let throttleSequence = 0;
 
 const isThrottled = computed(() => !!throttle.value?.locked);
-// Derive the message from the ticking remaining seconds, not the backend's
-// static message, so the label and the button count down together.
+// One remaining-seconds source for the label and the button. The backend's
+// static `message` is never used for the live countdown; `retryAfterSecs` is
+// decremented by the timer and drives both displays.
+const remainingSeconds = computed(() =>
+  Math.max(0, throttle.value?.retryAfterSecs ?? 0)
+);
+const countdownLabel = computed(() => formatDuration(remainingSeconds.value));
 const preSubmitThrottleMessage = computed(() =>
-  throttle.value
-    ? `Too many failed login attempts. Try again in ${formatDuration(
-        throttle.value.retryAfterSecs
-      )}.`
+  isThrottled.value
+    ? `Too many failed login attempts. Try again in ${countdownLabel.value}.`
     : ''
 );
 const visibleError = computed(() =>
@@ -138,7 +141,7 @@ function selectUser(user: User) {
 
 async function handleLogin() {
   if (isThrottled.value) {
-    error.value = preSubmitThrottleMessage.value;
+    // The label already renders the ticking countdown for this status.
     return;
   }
 
@@ -157,18 +160,17 @@ async function handleLogin() {
       router.push('/all-items');
     } else {
       await refreshThrottle();
-      error.value =
-        isThrottled.value && throttle.value?.message
-          ? throttle.value.message
-          : 'Failed to unlock vaults. Is the password correct?';
+      // While locked, `visibleError` renders the derived countdown instead.
+      error.value = isThrottled.value
+        ? ''
+        : 'Failed to unlock vaults. Is the password correct?';
       isLoading.value = false;
     }
   } catch {
     await refreshThrottle();
-    error.value =
-      isThrottled.value && throttle.value?.message
-        ? throttle.value.message
-        : 'Failed to unlock vaults. Is the password correct?';
+    error.value = isThrottled.value
+      ? ''
+      : 'Failed to unlock vaults. Is the password correct?';
     isLoading.value = false;
   }
 }
@@ -208,9 +210,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
       fill
     >
       <span v-if="isLoading">Loading...</span>
-      <span v-else-if="isThrottled"
-        >Try again in {{ formatDuration(throttle?.retryAfterSecs ?? 0) }}</span
-      >
+      <span v-else-if="isThrottled">Try again in {{ countdownLabel }}</span>
       <span v-else>Unlock</span>
     </Button>
   </form>

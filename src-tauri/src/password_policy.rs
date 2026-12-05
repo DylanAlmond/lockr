@@ -55,23 +55,20 @@ pub struct MasterPasswordEvaluation {
     pub minimum_score: u8,
     pub warning: Option<String>,
     pub suggestions: Vec<String>,
-    /// Rule text and per-rule state rendered by the registration screen. It is
-    /// generated from the same constants and context list the core enforces,
-    /// so the UI cannot silently disagree with them.
+    /// Rule text and per-rule state rendered by the registration screen. The
+    /// thresholds and context list come from the same constants the core
+    /// enforces (the context row is a concise summary), so the UI cannot
+    /// silently disagree with the policy.
     pub rules: Vec<MasterPasswordRule>,
     /// The policy error for a rejected candidate; empty when acceptable.
     pub error_message: String,
 }
 
-/// Rule text for the registration screen, generated from the enforcement
-/// constants and [`PRODUCT_CONTEXT`]. Each row carries whether it is met so
-/// the UI can render a per-rule indicator.
+/// Rule text for the registration screen. The thresholds come from the same
+/// enforcement constants, and the context row is a concise summary of
+/// [`PRODUCT_CONTEXT`] (the full list still drives enforcement). Each row
+/// carries whether it is met so the UI can render a per-rule indicator.
 pub fn rules(length_ok: bool, strength_ok: bool, context_ok: bool) -> Vec<MasterPasswordRule> {
-    let terms = PRODUCT_CONTEXT
-        .iter()
-        .map(|term| format!("\"{term}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
     vec![
         MasterPasswordRule {
             text: format!("At least {} characters", MIN_MASTER_PASSWORD_CHARS),
@@ -85,7 +82,10 @@ pub fn rules(length_ok: bool, strength_ok: bool, context_ok: bool) -> Vec<Master
             met: strength_ok,
         },
         MasterPasswordRule {
-            text: format!("Not based on your name or the terms: {terms}"),
+            // A short user-facing summary of `PRODUCT_CONTEXT`. The full list
+            // is still what `is_context_free` and `context_words` enforce; the
+            // row stays short so it wraps cleanly in the registration panel.
+            text: "Not based on your name, Lockr or \"master password\"".to_string(),
             met: context_ok,
         },
     ]
@@ -321,8 +321,10 @@ mod tests {
         assert!(rules.iter().all(|rule| rule.met));
         assert!(text.contains(&MIN_MASTER_PASSWORD_CHARS.to_string()));
         assert!(text.contains(strength_label(MIN_MASTER_PASSWORD_SCORE)));
-        for product in PRODUCT_CONTEXT {
-            assert!(text.contains(product), "rule text omits {product}");
-        }
+        // The context row is a concise summary; enforcement still uses every
+        // entry in `PRODUCT_CONTEXT` (pinned by the context-list test).
+        assert!(text.contains("Not based on your name"));
+        assert!(text.contains("Lockr"));
+        assert!(text.contains("\"master password\""));
     }
 }

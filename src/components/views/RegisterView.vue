@@ -152,6 +152,8 @@ async function handleRegister() {
   box-sizing: border-box;
   align-self: stretch;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
   background: var(--color-hover);
@@ -168,6 +170,7 @@ async function handleRegister() {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -178,9 +181,14 @@ async function handleRegister() {
   display: flex;
   align-items: flex-start;
   gap: 0.4rem;
+  min-width: 0;
+  /* The app-wide `* { flex-shrink: 0 }` would otherwise keep the row at its
+     content width and defeat the wrapping rules. */
+  flex-shrink: 1;
 }
 
 .password-policy__rules li span {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -204,7 +212,6 @@ async function handleRegister() {
   margin: 0.5rem 0 0;
   font-size: 0.875rem;
   font-weight: 500;
-  white-space: nowrap;
 }
 
 .password-strength--0,
