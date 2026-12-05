@@ -16,8 +16,8 @@ Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), a
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
-F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20. The remaining
-groups' findings are pending their sweeps.
+F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed
+F-15 and F-18. The remaining groups' findings are pending their sweeps.
 
 ---
 
@@ -391,9 +391,27 @@ Rule broken: 2.4.1, 6.3.1
 `login_user` has no attempt counter, delay, lockout or audit entry. Argon2id makes each guess
 expensive, which is the only brake; a local attacker can retry indefinitely and nothing records it.
 
-**Evidence:** `commands.rs` `login_user`; `user_manager.rs:110-132`.
-**Fix:** a counter with backoff, plus an auth log (group 7).
-**Status:** open.
+**Evidence (post-fix):** `src-tauri/src/login_throttle.rs` (per-User counter, exponential backoff,
+persistence file); `commands.rs` `login_user_impl` (lockout check before the Argon2 verifier,
+failure recording and success reset); `src/components/views/LoginView.vue` and
+`src/composables/useUser.ts` (retry window and disabled submit). *Pre-fix evidence:*
+`commands.rs` `login_user`; `user_manager.rs:110-132`.
+**Fix:** `login_throttle.rs` keys the counter by `UserId`. Five consecutive failures lock that User
+for 60 seconds; each later lockout doubles (120 s, 240 s, 480 s) to a 15-minute cap. A successful
+login clears the counter and level, one User's failures cannot lock another, and a locked attempt is
+rejected before the expensive Argon2 derivation. A throttled attempt still runs G4's prior-session
+teardown, so a failed profile switch never leaves the previous User unlocked. State persists across
+restart in `login-throttle.state` under the app data directory; it contains only profile ids, failure
+counts and an epoch-second deadline - no password, key or vault data. The unlock condition is the
+wall clock reaching that deadline. The renderer shows a generic retry window and disables submit
+while locked. Authentication logging is deliberately not part of this fix; G9 owns it.
+**Status:** fixed - `cb5cec2`. Pinned by `rust:login-rate-limit`
+(`login_throttle::tests::{five_failures_lock_then_expire, lockouts_escalate_after_the_first_window,
+success_resets_the_counter, failures_are_isolated_by_user, lockout_persists_across_restart,
+corrupt_state_file_starts_clean, lockout_duration_is_capped}`,
+`commands::tests::{rust_login_rate_limit_locks_after_the_threshold,
+rust_login_rate_limit_success_resets_the_counter}`) and `renderer:login-throttle`
+(`tests/compliance/login-throttle.test.ts`).
 
 ### F-16 — Validation and authorisation rules are undocumented · P3
 
@@ -454,10 +472,27 @@ words are not penalised even where the meter does run.
 The master password is the only factor protecting the vault, so a weak one is a weak vault regardless
 of Argon2id. The KDF raises the cost per guess; it does not make a guessable password unguessable.
 
-**Evidence:** `commands.rs` `register_user`; `commands.rs:330`;
-`RegisterView.vue:27`; no strength call on the registration path.
-**Fix:** enforce a minimum length and a strength floor at registration, pass product/context words to
-zxcvbn. **Status:** open.
+**Evidence (post-fix):** `src-tauri/src/password_policy.rs` (12-character minimum, zxcvbn score 3
+floor, name and product context); `commands.rs` `register_user_impl` (policy check before the
+session teardown) and `check_master_password` (pre-auth meter); `user_manager.rs` `register`
+(second enforcement point); `src/components/views/RegisterView.vue` (rules, score and disabled
+submit). *Pre-fix evidence:* `commands.rs` `register_user`; `commands.rs:330`; `RegisterView.vue:27`;
+no strength call on the registration path.
+**Fix:** `password_policy::ensure_master_password` requires at least 12 characters and a zxcvbn score
+of 3 (of 4). zxcvbn's user-input list is the User's name plus `lockr`, `lockr password manager` and
+`master password`; the candidate password is not passed as user input. Both `register_user_impl` and
+`UserManager::register` enforce the policy in Rust, and `register_user_impl` validates before
+`end_session()` so a policy failure leaves the current User logged in. The rejection names only the
+failed rule, never the candidate. The pre-auth `check_master_password` command drives the
+registration hint; the existing item strength path (`get_password_strength`,
+`get_item_password_strength`) is unchanged.
+**Status:** fixed - `cb5cec2`. Pinned by `rust:password-policy`
+(`password_policy::tests::{rejects_a_password_below_the_minimum_length,
+rejects_common_and_product_passwords, accepts_a_strong_passphrase, context_words_lower_the_score,
+context_list_contains_product_terms_and_not_the_password}`,
+`commands::tests::{rust_password_policy_weak_registration_keeps_the_current_session,
+rust_password_policy_accepts_a_strong_registration}`) and `renderer:password-policy`
+(`tests/compliance/password-policy.test.ts`).
 
 ### F-19 — No idle or absolute session timeout · P2
 
@@ -509,8 +544,9 @@ session lifetime. Without it, F-18 and F-19 cannot be judged as defects rather t
 lock trigger, the 15-minute idle and 8-hour absolute lifetimes with justification, activity
 semantics (including read commands), the OS sleep/lock decision and its revisit trigger, and the
 explicit non-claims.
-**Status:** fixed — `4197403`. Documentation, cited by checklist rows 6.1.1 and 7.1.1; the remaining
-password/session *code* gaps stay with F-15 and F-18 in G5.
+**Status:** fixed — `4197403`. Documentation, cited by checklist rows 6.1.1 and 7.1.1. G5
+(`cb5cec2`) replaced the master-password deferral in §2 with the enforced policy and throttle
+semantics, and F-15/F-18 own the code that closes those gaps.
 
 ### Two standing deviations, not new findings
 
@@ -741,11 +777,12 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 21 fixed, 11 partial,
-26 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+All seven sweep groups are recorded. Totals across 106 rows: **41 met, 31 fixed, 11 partial,
+16 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
 findings that were fix-specified: F-01–F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
-F-21 (upload limits).
+F-21 (upload limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18
+(master-password policy).
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is

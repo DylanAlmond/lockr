@@ -18,7 +18,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `c675cf2` — a claim is valid only for the commit it names |
+| **Pinned to** | commit `cb5cec2` — a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -57,11 +57,11 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 41 met, 26 fixed, 11 partial, 21 deviated, 6 not applicable, 1
+Across **106 checklist rows**: 41 met, 31 fixed, 11 partial, 16 deviated, 6 not applicable, 1
 unobservable (installer signing, which needs a signed release artefact). G2 has closed the six
 Group 1 findings that were fix-specified: F-01–F-04, F-06 and F-07. G3 has closed F-09 (stored icon
 values) and F-21 (upload limits). G4 has closed F-13 (profile switch), F-19 (session timeouts) and
-F-20 (auth policy).
+F-20 (auth policy). G5 has closed F-15 (login throttling) and F-18 (master-password policy).
 
 The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
 CVSS:
@@ -70,7 +70,7 @@ CVSS:
 |---|---|---|
 | **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (fixed in G1) |
 | **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09 (fixed in G3), F-12 (fixed in G1), F-30 (fixed in G1) |
-| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10, F-11, F-13 (fixed in G4), F-15, F-18, F-19 (fixed in G4), F-28 |
+| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10, F-11, F-13 (fixed in G4), F-15 (fixed in G5), F-18 (fixed in G5), F-19 (fixed in G4), F-28 |
 | **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17, F-20–F-27 (F-20 fixed in G4, F-21 fixed in G3), F-29 |
 
 The four that mattered most at audit close:
@@ -98,6 +98,13 @@ audit found no live cross-site-scripting path, which is why the missing CSP is P
 prior session before adopting new credentials; 15 minutes without an authenticated command, or
 8 hours from login, does the same; an expired session cannot be refreshed by renderer activity. See
 `auth-policy.md`.
+
+**Credential gates:** registration now requires at least 12 characters and a zxcvbn score of 3 (of
+4), with the User's name and product terms as user inputs; the Rust core is the enforcement point.
+Five consecutive login failures lock that User for 60 seconds, doubling to a 15-minute cap, persisted
+across restart in a non-secret counter file. A locked attempt is rejected before Argon2, and a
+successful login clears the counter. The renderer shows the retry window and disables submit, but it
+is advisory. See `auth-policy.md` §2.
 
 Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
 
@@ -148,3 +155,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-04 | `4197403` | G4: F-13, F-19 and F-20 fixed; checklist totals 41 met, 26 fixed, 11 partial, 21 deviated, 6 n/a, 1 unobservable; session bounds added to §4 |
 | 2026-12-04 | `a528a70` | G4 follow-up: renderer interaction reported to the core via throttled `touch_session`; no status change |
 | 2026-12-04 | `c675cf2` | G4 review follow-up: core expiry monitor, fetch-only renderer policy, Lock now `lock_vault` call site, failed-login teardown, unified command session boundary, strengthened tests; no status change |
+| 2026-12-05 | `cb5cec2` | G5: F-15 and F-18 fixed; checklist totals 41 met, 31 fixed, 11 partial, 16 deviated, 6 n/a, 1 unobservable; credential gates added to §4 |

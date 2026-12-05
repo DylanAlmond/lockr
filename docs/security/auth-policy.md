@@ -1,7 +1,9 @@
 # Authentication and session policy
 
 Decision record for [#106](https://github.com/DylanAlmond/lockr/issues/106), part of the staged
-remediation of [#101](https://github.com/DylanAlmond/lockr/issues/101).
+remediation of [#101](https://github.com/DylanAlmond/lockr/issues/101). Extended by G5
+([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`) with the enforced
+master-password policy and login throttle.
 
 This is the written policy behind findings F-18, F-19 and F-20. It states what Lockr does **now**
 and, where a control is deliberately deferred, which group owns it. It is not a claim that a
@@ -28,17 +30,52 @@ Only a fresh login starts a new session.
 | The exact password string is used for the KDF | Enforced — no trimming or case folding (`rust:password-verbatim`) |
 | Passwords are entered in `type=password` inputs | Enforced (`static:source-password-inputs`) |
 | No forced periodic rotation | Enforced (`rust:no-rotation`) |
-| Minimum length / strength floor at registration | **Deferred to G5** ([#107](https://github.com/DylanAlmond/lockr/issues/107)); registration currently accepts any non-empty password (F-18) |
-| Login throttling / attempt backoff | **Deferred to G5** (F-15) |
+| Minimum length / strength floor at registration | **Enforced** - at least 12 characters and a zxcvbn score of 3 (of 4); the Rust core is the enforcement point (F-18, `rust:password-policy`) |
+| Login throttling / attempt backoff | **Enforced** - per-User failure counter with exponential lockout, persisted across restart (F-15, `rust:login-rate-limit`) |
 | Breached-password lookup | Standing deviation — needs a network call, which contradicts the local-first premise (`security-level.md` §4) |
 | MFA / second factor | Standing deviation — the secret key is encrypted under the master password, not independent possession (`security-level.md` §4.1) |
 
-G5 owns the concrete strength thresholds and the throttling design. Until it lands, Lockr does not
-claim a password-strength or anti-automation control; Argon2id only raises the cost per guess.
+G5 ([#107](https://github.com/DylanAlmond/lockr/issues/107), `cb5cec2`) sets the concrete thresholds
+and the throttling design. Both controls are enforced in the Rust core; the renderer hint and meter
+are advisory.
 
 The master password and decrypted 32-byte secret key are cached in `ManagerState` so that additional
 vaults can be unlocked without re-entry. They are never written to disk, never cross IPC, and are
 `zeroize`d when the session ends.
+
+### 2.1 Password strength at registration
+
+| Rule | Value |
+|---|---|
+| Minimum length | **12 characters** (ASVS 6.2.1 requires 8 and recommends 15; 12 is above the minimum, supports multi-word passphrases, and stays practical) |
+| Strength floor | **zxcvbn score 3 of 4** |
+| Context words passed to zxcvbn | the User's name, `lockr`, `lockr password manager`, `master password` |
+| Candidate password as a zxcvbn user input | **No** - it is the value being scored, not context |
+| Enforcement point | `password_policy::ensure_master_password` in `register_user_impl` and `UserManager::register` |
+| UI | `RegisterView` shows the rules and the score before submit; `check_master_password` is a pre-auth, advisory command |
+| Failure behaviour | The core returns a message naming the failed rule and no part of the password. Validation runs **before** `end_session()`, so a rejected registration leaves the current User logged in |
+
+`get_password_strength` (item editors) is unchanged and still uses no user-input list; the master
+password policy is a separate registration gate.
+
+### 2.2 Login throttling
+
+| Rule | Value |
+|---|---|
+| Threshold | **5 consecutive failures** for one User |
+| Lockout shape | 60 seconds on the first lockout, doubling to 120, 240 and 480 seconds, capped at **15 minutes** |
+| Scope | Per User (`UserId`); one User's failures never lock another |
+| Reset | A successful login clears the failure count and the escalation level |
+| Persistence | `login-throttle.state` in the app data directory, across restart. It contains only profile ids, failure counts and an epoch-second deadline - no password, key or vault data |
+| Unlock condition | The wall clock reaches the recorded deadline. A forward clock jump can shorten a lockout and a backward jump can lengthen it; this is a local, non-secret counter, not a boundary against an attacker who already has the filesystem |
+| Cheap rejection | A locked attempt is refused **before** the Argon2 verifier runs |
+| Session effect | A login attempt still ends the prior session first (G4): a profile switch that does not succeed must not leave the previous User unlocked. A throttled attempt is no exception |
+| Renderer | `LoginView` shows a generic retry window and disables submit while locked; the core re-checks the deadline on every attempt |
+| Logging | Deliberately absent here; G9 owns the authentication log |
+
+The counter file is not a security boundary. A local attacker who can delete or rewrite it already
+has the encrypted vault and can attack it offline; the throttle raises the cost of the interactive,
+renderer-driven guessing path that F-15 describes.
 
 ## 3. Lock triggers
 
@@ -46,7 +83,7 @@ vaults can be unlocked without re-entry. They are never written to disk, never c
 |---|---|
 | **Lock now** (sidebar menu) | Flushes pending edits, calls `lock_vault(None)` to lock every vault through the real command, then runs the logout teardown and routes to `/auth` so the cached credentials do not survive |
 | **Logout** (sidebar, session menu) | Full teardown: flush the active User's dirty vaults, lock every vault, zeroize the cached password and secret key, clear the active User, end the clock |
-| **Switching User** (`login_user`, `register_user`) | The prior session is ended with the same teardown **before** the new credentials are adopted (F-13). A failed login leaves no session rather than the previous one |
+| **Switching User** (`login_user`, `register_user`) | The prior session is ended with the same teardown **before** the new credentials are adopted (F-13). A failed or throttled login leaves no session rather than the previous one; a weak registration is rejected before the teardown and leaves the current session intact (F-18) |
 | **Profile deletion** (`delete_user`) | Credentials and vaults are dropped, the session clock ends and the profile file is removed. There is deliberately no flush: the data is being deleted |
 | **Idle timeout** | 15 minutes without an authenticated command or reported interaction. The core's 5-second monitor tears the session down without waiting for a command; the renderer's timer calls logout proactively |
 | **Absolute lifetime** | 8 hours after login, regardless of activity. The core's monitor tears the session down without waiting for a command |
@@ -148,4 +185,6 @@ timer calls `logout`, so the common case tears down without waiting for the next
   is `zeroize`d.
 - It does not claim an OS-level boundary. Login to the OS, screen lock and file permissions are
   assumed (`threat-model.md` AS1–AS5).
-- It does not claim password strength or throttling; G5 owns those (F-15, F-18).
+- It does not claim a breach-corpus check (standing deviation 6.2.12) or a second factor (standing
+  deviation 6.3.3). The registration policy and login throttle are enforced, but they are not an
+  offline-attack boundary: an attacker who copies the vault file bypasses both.
