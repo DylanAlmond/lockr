@@ -21,8 +21,25 @@ pub const MIN_MASTER_PASSWORD_CHARS: usize = 12;
 /// zxcvbn returns 0-4; 3 is the documented "safely strong" floor.
 pub const MIN_MASTER_PASSWORD_SCORE: u8 = 3;
 
+/// The labels the rest of the UI already uses for zxcvbn scores.
+pub const PASSWORD_STRENGTH_LABELS: [&str; 5] =
+    ["Very Weak", "Weak", "Fair", "Good", "Excellent"];
+
+pub fn strength_label(score: u8) -> &'static str {
+    PASSWORD_STRENGTH_LABELS[usize::from(score.min(4))]
+}
+
 /// Product and policy terms that a master password must not be based on.
 pub const PRODUCT_CONTEXT: [&str; 3] = ["lockr", "lockr password manager", "master password"];
+
+/// One rule row in the registration screen, with the state the UI needs to
+/// render a per-item indicator.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MasterPasswordRule {
+    pub text: String,
+    pub met: bool,
+}
 
 /// The result the registration screen renders. It carries no secret: only
 /// rule status, a score and advisory text.
@@ -32,49 +49,80 @@ pub struct MasterPasswordEvaluation {
     pub acceptable: bool,
     pub length_ok: bool,
     pub strength_ok: bool,
+    pub context_ok: bool,
     pub score: u8,
     pub minimum_length: usize,
     pub minimum_score: u8,
     pub warning: Option<String>,
     pub suggestions: Vec<String>,
-    /// Rule text rendered by the registration screen. It is generated from
-    /// the same constants and context list the core enforces, so the UI cannot
-    /// silently disagree with them.
-    pub rules: Vec<String>,
+    /// Rule text and per-rule state rendered by the registration screen. It is
+    /// generated from the same constants and context list the core enforces,
+    /// so the UI cannot silently disagree with them.
+    pub rules: Vec<MasterPasswordRule>,
     /// The policy error for a rejected candidate; empty when acceptable.
     pub error_message: String,
 }
 
 /// Rule text for the registration screen, generated from the enforcement
-/// constants and [`PRODUCT_CONTEXT`].
-pub fn rules() -> Vec<String> {
+/// constants and [`PRODUCT_CONTEXT`]. Each row carries whether it is met so
+/// the UI can render a per-rule indicator.
+pub fn rules(length_ok: bool, strength_ok: bool, context_ok: bool) -> Vec<MasterPasswordRule> {
     let terms = PRODUCT_CONTEXT
         .iter()
         .map(|term| format!("\"{term}\""))
         .collect::<Vec<_>>()
         .join(", ");
     vec![
-        format!("At least {} characters", MIN_MASTER_PASSWORD_CHARS),
-        format!(
-            "zxcvbn strength score {} of 4 or higher",
-            MIN_MASTER_PASSWORD_SCORE
-        ),
-        format!("Not based on your name or the terms: {terms}"),
+        MasterPasswordRule {
+            text: format!("At least {} characters", MIN_MASTER_PASSWORD_CHARS),
+            met: length_ok,
+        },
+        MasterPasswordRule {
+            text: format!(
+                "Strength: {} or better",
+                strength_label(MIN_MASTER_PASSWORD_SCORE)
+            ),
+            met: strength_ok,
+        },
+        MasterPasswordRule {
+            text: format!("Not based on your name or the terms: {terms}"),
+            met: context_ok,
+        },
     ]
 }
 
-fn violation_message(length_ok: bool) -> String {
+fn violation_message(length_ok: bool, strength_ok: bool, context_ok: bool) -> String {
     if !length_ok {
         format!(
             "Master password must be at least {} characters long.",
             MIN_MASTER_PASSWORD_CHARS
         )
-    } else {
+    } else if !context_ok {
+        "Master password must not be based on your name, Lockr or the words \"master password\"."
+            .to_string()
+    } else if !strength_ok {
         format!(
-            "Master password is too weak. Use at least {} characters and a zxcvbn score of {} or higher, and avoid your name and product terms.",
-            MIN_MASTER_PASSWORD_CHARS, MIN_MASTER_PASSWORD_SCORE
+            "Master password is too weak. Aim for a strength of {} or better.",
+            strength_label(MIN_MASTER_PASSWORD_SCORE)
         )
+    } else {
+        String::new()
     }
+}
+
+/// A candidate is context-free when it does not contain the User's name or a
+/// product/policy term. zxcvbn also receives these as user inputs; this direct
+/// check makes the "not based on..." rule precise enough to show per-rule
+/// feedback.
+fn is_context_free(name: &str, password: &str) -> bool {
+    let candidate = password.to_lowercase();
+    let name = name.trim().to_lowercase();
+    if !name.is_empty() && candidate.contains(&name) {
+        return false;
+    }
+    !PRODUCT_CONTEXT
+        .iter()
+        .any(|term| candidate.contains(&term.to_lowercase()))
 }
 
 /// The zxcvbn user-input list: the User's name plus the product/policy terms.
@@ -107,22 +155,24 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
 
     let length_ok = password.chars().count() >= MIN_MASTER_PASSWORD_CHARS;
     let strength_ok = score >= MIN_MASTER_PASSWORD_SCORE;
-    let acceptable = length_ok && strength_ok;
+    let context_ok = is_context_free(name, password);
+    let acceptable = length_ok && strength_ok && context_ok;
 
     MasterPasswordEvaluation {
         acceptable,
         length_ok,
         strength_ok,
+        context_ok,
         score,
         minimum_length: MIN_MASTER_PASSWORD_CHARS,
         minimum_score: MIN_MASTER_PASSWORD_SCORE,
         warning,
         suggestions,
-        rules: rules(),
+        rules: rules(length_ok, strength_ok, context_ok),
         error_message: if acceptable {
             String::new()
         } else {
-            violation_message(length_ok)
+            violation_message(length_ok, strength_ok, context_ok)
         },
     }
 }
@@ -184,6 +234,45 @@ mod tests {
         );
         assert!(evaluation.length_ok);
         assert!(evaluation.strength_ok);
+        assert!(evaluation.context_ok);
+    }
+
+    // rust:password-policy - a password containing the User's name or a
+    // product term is rejected even when it is long and strong enough.
+    #[test]
+    fn context_rule_rejects_name_and_product_substrings() {
+        let evaluation = evaluate("Alice", "Alice-Quartz-Falcon-77");
+        assert!(evaluation.length_ok);
+        assert!(!evaluation.context_ok);
+        assert!(!evaluation.acceptable);
+        assert!(
+            evaluation.error_message.contains("must not be based"),
+            "unexpected error: {}",
+            evaluation.error_message
+        );
+
+        let product = evaluate("Alice", "Marmalade-Lockr-Falcon-77");
+        assert!(!product.context_ok);
+        assert!(!product.acceptable);
+    }
+
+    // rust:password-policy - every rule row carries its own met state and the
+    // strength row uses the same labels as the vault entry strength display.
+    #[test]
+    fn rules_mark_each_row_and_use_strength_labels() {
+        let strong = evaluate("Alice", "Marmalade-Quartz-Falcon-91");
+        assert_eq!(strong.rules.len(), 3);
+        assert!(strong.rules.iter().all(|rule| rule.met));
+        assert_eq!(
+            strength_label(MIN_MASTER_PASSWORD_SCORE),
+            "Good",
+            "the policy floor label changed"
+        );
+        assert!(strong.rules[1].text.contains("Good"));
+
+        let short = evaluate("Alice", "short");
+        assert!(!short.rules[0].met);
+        assert!(!short.acceptable);
     }
 
     // rust:password-policy - the User's name is actually passed to zxcvbn as a
@@ -223,11 +312,17 @@ mod tests {
     // constants and the product context, so the UI cannot drift from the core.
     #[test]
     fn rules_reflect_the_enforced_thresholds_and_context() {
-        let rules = rules().join(" ");
-        assert!(rules.contains(&MIN_MASTER_PASSWORD_CHARS.to_string()));
-        assert!(rules.contains(&MIN_MASTER_PASSWORD_SCORE.to_string()));
+        let rules = rules(true, true, true);
+        let text = rules
+            .iter()
+            .map(|rule| rule.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(rules.iter().all(|rule| rule.met));
+        assert!(text.contains(&MIN_MASTER_PASSWORD_CHARS.to_string()));
+        assert!(text.contains(strength_label(MIN_MASTER_PASSWORD_SCORE)));
         for product in PRODUCT_CONTEXT {
-            assert!(rules.contains(product), "rule text omits {product}");
+            assert!(text.contains(product), "rule text omits {product}");
         }
     }
 }

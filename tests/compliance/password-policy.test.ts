@@ -12,7 +12,7 @@ const mockedInvoke = vi.mocked(tauriInvoke);
 const STRONG = 'Marmalade-Quartz-Falcon-91';
 const RULES = [
   'At least 12 characters',
-  'zxcvbn strength score 3 of 4 or higher',
+  'Strength: Good or better',
   'Not based on your name or the terms: "lockr", "lockr password manager", "master password"'
 ];
 
@@ -35,16 +35,25 @@ function makeRouter(): Router {
 
 function evaluation(password: string) {
   const strong = password === STRONG;
+  const lengthOk = password.length >= 12;
+  const contextOk =
+    !password.toLowerCase().includes('alice') &&
+    !password.toLowerCase().includes('lockr');
   return {
     acceptable: strong,
-    lengthOk: password.length >= 12,
+    lengthOk,
     strengthOk: strong,
+    contextOk,
     score: strong ? 4 : 1,
     minimumLength: 12,
     minimumScore: 3,
     warning: strong ? null : 'Add another word or two',
     suggestions: [],
-    rules: RULES,
+    rules: [
+      { text: RULES[0], met: lengthOk },
+      { text: RULES[1], met: strong },
+      { text: RULES[2], met: contextOk }
+    ],
     errorMessage: strong ? '' : 'Master password must be at least 12 characters long.'
   };
 }
@@ -97,7 +106,8 @@ describe('renderer:password-policy', () => {
     for (const rule of RULES) {
       expect(wrapper.text()).toContain(rule);
     }
-    expect(wrapper.text()).toContain('Strength: 1 / 4');
+    expect(wrapper.text()).toContain('Strength: Weak');
+    expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(1);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();
   });
 
@@ -107,7 +117,10 @@ describe('renderer:password-policy', () => {
       if (command === 'check_master_password') {
         return {
           ...evaluation(String(args?.password ?? '')),
-          rules: ['Backend rule A', 'Backend rule B']
+          rules: [
+            { text: 'Backend rule A', met: true },
+            { text: 'Backend rule B', met: false }
+          ]
         };
       }
       return undefined;
@@ -129,8 +142,8 @@ describe('renderer:password-policy', () => {
     await wrapper.find('input[name="master_password"]').setValue(STRONG);
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Strength: 4 / 4');
-    expect(wrapper.text()).toContain('ready');
+    expect(wrapper.text()).toContain('Strength: Excellent');
+    expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(3);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined();
   });
 

@@ -30,7 +30,7 @@ Only a fresh login starts a new session.
 | The exact password string is used for the KDF | Enforced — no trimming or case folding (`rust:password-verbatim`) |
 | Passwords are entered in `type=password` inputs | Enforced (`static:source-password-inputs`) |
 | No forced periodic rotation | Enforced (`rust:no-rotation`) |
-| Minimum length / strength floor at registration | **Enforced** - at least 12 characters and a zxcvbn score of 3 (of 4); the Rust core is the enforcement point (F-18, `rust:password-policy`) |
+| Minimum length / strength floor at registration | **Enforced** - at least 12 characters, a zxcvbn score of 3 (of 4) and a direct context check; the Rust core is the enforcement point (F-18, `rust:password-policy`) |
 | Login throttling / attempt backoff | **Enforced** - per-User failure counter with exponential lockout, persisted across restart (F-15, `rust:login-rate-limit`) |
 | Breached-password lookup | Standing deviation — needs a network call, which contradicts the local-first premise (`security-level.md` §4) |
 | MFA / second factor | Standing deviation — the secret key is encrypted under the master password, not independent possession (`security-level.md` §4.1) |
@@ -48,11 +48,12 @@ vaults can be unlocked without re-entry. They are never written to disk, never c
 | Rule | Value |
 |---|---|
 | Minimum length | **12 characters** (ASVS 6.2.1 requires 8 and recommends 15; 12 is above the minimum, supports multi-word passphrases, and stays practical) |
-| Strength floor | **zxcvbn score 3 of 4** |
+| Strength floor | **zxcvbn score 3 of 4**, displayed as "Good" |
 | Context words passed to zxcvbn | the User's name, `lockr`, `lockr password manager`, `master password` |
+| Direct context check | A candidate containing the User's name or a product term is rejected directly, in addition to zxcvbn's penalty |
 | Candidate password as a zxcvbn user input | **No** - it is the value being scored, not context |
 | Enforcement point | `password_policy::ensure_master_password` in `register_user_impl` and `UserManager::register` |
-| UI | `RegisterView` shows the backend-generated `rules` and the score before submit; it hides the rules until the evaluation loads. `check_master_password` is a pre-auth, advisory command |
+| UI | `RegisterView` shows the backend-generated `rules` with per-rule met indicators and the same strength labels as vault-entry passwords; it hides the rules until the evaluation loads. `check_master_password` is a pre-auth, advisory command |
 | Failure behaviour | The core returns a message naming the failed rule and no part of the password. Validation runs **before** `end_session()`, so a rejected registration leaves the current User logged in. The UI shows a rule-specific message only for a policy rejection; arbitrary Io/serde failures stay generic |
 
 `get_password_strength` (item editors) is unchanged and still uses no user-input list; the master

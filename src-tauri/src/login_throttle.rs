@@ -78,13 +78,22 @@ impl LoginThrottleView {
     }
 }
 
+/// Format a countdown as HH:MM:SS. Used by the wire message and mirrored by
+/// the renderer's button countdown.
+pub fn format_duration(retry_after_secs: u64) -> String {
+    let hours = retry_after_secs / 3600;
+    let minutes = (retry_after_secs % 3600) / 60;
+    let seconds = retry_after_secs % 60;
+    format!("{hours:02}:{minutes:02}:{seconds:02}")
+}
+
 /// The public wire message. It names no credential and is the same for every
 /// locked User. The renderer displays this string for a rejected login; the
-/// pre-submit countdown is the only renderer-owned copy of the wording.
+/// pre-submit countdown uses the same HH:MM:SS shape.
 pub fn throttled_message(retry_after_secs: u64) -> String {
     format!(
-        "Too many failed login attempts. Try again in {} seconds.",
-        retry_after_secs
+        "Too many failed login attempts. Try again in {}.",
+        format_duration(retry_after_secs)
     )
 }
 
@@ -547,5 +556,19 @@ mod tests {
         assert_eq!(lockout_duration(1), BASE_LOCKOUT_SECS * 2);
         assert_eq!(lockout_duration(4), MAX_LOCKOUT_SECS);
         assert_eq!(lockout_duration(99), MAX_LOCKOUT_SECS);
+    }
+
+    // rust:login-rate-limit - the wire message and renderer countdown use
+    // HH:MM:SS, not a bare seconds count.
+    #[test]
+    fn formats_lockout_as_hh_mm_ss() {
+        assert_eq!(format_duration(0), "00:00:00");
+        assert_eq!(format_duration(5), "00:00:05");
+        assert_eq!(format_duration(BASE_LOCKOUT_SECS), "00:05:00");
+        assert_eq!(format_duration(3661), "01:01:01");
+        assert_eq!(
+            throttled_message(BASE_LOCKOUT_SECS),
+            "Too many failed login attempts. Try again in 00:05:00."
+        );
     }
 }

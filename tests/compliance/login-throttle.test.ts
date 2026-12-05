@@ -61,7 +61,7 @@ describe('renderer:login-throttle', () => {
         return {
           locked: true,
           retryAfterSecs: 2,
-          message: 'Backend lockout message for 2 seconds.'
+          message: 'Too many failed login attempts. Try again in 00:00:02.'
         };
       }
       return undefined;
@@ -71,28 +71,32 @@ describe('renderer:login-throttle', () => {
     await wrapper.find('input[name="master_password"]').setValue('some-password');
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Too many failed attempts. Try again in 2 seconds.');
+    expect(wrapper.text()).toContain(
+      'Too many failed login attempts. Try again in 00:00:02.'
+    );
+    expect(wrapper.text()).toContain('Try again in 00:00:02');
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
-    expect(wrapper.text()).toContain('Try again in 1s');
+    expect(wrapper.text()).toContain('Try again in 00:00:01');
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
-    expect(wrapper.text()).not.toContain('Too many failed attempts');
+    expect(wrapper.text()).not.toContain('Too many failed login attempts');
     expect(submitButton(wrapper).attributes('disabled')).toBeUndefined();
   });
 
   it('displays the backend throttle message for a rejected login, not the core error', async () => {
     let loginAttempted = false;
-    const backendMessage = 'Too many failed login attempts. Try again in 300 seconds.';
+    const backendMessage =
+      'Too many failed login attempts. Try again in 00:05:00.';
 
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === 'get_users') return [ALICE];
       if (command === 'get_login_throttle') {
         return loginAttempted
-          ? { locked: true, retryAfterSecs: 60, message: backendMessage }
+          ? { locked: true, retryAfterSecs: 300, message: backendMessage }
           : { locked: false, retryAfterSecs: 0, message: '' };
       }
       if (command === 'login_user') {

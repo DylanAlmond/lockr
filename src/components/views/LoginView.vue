@@ -7,6 +7,7 @@ import { useUser } from '../../composables/useUser.ts';
 import { LockOpen, Plus } from '@lucide/vue';
 import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import { formatDuration } from '../../util/time.ts';
 
 const { login, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
@@ -20,12 +21,18 @@ let throttleTimer: number | null = null;
 let throttleSequence = 0;
 
 const isThrottled = computed(() => !!throttle.value?.locked);
-// The one renderer-owned pre-submit countdown template. A throttled login
-// response is displayed from the backend's `message` field instead.
+// Prefer the backend's message; fall back to the same wording with the
+// authoritative remaining seconds when a status has no message.
 const preSubmitThrottleMessage = computed(() =>
   throttle.value
-    ? `Too many failed attempts. Try again in ${throttle.value.retryAfterSecs} seconds.`
+    ? throttle.value.message ||
+      `Too many failed login attempts. Try again in ${formatDuration(
+        throttle.value.retryAfterSecs
+      )}.`
     : ''
+);
+const visibleError = computed(() =>
+  isThrottled.value ? preSubmitThrottleMessage.value : error.value
 );
 
 const availableUsers = ref<User[]>([]);
@@ -202,11 +209,11 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
       fill
     >
       <span v-if="isLoading">Loading...</span>
-      <span v-else-if="isThrottled">Try again in {{ throttle?.retryAfterSecs }}s</span>
+      <span v-else-if="isThrottled"
+        >Try again in {{ formatDuration(throttle?.retryAfterSecs ?? 0) }}</span
+      >
       <span v-else>Unlock</span>
     </Button>
-
-    <p v-if="isThrottled && !error" class="error-text">{{ preSubmitThrottleMessage }}</p>
   </form>
 
   <!-- User Selection List -->
@@ -242,7 +249,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
     </ul>
   </div>
 
-  <p v-if="error" class="error-text">{{ error }}</p>
+  <p v-if="visibleError" class="error-text">{{ visibleError }}</p>
 </template>
 
 <style scoped>

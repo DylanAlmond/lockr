@@ -486,19 +486,21 @@ The master password is the only factor protecting the vault, so a weak one is a 
 of Argon2id. The KDF raises the cost per guess; it does not make a guessable password unguessable.
 
 **Evidence (post-fix):** `src-tauri/src/password_policy.rs` (12-character minimum, zxcvbn score 3
-floor, name and product context); `commands.rs` `register_user_impl` (policy check before the
-session teardown) and `check_master_password` (pre-auth meter); `user_manager.rs` `register`
-(second enforcement point); `src/components/views/RegisterView.vue` (rules, score and disabled
-submit). *Pre-fix evidence:* `commands.rs` `register_user`; `commands.rs:330`; `RegisterView.vue:27`;
+floor, name/product context and direct context check); `commands.rs` `register_user_impl` (policy
+check before the session teardown) and `check_master_password` (pre-auth meter); `user_manager.rs`
+`register` (second enforcement point); `src/components/views/RegisterView.vue` (backend rules with
+per-rule indicators and vault-strength labels, disabled submit). *Pre-fix evidence:* `commands.rs` `register_user`; `commands.rs:330`; `RegisterView.vue:27`;
 no strength call on the registration path.
 **Fix:** `password_policy::ensure_master_password` requires at least 12 characters and a zxcvbn score
 of 3 (of 4). zxcvbn's user-input list is the User's name plus `lockr`, `lockr password manager` and
-`master password`; the candidate password is not passed as user input. Both `register_user_impl` and
+`master password`; the candidate password is not passed as user input. A direct context check also
+rejects a candidate containing the name or a product term. Both `register_user_impl` and
 `UserManager::register` enforce the policy in Rust, and `register_user_impl` validates before
 `end_session()` so a policy failure leaves the current User logged in. The rejection names only the
 failed rule, never the candidate. The pre-auth `check_master_password` command drives the
-registration hint; its evaluation carries backend-generated `rules` and `errorMessage`, so the UI
-renders the enforced thresholds and context rather than local literals. A post-failure registration
+registration hint; its evaluation carries backend-generated `rules` with per-rule met state and
+`errorMessage`, so the UI renders the enforced thresholds, context and indicators rather than local
+literals, and uses the same strength labels as vault-entry passwords. A post-failure registration
 error is shown as a policy message only when the re-check is a policy rejection; arbitrary Io/serde
 errors stay generic. The existing item strength path (`get_password_strength`,
 `get_item_password_strength`) is unchanged.
@@ -506,6 +508,8 @@ errors stay generic. The existing item strength path (`get_password_strength`,
 (`password_policy::tests::{rejects_a_password_below_the_minimum_length,
 rejects_common_and_product_passwords, accepts_a_strong_passphrase, context_words_lower_the_score,
 context_list_contains_product_terms_and_not_the_password,
+context_rule_rejects_name_and_product_substrings,
+rules_mark_each_row_and_use_strength_labels,
 rules_reflect_the_enforced_thresholds_and_context}`,
 `commands::tests::{rust_password_policy_weak_registration_keeps_the_current_session,
 rust_password_policy_accepts_a_strong_registration}`) and `renderer:password-policy`

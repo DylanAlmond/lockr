@@ -117,7 +117,7 @@ control.
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
 | `rust:crypto-attrs` | Argon2 params and AEAD mode | Argon2id, m=64 MiB, t=3, p=4; AES-256-GCM |
 | `rust:format-version` | a saved vault | carries `schema_version` |
-| `rust:password-policy` | registration with a short, common or product-name password | rejected with a clear policy error; no profile is created and the current session is untouched; a strong passphrase is accepted; the name/product context actually lowers the zxcvbn estimate; backend rule text and the policy error are generated from the same thresholds/context (F-18) |
+| `rust:password-policy` | registration with a short, common or product-name password | rejected with a clear policy error; no profile is created and the current session is untouched; a strong passphrase is accepted; the name/product context lowers the zxcvbn estimate and a direct substring check rejects it; backend rule text and per-rule state are generated from the same thresholds/context (F-18) |
 | `rust:password-verbatim` | leading/trailing spaces | preserved end to end |
 | `rust:no-rotation` | `User` shape | no expiry field |
 | `rust:login-rate-limit` | repeated failures for one profile | five failures within a 15-minute window lock for 5 minutes; a served lockout resets the count so one later typo does not re-lock, while five fresh failures do at the next level; a quiet period resets the count; the escalation level decays after 24 h; one User's failures do not lock another; the lockout persists across a fresh manager instance; the deadline unlocks; the cap is bounded; a locked User's verifier is never called (F-15) |
@@ -142,8 +142,8 @@ time-based.
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
-| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules`; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
-| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit countdown is shown and submit is disabled; the countdown clears the lock; a rejected login displays the backend throttle message, not the core error; a stale response after a rapid profile switch is ignored; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
+| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules` with a per-rule met indicator; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
+| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit throttle message and HH:MM:SS countdown are shown immediately and submit is disabled; the countdown clears the lock; a rejected login displays the backend throttle message, not the core error; a stale response after a rapid profile switch is ignored; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
 
 ## 6. Manual residue
 

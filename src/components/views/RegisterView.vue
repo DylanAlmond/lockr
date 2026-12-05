@@ -4,7 +4,8 @@ import Button from '../../components/ui/Button.vue';
 import Input from '../../components/ui/Input.vue';
 import { useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
-import { LockOpen } from '@lucide/vue';
+import { Check, Circle, LockOpen } from '@lucide/vue';
+import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
 
 const { register, checkMasterPassword } = useUser();
@@ -90,12 +91,32 @@ async function handleRegister() {
     <div v-if="passwordCheck" class="password-policy" aria-live="polite">
       <p class="password-policy__title">Master password rules</p>
       <ul class="password-policy__rules">
-        <li v-for="rule in passwordCheck.rules" :key="rule">{{ rule }}</li>
+        <li
+          v-for="rule in passwordCheck.rules"
+          :key="rule.text"
+          :class="{ met: rule.met }"
+        >
+          <Check
+            v-if="rule.met"
+            :size="14"
+            class="rule-indicator"
+            aria-hidden="true"
+          />
+          <Circle
+            v-else
+            :size="14"
+            class="rule-indicator"
+            aria-hidden="true"
+          />
+          <span>{{ rule.text }}</span>
+        </li>
       </ul>
 
-      <p class="password-strength">
-        Strength: {{ passwordCheck.score }} / 4
-        <span v-if="passwordCheck.acceptable"> - ready</span>
+      <p
+        class="password-strength"
+        :class="`password-strength--${passwordCheck.score}`"
+      >
+        Strength: {{ PASSWORDSTRENGTHS[passwordCheck.score] }}
       </p>
 
       <p
@@ -128,6 +149,8 @@ async function handleRegister() {
 
 <style scoped>
 .password-policy {
+  box-sizing: border-box;
+  align-self: stretch;
   width: 100%;
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
@@ -142,14 +165,54 @@ async function handleRegister() {
 }
 
 .password-policy__rules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
   margin: 0;
-  padding-left: 1.1rem;
+  padding: 0;
+  list-style: none;
   color: var(--color-text-muted);
+}
+
+.password-policy__rules li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.password-policy__rules li.met {
+  color: var(--color-green);
+}
+
+.rule-indicator {
+  flex: 0 0 auto;
+  margin-top: 0.1rem;
+  color: var(--color-text-muted);
+}
+
+.password-policy__rules li.met .rule-indicator {
+  color: var(--color-green);
 }
 
 .password-strength {
   margin: 0.5rem 0 0;
+  font-size: 0.875rem;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.password-strength--0,
+.password-strength--1 {
+  color: #ffb4b4;
+}
+
+.password-strength--2 {
+  color: #ffd28a;
+}
+
+.password-strength--3,
+.password-strength--4 {
+  color: var(--color-green);
 }
 
 .password-hint {
