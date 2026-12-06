@@ -4,6 +4,7 @@ import type { Vault } from '../../types';
 import useAppStore from '../../stores/appStore';
 import Button from './Button.vue';
 import Input from './Input.vue';
+import { MAX_MASTER_PASSWORD_LENGTH } from '../../util/limits.ts';
 
 const props = defineProps<{
   vault: Vault;
@@ -65,6 +66,7 @@ async function handleDelete() {
             id="delete-vault-password"
             v-model="masterPassword"
             type="password"
+            :maxlength="MAX_MASTER_PASSWORD_LENGTH"
             autocomplete="current-password"
             :disabled="isLoading"
           />
