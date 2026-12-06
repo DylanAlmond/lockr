@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
@@ -9,6 +9,7 @@ import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
 import { useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import { cardNumberLast4, cardSecretMask, type CardSecretKey } from '../../util/secrets.ts';
 
 const route = useRoute();
@@ -76,6 +77,9 @@ function clearCardDraft() {
   secretStates.value = freshSecretStates();
   focusedSecret.value = null;
 }
+
+// R-S3: register before the card watcher, so a route+item change clears first.
+useDraftTeardown(clearCardDraft);
 
 async function onSecretFocus(key: SecretKey) {
   focusedSecret.value = key;
@@ -170,14 +174,6 @@ watch(
   },
   { immediate: true }
 );
-
-// R-S3: route changes drop the drafts even when the editor survives.
-watch(
-  () => route.fullPath,
-  () => clearCardDraft()
-);
-
-onUnmounted(clearCardDraft);
 
 function navigateToDetails() {
   router.push({

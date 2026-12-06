@@ -127,6 +127,11 @@ impl ManagerState {
     /// clear the active User. Shared by logout, expiry and profile switch
     /// (F-13, 7.4.1, 7.4.2).
     fn end_session(&mut self) {
+        // R-S4: a copied secret must not outlive any session teardown (logout,
+        // expiry or profile switch). This clears only a still-matching tracked
+        // value, so later user content is left alone.
+        clipboard::clear_tracked_secret();
+
         // Best-effort flush: a write failure must not leave the vaults
         // unlocked or the credentials resident.
         if let Ok(owned) = self.user_manager.active_vault_ids() {
@@ -378,10 +383,6 @@ pub fn logout(state: AppState) -> Result<(), String> {
 /// by a renderer logout without an error. Split from the wrapper so the
 /// session-termination test exercises the real logout path.
 fn logout_impl(state: &mut ManagerState) {
-    // R-S4: a copied secret must not outlive the session. This only clears if
-    // the clipboard still holds the tracked value, so later user content is
-    // left alone.
-    clipboard::clear_tracked_secret();
     state.end_session();
 }
 
@@ -410,6 +411,9 @@ pub fn delete_user(state: AppState) -> Result<(), String> {
         // No flush here by design: the profile and its vault records are being
         // removed, so persisting pending changes would write data the User just
         // asked to delete. Locking/zeroizing still happen before removal.
+        // Deletion does not use `end_session` (which would flush), so clear a
+        // still-matching clipboard secret here too.
+        clipboard::clear_tracked_secret();
         state.clear_credentials();
         state.session.end();
 
@@ -1000,18 +1004,15 @@ pub fn copy_item_secret(
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|_| COPY_SECRET_FAILED.to_string())?;
     with_session(&mut state, |state| {
-        copy_item_secret_impl(state, &vault_id, &item_id, &field_key)
+        copy_item_secret_with(
+            state,
+            &vault_id,
+            &item_id,
+            &field_key,
+            clipboard::copy_secret,
+        )
     })
     .map_err(|_| COPY_SECRET_FAILED.to_string())
-}
-
-fn copy_item_secret_impl(
-    state: &ManagerState,
-    vault_id: &str,
-    item_id: &str,
-    field_key: &str,
-) -> Result<(), String> {
-    copy_item_secret_with(state, vault_id, item_id, field_key, clipboard::copy_secret)
 }
 
 /// The command body with an injected clipboard writer, so ownership,
@@ -1342,10 +1343,10 @@ mod tests {
         assert!(!write_failure.contains("implementation detail"));
     }
 
-    /// rust:copy-item-secret — logout drops the tracked clipboard secret and
-    /// the post-logout copy path is refused like reveal.
+    /// rust:copy-item-secret — logout and any other session teardown drop the
+    /// tracked clipboard secret, and the post-teardown copy path is refused.
     #[test]
-    fn rust_logout_clears_a_tracked_clipboard_secret() {
+    fn rust_copy_item_secret_session_teardown_clears_tracked_value() {
         let mut fixture = build_fixture();
 
         clipboard::track_for_test("copied-secret");
@@ -1355,6 +1356,13 @@ mod tests {
         assert!(
             !clipboard::is_tracking_for_test(),
             "logout left a clipboard secret tracked"
+        );
+
+        clipboard::track_for_test("copied-secret");
+        fixture.state.end_session();
+        assert!(
+            !clipboard::is_tracking_for_test(),
+            "a session teardown left a clipboard secret tracked"
         );
 
         let after = copy_item_secret_with(

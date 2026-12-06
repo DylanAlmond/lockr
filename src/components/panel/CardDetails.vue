@@ -94,6 +94,14 @@ function copySecret(key: CardSecretKey): Promise<boolean> {
   return copyItemSecret(current.vault_id, current.id, key);
 }
 
+// Stable per-field actions: an inline arrow would be a new prop on every
+// render and would reset ItemField's cosmetic "Copied!" label.
+const copyActions: Record<CardSecretKey, () => Promise<boolean>> = {
+  [SECRET_FIELD_CARD_NUMBER]: () => copySecret(SECRET_FIELD_CARD_NUMBER),
+  [SECRET_FIELD_SECURITY_CODE]: () => copySecret(SECRET_FIELD_SECURITY_CODE),
+  [SECRET_FIELD_PIN]: () => copySecret(SECRET_FIELD_PIN)
+};
+
 async function toggleFavourite() {
   if (!card.value) return;
   updateActiveItem({ favourite: !card.value.favourite });
@@ -256,7 +264,7 @@ watch(
             :key="field.key"
             :label="field.label"
             :display-value="secretDisplay(field)"
-            :copy-action="() => copySecret(field.key)"
+            :copy-action="copyActions[field.key]"
             :can-copy="secretPresent(field.key)"
           >
             <template #actions>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, onUnmounted } from 'vue';
+import { ref, watch, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Account, Entropy } from '../../types';
 import { ChevronRight } from '@lucide/vue';
@@ -12,6 +12,7 @@ import useAppStore from '../../stores/appStore.ts';
 import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import { ACCOUNT_PASSWORD_MASK, SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
 import { useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -60,6 +61,10 @@ function clearPasswordDraft() {
   passwordFetchFailed.value = false;
   passwordFetch = null;
 }
+
+// R-S3: register before the item watcher, so a route+item change clears the
+// old draft first and the item watcher's refetch is not discarded.
+useDraftTeardown(clearPasswordDraft);
 
 const passwordPlaceholder = computed(() => {
   // Once the stored state is known: an empty-or-emptied field (the user
@@ -123,15 +128,6 @@ watch(
   },
   { immediate: true }
 );
-
-// R-S3: route changes drop the drafts even when the editor component itself
-// survives (for example a query-only navigation).
-watch(
-  () => route.fullPath,
-  () => clearPasswordDraft()
-);
-
-onUnmounted(clearPasswordDraft);
 
 // Auto-fetch logo when display name changes (if icon wasn't manually set)
 // watch(

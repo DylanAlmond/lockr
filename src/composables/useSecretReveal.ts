@@ -59,7 +59,6 @@ export interface SecretRevealOptions {
    * the field stays masked / shows its empty state.
    */
   load?: () => string | null | Promise<string | null>;
-  timeoutMs?: number;
 }
 
 export interface SecretReveal {
@@ -79,7 +78,6 @@ export interface SecretReveal {
  * next reveal fetches afresh instead of reusing an old copy.
  */
 export function useSecretReveal(options: SecretRevealOptions = {}): SecretReveal {
-  const timeoutMs = options.timeoutMs ?? SECRET_REVEAL_TIMEOUT_MS;
   const value = ref<string | null>(null);
   const visible = ref(false);
 
@@ -106,6 +104,11 @@ export function useSecretReveal(options: SecretRevealOptions = {}): SecretReveal
     if (visible.value) return;
 
     const request = ++sequence;
+    // Register before the fetch resolves so a blur/visibility event during the
+    // load still hides (and invalidates) this reveal immediately. Without
+    // this, a quick alt-tab could display the secret once the fetch returned.
+    register(hide);
+
     let loaded: string | null = null;
     try {
       loaded = options.load ? await options.load() : null;
@@ -126,11 +129,10 @@ export function useSecretReveal(options: SecretRevealOptions = {}): SecretReveal
     }
 
     visible.value = true;
-    register(hide);
     clearTimer();
     timer = setTimeout(() => {
       if (request === sequence) hide();
-    }, timeoutMs);
+    }, SECRET_REVEAL_TIMEOUT_MS);
   }
 
   async function toggle() {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import {
   SECRET_FIELD_CARD_NUMBER,
   SECRET_FIELD_PIN,
@@ -15,7 +15,6 @@ import IconUpload from './IconUpload.vue';
 import Select from './Select.vue';
 
 const { getUnlockedVaults } = useVault();
-const route = useRoute();
 
 const props = defineProps<{ defaultVaultId?: string | null }>();
 
@@ -131,16 +130,11 @@ function clearCardDraft() {
   focusedSecret.value = null;
 }
 
-watch(
-  () => route.fullPath,
-  () => clearCardDraft()
-);
+useDraftTeardown(clearCardDraft);
 
 onMounted(async () => {
   vaults.value = await getUnlockedVaults();
 });
-
-onUnmounted(clearCardDraft);
 </script>
 
 <template>

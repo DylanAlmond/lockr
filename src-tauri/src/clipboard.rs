@@ -46,10 +46,13 @@ trait ClipboardIo {
 
 struct SystemClipboard;
 
+fn open() -> Result<arboard::Clipboard, String> {
+    arboard::Clipboard::new().map_err(|_| "clipboard unavailable".to_string())
+}
+
 impl ClipboardIo for SystemClipboard {
     fn read(&mut self) -> Result<Option<String>, String> {
-        let mut clipboard =
-            arboard::Clipboard::new().map_err(|_| "clipboard unavailable".to_string())?;
+        let mut clipboard = open()?;
         match clipboard.get_text() {
             Ok(text) => Ok(Some(text)),
             Err(arboard::Error::ContentNotAvailable) => Ok(None),
@@ -58,16 +61,14 @@ impl ClipboardIo for SystemClipboard {
     }
 
     fn write(&mut self, text: &str) -> Result<(), String> {
-        let mut clipboard =
-            arboard::Clipboard::new().map_err(|_| "clipboard unavailable".to_string())?;
+        let mut clipboard = open()?;
         clipboard
             .set_text(text.to_string())
             .map_err(|_| "clipboard write failed".to_string())
     }
 
     fn clear(&mut self) -> Result<(), String> {
-        let mut clipboard =
-            arboard::Clipboard::new().map_err(|_| "clipboard unavailable".to_string())?;
+        let mut clipboard = open()?;
         clipboard
             .clear()
             .map_err(|_| "clipboard clear failed".to_string())
@@ -221,9 +222,15 @@ mod tests {
         }
     }
 
+    /// rust:clipboard-expiry — the timer is the documented 30 seconds.
+    #[test]
+    fn rust_clipboard_expiry_is_thirty_seconds() {
+        assert_eq!(CLIPBOARD_EXPIRY, Duration::from_secs(30));
+    }
+
     /// rust:clipboard-expiry — an unchanged value is cleared at the deadline.
     #[test]
-    fn expiry_clears_only_the_value_that_was_copied() {
+    fn rust_clipboard_expiry_clears_only_the_value_that_was_copied() {
         let now = Instant::now();
         let mut io = FakeClipboard::with("s3cret");
         let mut tracked = Some(entry("s3cret", now));
@@ -236,7 +243,7 @@ mod tests {
 
     /// rust:clipboard-expiry — later user content is never clobbered.
     #[test]
-    fn expiry_leaves_replaced_content_alone() {
+    fn rust_clipboard_expiry_leaves_replaced_content_alone() {
         let now = Instant::now();
         let mut io = FakeClipboard::with("something the user copied later");
         let mut tracked = Some(entry("s3cret", now));
@@ -250,7 +257,7 @@ mod tests {
     /// rust:clipboard-expiry — an early timer (or a superseded copy token)
     /// does nothing.
     #[test]
-    fn expiry_before_the_deadline_or_for_an_old_token_does_nothing() {
+    fn rust_clipboard_expiry_before_deadline_or_old_token_does_nothing() {
         let now = Instant::now();
         let mut io = FakeClipboard::with("s3cret");
 
@@ -266,7 +273,7 @@ mod tests {
 
     /// rust:clipboard-expiry — a read failure leaves the clipboard alone.
     #[test]
-    fn expiry_leaves_the_clipboard_alone_when_the_read_fails() {
+    fn rust_clipboard_expiry_leaves_clipboard_alone_on_read_failure() {
         struct Unreadable;
         impl ClipboardIo for Unreadable {
             fn read(&mut self) -> Result<Option<String>, String> {
@@ -288,7 +295,7 @@ mod tests {
     /// rust:clipboard-expiry — logout clears a matching tracked value and
     /// leaves replaced content alone.
     #[test]
-    fn logout_clear_matches_the_copied_value_only() {
+    fn rust_clipboard_expiry_logout_clear_matches_only_the_copied_value() {
         let mut io = FakeClipboard::with("s3cret");
         let mut tracked = Some(entry("s3cret", Instant::now() + CLIPBOARD_EXPIRY));
         assert!(clear_tracked_with(&mut io, &mut tracked));
