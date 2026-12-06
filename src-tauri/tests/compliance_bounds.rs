@@ -3,11 +3,13 @@
 //! The manager-level "no partial write" checks live next to the manager
 //! (`src-tauri/src/vault_manager.rs` and `user_manager.rs`); these tests pin
 //! the public validators, the G3 icon bounds and the renderer parity of the
-//! named constants.
+//! named constants. Each test names `rust:command-bounds` in its doc comment
+//! so a red run maps back to the checklist row.
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use lockr_lib::icon::{validate_icon, MAX_APP_RELATIVE_PATH_LENGTH, MAX_ICON_LENGTH};
 use lockr_lib::validation;
-use lockr_lib::{ItemFilter, NewItemData, SecretInput};
+use lockr_lib::{IdentityData, ItemFilter, NewItemData, SecretInput};
 
 fn at(max: usize) -> String {
     "a".repeat(max)
@@ -34,8 +36,20 @@ fn card(cardholder: String, brand: Option<String>) -> NewItemData {
     })
 }
 
-fn identity_with(field: &str, value: Option<String>) -> NewItemData {
-    let mut data = lockr_lib::IdentityData {
+#[derive(Clone, Copy, Debug)]
+enum IdentityField {
+    FullName,
+    Email,
+    Phone,
+    AddressLine1,
+    AddressLine2,
+    City,
+    PostalCode,
+    Country,
+}
+
+fn identity_with(field: IdentityField, value: Option<String>) -> NewItemData {
+    let mut data = IdentityData {
         full_name: "Alice".into(),
         email: None,
         phone: None,
@@ -46,20 +60,19 @@ fn identity_with(field: &str, value: Option<String>) -> NewItemData {
         country: None,
     };
     match field {
-        "full_name" => data.full_name = value.unwrap_or_default(),
-        "email" => data.email = value,
-        "phone" => data.phone = value,
-        "address_line1" => data.address_line1 = value,
-        "address_line2" => data.address_line2 = value,
-        "city" => data.city = value,
-        "postal_code" => data.postal_code = value,
-        "country" => data.country = value,
-        other => panic!("unknown identity field {other}"),
+        IdentityField::FullName => data.full_name = value.unwrap_or_default(),
+        IdentityField::Email => data.email = value,
+        IdentityField::Phone => data.phone = value,
+        IdentityField::AddressLine1 => data.address_line1 = value,
+        IdentityField::AddressLine2 => data.address_line2 = value,
+        IdentityField::City => data.city = value,
+        IdentityField::PostalCode => data.postal_code = value,
+        IdentityField::Country => data.country = value,
     }
     NewItemData::Identity(data)
 }
 
-fn filter(query: Option<String>, tags: Option<Vec<String>>) -> ItemFilter {
+fn item_filter(query: Option<String>, tags: Option<Vec<String>>) -> ItemFilter {
     ItemFilter {
         vault_id: None,
         favourite_only: None,
@@ -68,10 +81,10 @@ fn filter(query: Option<String>, tags: Option<Vec<String>>) -> ItemFilter {
     }
 }
 
-/// rust:command-bounds - every public field class accepts the boundary and
-/// rejects one UTF-16 unit over it.
+/// rust:command-bounds - the generic text helper accepts the limit and
+/// rejects one UTF-16 unit over it. UUID arguments share the same gate.
 #[test]
-fn rust_command_bounds_rejects_one_unit_over_each_limit() {
+fn rust_command_bounds_text_and_uuid_helpers() {
     assert!(validation::text(
         &at(validation::MAX_DISPLAY_NAME_LENGTH),
         "Display name",
@@ -90,6 +103,13 @@ fn rust_command_bounds_rejects_one_unit_over_each_limit() {
     assert!(!validation::within_limit("😀", 1));
     assert!(validation::within_limit("😀", 2));
 
+    assert!(validation::uuid(&at(validation::MAX_ID_LENGTH)).is_ok());
+    assert!(validation::uuid(&over(validation::MAX_ID_LENGTH)).is_err());
+}
+
+/// rust:command-bounds - display names and note title/body are bounded.
+#[test]
+fn rust_command_bounds_note_and_display_fields() {
     let valid_note = note(None, "body".into());
     assert!(validation::item_create(
         Some(&at(validation::MAX_DISPLAY_NAME_LENGTH)),
@@ -116,7 +136,12 @@ fn rust_command_bounds_rejects_one_unit_over_each_limit() {
     .is_err());
     assert!(validation::new_item(&note(None, at(validation::MAX_NOTE_BODY_LENGTH))).is_ok());
     assert!(validation::new_item(&note(None, over(validation::MAX_NOTE_BODY_LENGTH))).is_err());
+}
 
+/// rust:command-bounds - account username/email and cardholder/brand are
+/// bounded.
+#[test]
+fn rust_command_bounds_account_and_card_fields() {
     assert!(
         validation::new_item(&account(at(validation::MAX_ACCOUNT_USERNAME_LENGTH), None)).is_ok()
     );
@@ -150,26 +175,49 @@ fn rust_command_bounds_rejects_one_unit_over_each_limit() {
         Some(over(validation::MAX_CARD_BRAND_LENGTH))
     ))
     .is_err());
+}
 
+/// rust:command-bounds - every identity field is bounded.
+#[test]
+fn rust_command_bounds_identity_fields() {
     for (field, max) in [
-        ("full_name", validation::MAX_IDENTITY_FULL_NAME_LENGTH),
-        ("email", validation::MAX_EMAIL_LENGTH),
-        ("phone", validation::MAX_PHONE_LENGTH),
-        ("address_line1", validation::MAX_ADDRESS_LINE_LENGTH),
-        ("address_line2", validation::MAX_ADDRESS_LINE_LENGTH),
-        ("city", validation::MAX_CITY_LENGTH),
-        ("postal_code", validation::MAX_POSTAL_CODE_LENGTH),
-        ("country", validation::MAX_COUNTRY_LENGTH),
+        (
+            IdentityField::FullName,
+            validation::MAX_IDENTITY_FULL_NAME_LENGTH,
+        ),
+        (IdentityField::Email, validation::MAX_EMAIL_LENGTH),
+        (IdentityField::Phone, validation::MAX_PHONE_LENGTH),
+        (
+            IdentityField::AddressLine1,
+            validation::MAX_ADDRESS_LINE_LENGTH,
+        ),
+        (
+            IdentityField::AddressLine2,
+            validation::MAX_ADDRESS_LINE_LENGTH,
+        ),
+        (IdentityField::City, validation::MAX_CITY_LENGTH),
+        (
+            IdentityField::PostalCode,
+            validation::MAX_POSTAL_CODE_LENGTH,
+        ),
+        (IdentityField::Country, validation::MAX_COUNTRY_LENGTH),
     ] {
         assert!(
             validation::new_item(&identity_with(field, Some(at(max)))).is_ok(),
-            "identity {field} at the limit was rejected"
+            "identity field {field:?} at the limit was rejected"
         );
         assert!(
             validation::new_item(&identity_with(field, Some(over(max)))).is_err(),
-            "identity {field} one over the limit was accepted"
+            "identity field {field:?} one over the limit was accepted"
         );
     }
+}
+
+/// rust:command-bounds - item update metadata (display name, tags, colour)
+/// and kind data are bounded, and a tag list is bounded by count.
+#[test]
+fn rust_command_bounds_item_update_metadata() {
+    let valid_note = note(None, "body".into());
 
     assert!(validation::item_update(
         Some(&at(validation::MAX_DISPLAY_NAME_LENGTH)),
@@ -214,23 +262,33 @@ fn rust_command_bounds_rejects_one_unit_over_each_limit() {
             .is_err()
     );
     assert!(validation::item_update(None, None, None, Some(&valid_note)).is_ok());
+}
 
+/// rust:command-bounds - secret values and field keys are bounded before the
+/// allowlist lookup, so the error text stays small.
+#[test]
+fn rust_command_bounds_secret_fields() {
     assert!(validation::secret_value(&at(validation::MAX_SECRET_VALUE_LENGTH)).is_ok());
     assert!(validation::secret_value(&over(validation::MAX_SECRET_VALUE_LENGTH)).is_err());
     assert!(validation::field_key(&at(validation::MAX_FIELD_KEY_LENGTH)).is_ok());
     assert!(validation::field_key(&over(validation::MAX_FIELD_KEY_LENGTH)).is_err());
 
-    let valid_secret = SecretInput {
+    let valid = SecretInput {
         key: "password".into(),
         value: at(validation::MAX_SECRET_VALUE_LENGTH),
     };
-    let oversize_secret = SecretInput {
+    let invalid = SecretInput {
         key: "password".into(),
         value: over(validation::MAX_SECRET_VALUE_LENGTH),
     };
-    assert!(validation::secret_input(&valid_secret).is_ok());
-    assert!(validation::secret_input(&oversize_secret).is_err());
+    assert!(validation::secret_input(&valid).is_ok());
+    assert!(validation::secret_input(&invalid).is_err());
+}
 
+/// rust:command-bounds - vault/profile metadata and the item filter are
+/// bounded.
+#[test]
+fn rust_command_bounds_vault_profile_and_filter_fields() {
     assert!(validation::vault(&at(validation::MAX_VAULT_NAME_LENGTH), "#6240BF").is_ok());
     assert!(validation::vault(&over(validation::MAX_VAULT_NAME_LENGTH), "#6240BF").is_err());
     assert!(validation::vault("Vault", &at(validation::MAX_COLOR_LENGTH)).is_ok());
@@ -240,40 +298,72 @@ fn rust_command_bounds_rejects_one_unit_over_each_limit() {
     assert!(validation::profile(None, Some(&at(validation::MAX_COLOR_LENGTH))).is_ok());
     assert!(validation::profile(None, Some(&over(validation::MAX_COLOR_LENGTH))).is_err());
 
-    assert!(validation::master_password(&at(validation::MAX_MASTER_PASSWORD_LENGTH)).is_ok());
-    assert!(validation::master_password(&over(validation::MAX_MASTER_PASSWORD_LENGTH)).is_err());
-    assert!(validation::password_input(&at(validation::MAX_SECRET_VALUE_LENGTH)).is_ok());
-    assert!(validation::password_input(&over(validation::MAX_SECRET_VALUE_LENGTH)).is_err());
-    assert!(validation::uuid(&at(validation::MAX_ID_LENGTH)).is_ok());
-    assert!(validation::uuid(&over(validation::MAX_ID_LENGTH)).is_err());
-
-    assert!(
-        validation::filter(&filter(Some(at(validation::MAX_SEARCH_QUERY_LENGTH)), None)).is_ok()
-    );
-    assert!(validation::filter(&filter(
+    assert!(validation::filter(&item_filter(
+        Some(at(validation::MAX_SEARCH_QUERY_LENGTH)),
+        None
+    ))
+    .is_ok());
+    assert!(validation::filter(&item_filter(
         Some(over(validation::MAX_SEARCH_QUERY_LENGTH)),
         None
     ))
     .is_err());
-    assert!(validation::filter(&filter(
+    assert!(validation::filter(&item_filter(
         None,
         Some(vec!["tag".into(); validation::MAX_TAGS_PER_ITEM])
     ))
     .is_ok());
-    assert!(validation::filter(&filter(
+    assert!(validation::filter(&item_filter(
         None,
         Some(vec!["tag".into(); validation::MAX_TAGS_PER_ITEM + 1])
     ))
     .is_err());
+}
 
-    // G3's icon validator is the bound for the only URL-shaped field. Its
-    // limits are byte counts, not UTF-16 units.
-    let icon_path_at_limit = format!("/{}", "a".repeat(MAX_APP_RELATIVE_PATH_LENGTH - 1));
-    assert!(validate_icon(&icon_path_at_limit).is_ok());
-    let icon_path_over = format!("/{}", "a".repeat(MAX_APP_RELATIVE_PATH_LENGTH));
-    assert!(validate_icon(&icon_path_over).is_err());
-    let icon_data_over = format!("data:image/png;base64,{}", "A".repeat(MAX_ICON_LENGTH));
-    assert!(validate_icon(&icon_data_over).is_err());
+/// rust:command-bounds - the master password and password-meter input are
+/// bounded.
+#[test]
+fn rust_command_bounds_credentials() {
+    assert!(validation::master_password(&at(validation::MAX_MASTER_PASSWORD_LENGTH)).is_ok());
+    assert!(validation::master_password(&over(validation::MAX_MASTER_PASSWORD_LENGTH)).is_err());
+    assert!(validation::password_input(&at(validation::MAX_SECRET_VALUE_LENGTH)).is_ok());
+    assert!(validation::password_input(&over(validation::MAX_SECRET_VALUE_LENGTH)).is_err());
+}
+
+/// rust:command-bounds - the existing icon validator bounds the only
+/// URL-shaped field. Its limits are byte counts, not UTF-16 units; G3 owns the
+/// format/decode rules.
+#[test]
+fn rust_command_bounds_icon_values() {
+    let path_at_limit = format!("/{}", "a".repeat(MAX_APP_RELATIVE_PATH_LENGTH - 1));
+    assert!(validate_icon(&path_at_limit).is_ok());
+    let path_over = format!("/{}", "a".repeat(MAX_APP_RELATIVE_PATH_LENGTH));
+    assert!(validate_icon(&path_over).is_err());
+
+    // A valid PNG data URL just under the byte limit, then the same shape
+    // over it. The over value still decodes and starts with the PNG signature,
+    // so only the length check can reject it.
+    let prefix = "data:image/png;base64,";
+    let payload_len = MAX_ICON_LENGTH - prefix.len() - 2;
+    let decoded_len = payload_len / 4 * 3;
+    let mut bytes = vec![0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    bytes.resize(decoded_len, 0);
+    let payload = BASE64.encode(&bytes);
+    assert_eq!(payload.len(), payload_len);
+
+    let under = format!("{prefix}{payload}");
+    assert!(under.len() < MAX_ICON_LENGTH);
+    assert!(
+        validate_icon(&under).is_ok(),
+        "a valid icon under the byte limit was rejected"
+    );
+
+    let over = format!("{under}AAAA");
+    assert!(over.len() > MAX_ICON_LENGTH);
+    assert!(
+        validate_icon(&over).is_err(),
+        "a valid-shaped icon over the byte limit was accepted"
+    );
 }
 
 /// rust:command-bounds - the renderer `maxlength` hint mirrors the trusted

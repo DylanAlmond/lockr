@@ -1806,17 +1806,6 @@ mod tests {
             "a product-name password was accepted at registration"
         );
 
-        // F-17: an oversize profile name is rejected before the teardown too.
-        let oversize = register_user_impl(
-            &mut fixture.state,
-            "a".repeat(crate::validation::MAX_PROFILE_NAME_LENGTH + 1),
-            CAROL_PW.into(),
-        );
-        assert!(
-            oversize.is_err(),
-            "an oversize profile name was accepted at registration"
-        );
-
         assert_eq!(
             fixture.state.user_manager.get_users().unwrap().len(),
             before,
@@ -1841,6 +1830,52 @@ mod tests {
                 .get_vault(fixture.bob_vault)
                 .is_ok(),
             "a rejected registration locked the current User's vault"
+        );
+    }
+
+    /// rust:command-bounds - an oversize profile name is rejected before the
+    /// teardown, so an invalid registration leaves the current session intact.
+    #[test]
+    fn rust_command_bounds_oversize_registration_keeps_the_current_session() {
+        let mut fixture = build_fixture();
+        let before = fixture.state.user_manager.get_users().unwrap().len();
+        let active_before = fixture.state.user_manager.active_user_id;
+        let password_before = fixture.state.master_password.clone();
+
+        let result = register_user_impl(
+            &mut fixture.state,
+            "a".repeat(crate::validation::MAX_PROFILE_NAME_LENGTH + 1),
+            CAROL_PW.into(),
+        );
+        assert!(
+            result.is_err(),
+            "rust:command-bounds: an oversize profile name was accepted at registration"
+        );
+
+        assert_eq!(
+            fixture.state.user_manager.get_users().unwrap().len(),
+            before,
+            "rust:command-bounds: a rejected registration created a profile"
+        );
+        assert_eq!(
+            fixture.state.user_manager.active_user_id, active_before,
+            "rust:command-bounds: a rejected registration ended the current session"
+        );
+        assert_eq!(
+            fixture.state.master_password, password_before,
+            "rust:command-bounds: a rejected registration cleared the cached credentials"
+        );
+        assert!(
+            fixture.state.require_session().is_ok(),
+            "rust:command-bounds: a rejected registration ended the session clock"
+        );
+        assert!(
+            fixture
+                .state
+                .vault_manager
+                .get_vault(fixture.bob_vault)
+                .is_ok(),
+            "rust:command-bounds: a rejected registration locked the current user's vault"
         );
     }
 
