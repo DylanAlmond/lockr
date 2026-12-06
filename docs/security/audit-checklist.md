@@ -33,11 +33,11 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `8b399ee` app code (G7 review-fix head; base `security/staged-remediation`) |
+| Commit | `177820e` app code (G7 review-fix head; base `security/staged-remediation`) |
 | Date | 2026-12-06 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (27 active static checks; 2 static and 3 Rust/renderer checks pending for G8–G11), `cargo test` (124 lib + 14 integration), `yarn test` (60) |
+| Automated checks | run and passing: `yarn test:compliance` (27 active static checks; 2 static and 3 Rust/renderer checks pending for G8–G11), `cargo test` (118 lib + 14 integration), `yarn test` (60) |
 | Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. G5's repeated-failure desktop run (`compliance-tests.md` §6) was not performed; the threshold/backoff is covered by Rust tests and the renderer path by a mocked-IPC UI test. G6's real-window reveal/blur/visibility run and OS-clipboard expiry/logout/close run (`secret-lifetime.md` §8.1–§8.5) were not performed; fake timers, jsdom events and a fake clipboard cover the predicates. Configuration rows below are static-only evidence |
 | Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/7/1/0/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 35 · ⚠️ 13 · ❌ 10 · ➖ 6 · ⬜ 1 (106 rows)** |
 
@@ -244,3 +244,4 @@ AS6).
 | 2026-12-06 | `00e27d6` | G6 review follow-up: reveal blur during an in-flight fetch, editor-draft route ordering, clipboard clear on every session teardown, the 30-second constant pin, and the split renderer suites including `renderer:editor-draft-teardown`; totals unchanged |
 | 2026-12-06 | `82ce341` | G7: F-17 fixed; rows 1.3.3 and 2.2.1 marked fixed; `rust:command-bounds` active with renderer parity and no-partial-write cases. Totals 41 met / 35 fixed / 13 partial / 10 deviated / 6 n/a / 1 unchecked |
 | 2026-12-06 | `8b399ee` | G7 review follow-up: bounded id arguments, rejected an oversize profile name before registration teardown, restored the character-count minimum, fixed the confirmation-input bound for long item names, removed expiry `maxlength` scope creep, and added icon/id boundary cases; totals unchanged |
+| 2026-12-06 | `177820e` | G7 test follow-up: consolidated the command-bounds matrix into the integration suite and pinned the pre-teardown oversize-registration rejection; totals unchanged |
