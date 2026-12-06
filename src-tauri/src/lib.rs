@@ -1,3 +1,4 @@
+mod clipboard;
 mod commands;
 mod crypto;
 mod error;
@@ -97,6 +98,7 @@ pub fn run() {
             commands::get_item_by_id,
             commands::get_all_items,
             commands::get_item_secret,
+            commands::copy_item_secret,
             commands::update_item_secret,
             commands::get_item_password_strength,
             // Util
@@ -110,6 +112,13 @@ pub fn run() {
             commands::set_autosave,
             commands::is_vault_dirty
         ])
+        // R-S4: best effort on close. The process may exit without this
+        // running, so it is a courtesy, not the primary 30-second control.
+        .on_window_event(|_window, event| {
+            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                clipboard::clear_tracked_secret();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

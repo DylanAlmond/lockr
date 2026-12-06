@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, computed, watch } from 'vue';
+import { onMounted, onUnmounted, ref, computed, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { Entropy, Vault } from '../../types/index.ts';
 import Button from './Button.vue';
 import ItemField from './ItemField.vue';
@@ -10,6 +11,7 @@ import Select from './Select.vue';
 import IconUpload from './IconUpload.vue';
 
 const { getPasswordStrength, getUnlockedVaults } = useVault();
+const route = useRoute();
 
 const vaults = ref<Vault[]>([]);
 const manuallySetIcon = ref(false);
@@ -91,9 +93,23 @@ watch(
   { immediate: true }
 );
 
+/** R-S3: drop the new-account secret draft on teardown. */
+function clearSecretDraft() {
+  form.value.password = '';
+  passwordEntropy.value = null;
+  focusedSecret.value = null;
+}
+
+watch(
+  () => route.fullPath,
+  () => clearSecretDraft()
+);
+
 onMounted(async () => {
   vaults.value = await getUnlockedVaults();
 });
+
+onUnmounted(clearSecretDraft);
 </script>
 
 <template>

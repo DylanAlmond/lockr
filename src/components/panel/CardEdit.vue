@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
@@ -67,13 +67,24 @@ function freshSecretStates(): Record<SecretKey, SecretState> {
 const secretStates = ref<Record<SecretKey, SecretState>>(freshSecretStates());
 const focusedSecret = ref<SecretKey | null>(null);
 
+/** Invalidates an in-flight fetch after a draft teardown. */
+let draftGeneration = 0;
+
+/** R-S3: drop every card secret draft without waiting for a save. */
+function clearCardDraft() {
+  draftGeneration += 1;
+  secretStates.value = freshSecretStates();
+  focusedSecret.value = null;
+}
+
 async function onSecretFocus(key: SecretKey) {
   focusedSecret.value = key;
   const snap = secretStates.value[key];
   if (snap.fetched || !card.value) return;
 
-  // The fetch may outlive this card's context; discard if it changed
+  // The fetch may outlive this card's context or a draft teardown; discard.
   const targetId = card.value.id;
+  const generation = draftGeneration;
   // A failed fetch leaves the state unfetched (re-focusing retries it),
   // which stays visually correct: placeholders and masks derive from the
   // payload's secrets_present, never from the fetch result. Null hence
@@ -84,7 +95,7 @@ async function onSecretFocus(key: SecretKey) {
   } catch {
     return;
   }
-  if (!card.value || card.value.id !== targetId) return;
+  if (!card.value || card.value.id !== targetId || generation !== draftGeneration) return;
 
   const fresh = secretStates.value[key];
   fresh.original = stored ?? ''; // '' == this key has no stored value
@@ -145,6 +156,7 @@ function secretPlaceholder(key: SecretKey): string {
 watch(
   () => card.value,
   (nextCard) => {
+    clearCardDraft();
     if (nextCard) {
       form.value = {
         icon: nextCard.icon,
@@ -154,12 +166,18 @@ watch(
         expiry_year: String(nextCard.expiry_year),
         tags: [...nextCard.tags]
       };
-      secretStates.value = freshSecretStates();
-      focusedSecret.value = null;
     }
   },
   { immediate: true }
 );
+
+// R-S3: route changes drop the drafts even when the editor survives.
+watch(
+  () => route.fullPath,
+  () => clearCardDraft()
+);
+
+onUnmounted(clearCardDraft);
 
 function navigateToDetails() {
   router.push({

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Account, Entropy } from '../../types';
 import { ChevronRight } from '@lucide/vue';
@@ -46,6 +46,21 @@ const passwordFocused = ref(false);
  * cannot silently skip the password push while original is still null. */
 let passwordFetch: Promise<void> | null = null;
 
+/** Invalidates an in-flight fetch so a late response cannot refill a draft
+ * that has already been dropped. */
+let draftGeneration = 0;
+
+/** R-S3: drop both secret drafts without waiting for a save or updated_at. */
+function clearPasswordDraft() {
+  draftGeneration += 1;
+  passwordOriginal.value = null;
+  passwordInput.value = null;
+  passwordEntropy.value = null;
+  passwordFocused.value = false;
+  passwordFetchFailed.value = false;
+  passwordFetch = null;
+}
+
 const passwordPlaceholder = computed(() => {
   // Once the stored state is known: an empty-or-emptied field (the user
   // is clearing it) shows 'No Value'; a present value shows the mask.
@@ -60,11 +75,13 @@ async function fetchPassword() {
   const current = account.value;
   if (!current || passwordOriginal.value !== null) return;
 
+  const generation = draftGeneration;
+
   try {
     const stored = await getItemSecret(current.vault_id, current.id, SECRET_FIELD_PASSWORD);
 
-    // The fetch may outlive this item's context; discard if it changed
-    if (state.activeItem?.id !== current.id) return;
+    // The fetch may outlive this item's context or a draft teardown; discard.
+    if (state.activeItem?.id !== current.id || generation !== draftGeneration) return;
 
     passwordOriginal.value = stored ?? '';
     // Stamp the input only if the user hasn't typed while the fetch was
@@ -101,15 +118,20 @@ watch(
     manuallySetIcon.value = false; // Reset when loading a new item
 
     // Reset the password row and fetch for the (new) account
-    passwordOriginal.value = null;
-    passwordInput.value = null;
-    passwordEntropy.value = null;
-    passwordFocused.value = false;
-    passwordFetchFailed.value = false;
+    clearPasswordDraft();
     passwordFetch = fetchPassword();
   },
   { immediate: true }
 );
+
+// R-S3: route changes drop the drafts even when the editor component itself
+// survives (for example a query-only navigation).
+watch(
+  () => route.fullPath,
+  () => clearPasswordDraft()
+);
+
+onUnmounted(clearPasswordDraft);
 
 // Auto-fetch logo when display name changes (if icon wasn't manually set)
 // watch(

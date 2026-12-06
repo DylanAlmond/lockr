@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
 import {
   SECRET_FIELD_CARD_NUMBER,
@@ -14,6 +15,7 @@ import IconUpload from './IconUpload.vue';
 import Select from './Select.vue';
 
 const { getUnlockedVaults } = useVault();
+const route = useRoute();
 
 const props = defineProps<{ defaultVaultId?: string | null }>();
 
@@ -121,9 +123,24 @@ watch(
   { immediate: true }
 );
 
+/** R-S3: drop every new-card secret draft on teardown. */
+function clearCardDraft() {
+  form.value.card_number = '';
+  form.value.security_code = '';
+  form.value.pin = '';
+  focusedSecret.value = null;
+}
+
+watch(
+  () => route.fullPath,
+  () => clearCardDraft()
+);
+
 onMounted(async () => {
   vaults.value = await getUnlockedVaults();
 });
+
+onUnmounted(clearCardDraft);
 </script>
 
 <template>
