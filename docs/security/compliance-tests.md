@@ -126,7 +126,7 @@ control.
 | `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
-| `rust:command-bounds` | strings at and beyond the per-field maximum | every field class accepts the limit and rejects one UTF-16 unit over it; the renderer `src/util/limits.ts` constants match `validation.rs` (F-17) |
+| `rust:command-bounds` | strings and ids at and beyond the per-field maximum | every text field class accepts the limit and rejects one UTF-16 unit over it; UUID arguments are bounded before parsing; the G3 icon byte limits are checked at the path boundary and one over; the renderer `src/util/limits.ts` constants match `validation.rs` (F-17) |
 | `rust:icon-scheme` | stored icon values | only decodable PNG/WebP data URLs or app-relative paths accepted; schemes, remote hosts, protocol-relative URLs, UNC paths, malformed base64 and non-image payloads rejected |
 
 ## 5. Renderer suite

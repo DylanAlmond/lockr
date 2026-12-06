@@ -491,7 +491,7 @@ arrives.
 mutation; UUID arguments are length-checked before parsing; the limits table is
 `docs/security/input-limits.md`, and `src/util/limits.ts` mirrors the form-facing constants for
 renderer `maxlength` hints.
-**Status:** fixed - `82ce341`. Pinned by `rust:command-bounds`
+**Status:** fixed - `82ce341`, review follow-up `8b399ee`. Pinned by `rust:command-bounds`
 (`src-tauri/tests/compliance_bounds.rs`), with no-partial-write cases in `vault_manager.rs` and
 `user_manager.rs`. The login verifier and the pre-auth password evaluator also reject an oversize
 candidate before Argon2/zxcvbn runs.
