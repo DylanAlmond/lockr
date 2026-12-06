@@ -1806,6 +1806,17 @@ mod tests {
             "a product-name password was accepted at registration"
         );
 
+        // F-17: an oversize profile name is rejected before the teardown too.
+        let oversize = register_user_impl(
+            &mut fixture.state,
+            "a".repeat(crate::validation::MAX_PROFILE_NAME_LENGTH + 1),
+            CAROL_PW.into(),
+        );
+        assert!(
+            oversize.is_err(),
+            "an oversize profile name was accepted at registration"
+        );
+
         assert_eq!(
             fixture.state.user_manager.get_users().unwrap().len(),
             before,
