@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import {
   SECRET_FIELD_CARD_NUMBER,
   SECRET_FIELD_PIN,
@@ -120,6 +121,16 @@ watch(
   },
   { immediate: true }
 );
+
+/** R-S3: drop every new-card secret draft on teardown. */
+function clearCardDraft() {
+  form.value.card_number = '';
+  form.value.security_code = '';
+  form.value.pin = '';
+  focusedSecret.value = null;
+}
+
+useDraftTeardown(clearCardDraft);
 
 onMounted(async () => {
   vaults.value = await getUnlockedVaults();

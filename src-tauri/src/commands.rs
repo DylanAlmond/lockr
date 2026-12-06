@@ -6,6 +6,7 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 use zxcvbn::{zxcvbn, Entropy};
 
+use crate::clipboard;
 use crate::login_throttle::{self, LoginThrottle, LoginThrottleView};
 use crate::password_policy::{self, MasterPasswordEvaluation};
 use crate::session::{SessionClock, SessionError, SessionNow};
@@ -20,6 +21,11 @@ use crate::{
 /// foreign vault, missing file and filesystem errors are indistinguishable to
 /// the renderer, and no filesystem path crosses IPC (F-14, F-29 boundary).
 const DELETE_VAULT_FAILED: &str = "Could not delete the vault";
+
+/// One generic copy failure for every cause: no unlock, foreign vault, missing
+/// field, clipboard unavailable. No secret, field value or crypto detail
+/// crosses IPC (F-11, R-S4, 16.5.1 boundary).
+const COPY_SECRET_FAILED: &str = "Could not copy the secret";
 
 /// The ACL predicate over a list already resolved from `active_vault_ids`.
 fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), String> {
@@ -121,6 +127,11 @@ impl ManagerState {
     /// clear the active User. Shared by logout, expiry and profile switch
     /// (F-13, 7.4.1, 7.4.2).
     fn end_session(&mut self) {
+        // R-S4: a copied secret must not outlive any session teardown (logout,
+        // expiry or profile switch). This clears only a still-matching tracked
+        // value, so later user content is left alone.
+        clipboard::clear_tracked_secret();
+
         // Best-effort flush: a write failure must not leave the vaults
         // unlocked or the credentials resident.
         if let Ok(owned) = self.user_manager.active_vault_ids() {
@@ -400,6 +411,9 @@ pub fn delete_user(state: AppState) -> Result<(), String> {
         // No flush here by design: the profile and its vault records are being
         // removed, so persisting pending changes would write data the User just
         // asked to delete. Locking/zeroizing still happen before removal.
+        // Deletion does not use `end_session` (which would flush), so clear a
+        // still-matching clipboard secret here too.
+        clipboard::clear_tracked_secret();
         state.clear_credentials();
         state.session.end();
 
@@ -979,6 +993,45 @@ fn get_item_secret_impl(
         .map_err(|e| e.to_string())
 }
 
+/// Core-owned copy: read the secret in Rust, write the OS clipboard and return
+/// only success/failure. The renderer never receives the value (R-S4/§5).
+#[tauri::command]
+pub fn copy_item_secret(
+    state: AppState,
+    vault_id: String,
+    item_id: String,
+    field_key: String,
+) -> Result<(), String> {
+    let mut state = state.lock().map_err(|_| COPY_SECRET_FAILED.to_string())?;
+    with_session(&mut state, |state| {
+        copy_item_secret_with(
+            state,
+            &vault_id,
+            &item_id,
+            &field_key,
+            clipboard::copy_secret,
+        )
+    })
+    .map_err(|_| COPY_SECRET_FAILED.to_string())
+}
+
+/// The command body with an injected clipboard writer, so ownership,
+/// authorisation and the generic failure can be tested without touching the OS
+/// clipboard.
+fn copy_item_secret_with(
+    state: &ManagerState,
+    vault_id: &str,
+    item_id: &str,
+    field_key: &str,
+    write: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    let secret = get_item_secret_impl(state, vault_id, item_id, field_key)
+        .map_err(|_| COPY_SECRET_FAILED.to_string())?
+        .ok_or_else(|| COPY_SECRET_FAILED.to_string())?;
+
+    write(&secret).map_err(|_| COPY_SECRET_FAILED.to_string())
+}
+
 #[tauri::command]
 pub fn update_item_secret(
     state: AppState,
@@ -1231,6 +1284,95 @@ mod tests {
 
         let by_id = get_item_by_id_impl(&fixture.state, &fixture.foreign_item.to_string());
         assert!(by_id.is_err(), "foreign item resolved by id alone");
+    }
+
+    /// rust:copy-item-secret — the copy command proves ownership and unlock
+    /// through the same path as reveal, and every failure is generic.
+    #[test]
+    fn rust_copy_item_secret_enforces_ownership_and_hides_failures() {
+        let fixture = build_fixture();
+
+        let mut copied: Option<String> = None;
+        copy_item_secret_with(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            SECRET_FIELD_PASSWORD,
+            |value| {
+                copied = Some(value.to_string());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(copied.as_deref(), Some("bob-secret"));
+
+        // A foreign vault is rejected even though it is unlocked in RAM.
+        let foreign = copy_item_secret_with(
+            &fixture.state,
+            &fixture.alice_vault.to_string(),
+            &fixture.foreign_item.to_string(),
+            SECRET_FIELD_PASSWORD,
+            |_| panic!("a foreign secret must never reach the clipboard writer"),
+        )
+        .unwrap_err();
+        assert_eq!(foreign, COPY_SECRET_FAILED);
+        assert!(!foreign.contains("alice-secret"));
+
+        // A field key that is illegal for the kind is also generic.
+        let invalid_field = copy_item_secret_with(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            "card_number",
+            |_| panic!("an invalid field must never reach the clipboard writer"),
+        )
+        .unwrap_err();
+        assert_eq!(invalid_field, COPY_SECRET_FAILED);
+        assert!(!invalid_field.contains("card_number"));
+
+        // A clipboard write failure is indistinguishable from any other.
+        let write_failure = copy_item_secret_with(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            SECRET_FIELD_PASSWORD,
+            |_| Err("clipboard implementation detail".into()),
+        )
+        .unwrap_err();
+        assert_eq!(write_failure, COPY_SECRET_FAILED);
+        assert!(!write_failure.contains("implementation detail"));
+    }
+
+    /// rust:copy-item-secret — logout and any other session teardown drop the
+    /// tracked clipboard secret, and the post-teardown copy path is refused.
+    #[test]
+    fn rust_copy_item_secret_session_teardown_clears_tracked_value() {
+        let mut fixture = build_fixture();
+
+        clipboard::track_for_test("copied-secret");
+        assert!(clipboard::is_tracking_for_test());
+
+        logout_impl(&mut fixture.state);
+        assert!(
+            !clipboard::is_tracking_for_test(),
+            "logout left a clipboard secret tracked"
+        );
+
+        clipboard::track_for_test("copied-secret");
+        fixture.state.end_session();
+        assert!(
+            !clipboard::is_tracking_for_test(),
+            "a session teardown left a clipboard secret tracked"
+        );
+
+        let after = copy_item_secret_with(
+            &fixture.state,
+            &fixture.bob_vault.to_string(),
+            &fixture.bob_item.to_string(),
+            SECRET_FIELD_PASSWORD,
+            |_| panic!("a logged-out copy must not reach the clipboard writer"),
+        );
+        assert!(after.is_err(), "a secret was copyable after logout");
     }
 
     /// rust:ownership — list and bulk reads are scoped to the active User.

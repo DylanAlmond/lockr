@@ -166,6 +166,24 @@ export function useVault() {
     }
   }
 
+  /**
+   * Copy a secret through the core. The value never becomes a JavaScript
+   * string: Rust reads it, writes the OS clipboard, and returns success only.
+   */
+  async function copyItemSecret(
+    vaultId: string,
+    itemId: string,
+    fieldKey: string
+  ): Promise<boolean> {
+    try {
+      await invoke('copy_item_secret', { vaultId, itemId, fieldKey });
+      return true;
+    } catch (e) {
+      error.value = String(e);
+      return false;
+    }
+  }
+
   async function updateItemSecret(
     vaultId: string,
     itemId: string,
@@ -313,6 +331,7 @@ export function useVault() {
 
     // Per-field secrets
     getItemSecret,
+    copyItemSecret,
     updateItemSecret,
     getItemPasswordStrength,
 

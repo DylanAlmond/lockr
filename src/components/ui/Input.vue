@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Eye, EyeOff } from '@lucide/vue';
-import { computed, ref, useAttrs, type Component } from 'vue';
+import { computed, useAttrs, type Component } from 'vue';
+import { useSecretReveal } from '../../composables/useSecretReveal.ts';
 
 interface Props {
   modelValue?: string | null;
@@ -34,14 +35,17 @@ const inputAttrs = computed(() => {
   return rest;
 });
 
-const showPassword = ref(false);
+// R-S2: the password toggle shares the same reveal bound as the detail views.
+// The value lives in the form model; hiding only switches the input back to
+// password type, it does not erase the user's draft (R-S7).
+const reveal = useSecretReveal({ load: () => props.modelValue ?? null });
 
 const inputType = computed(() => {
   if (props.type !== 'password') {
     return props.type;
   }
 
-  return showPassword.value ? 'text' : 'password';
+  return reveal.visible.value ? 'text' : 'password';
 });
 
 const localValue = computed({
@@ -52,7 +56,7 @@ const localValue = computed({
 const hasPasswordToggle = computed(() => props.type === 'password');
 
 function togglePassword() {
-  showPassword.value = !showPassword.value;
+  void reveal.toggle();
 }
 </script>
 
@@ -82,11 +86,11 @@ function togglePassword() {
       v-if="hasPasswordToggle"
       type="button"
       class="input__action"
-      :aria-label="showPassword ? 'Hide password' : 'Show password'"
-      :aria-pressed="showPassword"
+      :aria-label="reveal.visible.value ? 'Hide password' : 'Show password'"
+      :aria-pressed="reveal.visible.value"
       @click="togglePassword"
     >
-      <EyeOff v-if="showPassword" :stroke-width="1.5" />
+      <EyeOff v-if="reveal.visible.value" :stroke-width="1.5" />
 
       <Eye v-else :stroke-width="1.5" />
     </button>

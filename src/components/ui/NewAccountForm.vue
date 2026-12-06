@@ -4,6 +4,7 @@ import { Entropy, Vault } from '../../types/index.ts';
 import Button from './Button.vue';
 import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 // import { fetchBrandLogoAsBase64 } from '../../util/imageUpload.ts';
 import Select from './Select.vue';
@@ -90,6 +91,15 @@ watch(
   },
   { immediate: true }
 );
+
+/** R-S3: drop the new-account secret draft on teardown. */
+function clearSecretDraft() {
+  form.value.password = '';
+  passwordEntropy.value = null;
+  focusedSecret.value = null;
+}
+
+useDraftTeardown(clearSecretDraft);
 
 onMounted(async () => {
   vaults.value = await getUnlockedVaults();

@@ -12,6 +12,7 @@ import useAppStore from '../../stores/appStore.ts';
 import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import { ACCOUNT_PASSWORD_MASK, SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
 import { useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -46,6 +47,25 @@ const passwordFocused = ref(false);
  * cannot silently skip the password push while original is still null. */
 let passwordFetch: Promise<void> | null = null;
 
+/** Invalidates an in-flight fetch so a late response cannot refill a draft
+ * that has already been dropped. */
+let draftGeneration = 0;
+
+/** R-S3: drop both secret drafts without waiting for a save or updated_at. */
+function clearPasswordDraft() {
+  draftGeneration += 1;
+  passwordOriginal.value = null;
+  passwordInput.value = null;
+  passwordEntropy.value = null;
+  passwordFocused.value = false;
+  passwordFetchFailed.value = false;
+  passwordFetch = null;
+}
+
+// R-S3: register before the item watcher, so a route+item change clears the
+// old draft first and the item watcher's refetch is not discarded.
+useDraftTeardown(clearPasswordDraft);
+
 const passwordPlaceholder = computed(() => {
   // Once the stored state is known: an empty-or-emptied field (the user
   // is clearing it) shows 'No Value'; a present value shows the mask.
@@ -60,11 +80,13 @@ async function fetchPassword() {
   const current = account.value;
   if (!current || passwordOriginal.value !== null) return;
 
+  const generation = draftGeneration;
+
   try {
     const stored = await getItemSecret(current.vault_id, current.id, SECRET_FIELD_PASSWORD);
 
-    // The fetch may outlive this item's context; discard if it changed
-    if (state.activeItem?.id !== current.id) return;
+    // The fetch may outlive this item's context or a draft teardown; discard.
+    if (state.activeItem?.id !== current.id || generation !== draftGeneration) return;
 
     passwordOriginal.value = stored ?? '';
     // Stamp the input only if the user hasn't typed while the fetch was
@@ -101,11 +123,7 @@ watch(
     manuallySetIcon.value = false; // Reset when loading a new item
 
     // Reset the password row and fetch for the (new) account
-    passwordOriginal.value = null;
-    passwordInput.value = null;
-    passwordEntropy.value = null;
-    passwordFocused.value = false;
-    passwordFetchFailed.value = false;
+    clearPasswordDraft();
     passwordFetch = fetchPassword();
   },
   { immediate: true }

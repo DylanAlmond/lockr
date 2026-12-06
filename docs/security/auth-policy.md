@@ -90,7 +90,7 @@ the login path itself is throttled.
 | Trigger | Behaviour |
 |---|---|
 | **Lock now** (sidebar menu) | Flushes pending edits, calls `lock_vault(None)` to lock every vault through the real command, then runs the logout teardown and routes to `/auth` so the cached credentials do not survive |
-| **Logout** (sidebar, session menu) | Full teardown: flush the active User's dirty vaults, lock every vault, zeroize the cached password and secret key, clear the active User, end the clock |
+| **Logout** (sidebar, session menu) | Full teardown: clear a still-tracked clipboard secret, flush the active User's dirty vaults, lock every vault, zeroize the cached password and secret key, clear the active User, end the clock |
 | **Switching User** (`login_user`, `register_user`) | The prior session is ended with the same teardown **before** the new credentials are adopted (F-13). A failed or throttled login leaves no session rather than the previous one; a weak registration is rejected before the teardown and leaves the current session intact (F-18) |
 | **Profile deletion** (`delete_user`) | Credentials and vaults are dropped, the session clock ends and the profile file is removed. There is deliberately no flush: the data is being deleted |
 | **Idle timeout** | 15 minutes without an authenticated command or reported interaction. The core's 5-second monitor tears the session down without waiting for a command; the renderer's timer calls logout proactively |
@@ -101,6 +101,10 @@ the login path itself is throttled.
 Vault deletion and item operations do not end the session; only the triggers above do. Locking a
 single vault (`lock_vault(some_id)`) does not end the session either; Lock now locks every vault and
 then ends it.
+
+Logout also clears the clipboard only if it still holds a secret the core copied and is still
+tracking; later user content is left alone. The 30-second compare-and-clear and its limits are in
+`secret-lifetime.md` §4–§5, not in this session policy.
 
 ## 4. Lifetimes and justification
 

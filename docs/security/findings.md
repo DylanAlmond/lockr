@@ -17,7 +17,7 @@ rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
 F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed
-F-15 and F-18. The remaining groups' findings are pending their sweeps.
+F-15 and F-18; G6 has closed F-10 and F-11. The remaining groups' findings are pending their sweeps.
 
 ---
 
@@ -227,10 +227,21 @@ window-focus handler and no visibility handler — all ten `@blur` handlers are 
 not window-level. A revealed password therefore stays visible and reachable until the User navigates
 or edits something.
 
-**Evidence:** `AccountDetails.vue:125-140`; `CardDetails.vue:167`; zero
-`addEventListener('blur'|'visibilitychange')` in `src/`; the only timer in the secret path is
+**Evidence (post-fix):** `src/composables/useSecretReveal.ts` (one 10-second timer, a ref-counted
+`window` `blur` + document `visibilitychange` listener set, and a hide that nulls the value);
+`AccountDetails.vue` and `CardDetails.vue` use it per field; `Input.vue` uses it for the password
+toggle. *Pre-fix evidence:* `AccountDetails.vue:125-140`; `CardDetails.vue:167`; zero
+`addEventListener('blur'|'visibilitychange')` in `src/`; the only timer in the secret path was
 `ItemField`'s two-second label cooldown.
-**Fix:** `secret-lifetime.md` R-S2. **Status:** fix-specified.
+**Fix:** `secret-lifetime.md` R-S2. **Status:** fixed — `4bde28c`, review follow-up `00e27d6`.
+Pinned by
+`renderer:reveal-timeout` (`tests/compliance/reveal-timeout.test.ts`) and
+`renderer:editor-draft-teardown` (`tests/compliance/editor-draft-teardown.test.ts`): ten-second
+re-mask, value ref `null`, immediate re-mask on `blur` and `visibilitychange` (including a blur while
+the fetch is still in flight), refetch on the next reveal, listener teardown, the Account/Card/Input
+surfaces, and draft teardown on route change/unmount. The value is dropped, not zeroized (R-S7). **Runtime
+unverified:** the real-window focus/minimise run in `secret-lifetime.md` §8.1–§8.2 was not performed;
+the behaviour is covered by fake timers and jsdom events.
 
 ### F-11 — Clipboard retains secrets indefinitely · P2
 
@@ -243,8 +254,24 @@ The only clipboard interaction is `navigator.clipboard.writeText`. The two-secon
 "Copied" label and nothing else. The clipboard is not cleared on timeout, logout or exit, so any
 process in the User's session can read the password long after the copy.
 
-**Evidence:** `ItemField.vue:64-70`; no `clipboard.readText` or clear anywhere in `src/`.
-**Fix:** `secret-lifetime.md` R-S4, plus the backend copy path in §5. **Status:** fix-specified.
+**Evidence (post-fix):** `src-tauri/src/clipboard.rs` (arboard, BLAKE2s digest, 30-second
+compare-and-clear, logout/window-close clear); `commands.rs` `copy_item_secret`/`copy_item_secret_impl`;
+`lib.rs` command registration and `CloseRequested` hook; `ItemField.vue` `copyAction` branch;
+`AccountDetails.vue`/`CardDetails.vue` call `copyItemSecret`. *Pre-fix evidence:* `ItemField.vue:64-70`;
+no `clipboard.readText` or clear anywhere in `src/`.
+**Fix:** `secret-lifetime.md` R-S4, plus the backend copy path in §5. **Status:** fixed — `4bde28c`,
+review follow-up `00e27d6`.
+Pinned by `clipboard::tests::{rust_clipboard_expiry_is_thirty_seconds,
+rust_clipboard_expiry_clears_only_the_value_that_was_copied,
+rust_clipboard_expiry_leaves_replaced_content_alone,
+rust_clipboard_expiry_before_deadline_or_old_token_does_nothing,
+rust_clipboard_expiry_leaves_clipboard_alone_on_read_failure,
+rust_clipboard_expiry_logout_clear_matches_only_the_copied_value}`,
+`commands::tests::{rust_copy_item_secret_enforces_ownership_and_hides_failures,
+rust_copy_item_secret_session_teardown_clears_tracked_value}` and `renderer:clipboard-expiry` (the
+renderer asks the core and never fetches the secret or writes `navigator.clipboard`). **Runtime unverified:** the real
+OS clipboard run in `secret-lifetime.md` §8.3–§8.5 and the window-close path were not performed on a
+desktop build; the compare-and-clear predicate is covered by fake-clipboard tests.
 
 ### A rule refinement this sweep forced
 
@@ -807,12 +834,13 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 30 fixed, 13 partial,
-15 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+All seven sweep groups are recorded. Totals across 106 rows: **41 met, 33 fixed, 13 partial,
+12 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
 F-21 (upload limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18
-(master-password policy); rows 2.3.2 and 2.4.1 remain partial because the wider validation rules and
+(master-password policy). G6 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains
+secrets); rows 2.3.2 and 2.4.1 remain partial because the wider validation rules and
 registration/strength monitoring are follow-up work.
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in

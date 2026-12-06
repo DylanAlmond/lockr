@@ -17,11 +17,12 @@ import { markRaw } from 'vue';
 import useAppStore from '../../stores/appStore.ts';
 import { Vault } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import { useSecretReveal, type SecretReveal } from '../../composables/useSecretReveal.ts';
 
 const route = useRoute();
 const router = useRouter();
 const { state, updateActiveItem, deleteActiveItem } = useAppStore();
-const { getVaultById, getItemSecret } = useVault();
+const { getVaultById, getItemSecret, copyItemSecret } = useVault();
 const { openModal } = useModal();
 
 const parentVault = ref<Vault | null>(null);
@@ -36,75 +37,70 @@ const displayInitial = computed(() => displayLabel.value[0].toUpperCase());
 interface SecretFieldView {
   key: CardSecretKey;
   label: string;
-  shown: boolean;
-  /** Fetched on demand; never prefetched, never sent elsewhere */
-  value: string | null;
-  /** Stable per-field copy hook (ItemField resets on prop identity change) */
-  copyValue: () => Promise<string | null>;
 }
 
-function fetchSecretByKey(key: string): Promise<string | null> {
-  const field = secretFields.value.find((f) => f.key === key);
-  return field ? fetchSecret(field) : Promise.resolve(null);
-}
-
-function makeSecretFields(): SecretFieldView[] {
-  const make = (key: CardSecretKey, label: string): SecretFieldView => ({
-    key,
-    label,
-    shown: false,
-    value: null,
-    copyValue: () => fetchSecretByKey(key)
-  });
-
-  return [
-    make(SECRET_FIELD_CARD_NUMBER, 'card number'),
-    make(SECRET_FIELD_SECURITY_CODE, 'security code'),
-    make(SECRET_FIELD_PIN, 'pin')
-  ];
-}
-
-const secretFields = ref<SecretFieldView[]>(makeSecretFields());
+const secretFields: SecretFieldView[] = [
+  { key: SECRET_FIELD_CARD_NUMBER, label: 'card number' },
+  { key: SECRET_FIELD_SECURITY_CODE, label: 'security code' },
+  { key: SECRET_FIELD_PIN, label: 'pin' }
+];
 
 // Copy/-eye affordances exist only for fields that have a value
 function secretPresent(key: string): boolean {
   return !!card.value?.secrets_present.includes(key);
 }
 
+/** Fetches afresh for every reveal; the reveal primitive drops the value. */
+async function fetchSecret(key: CardSecretKey): Promise<string | null> {
+  const current = card.value;
+  if (!current) return null;
+  try {
+    return await getItemSecret(current.vault_id, current.id, key);
+  } catch {
+    // Fetch failed: leave the field masked, same soft behaviour as before.
+    return null;
+  }
+}
+
+// R-S2: one shared 10-second/blur/visibility bound per secret field.
+const secretReveals: Record<CardSecretKey, SecretReveal> = {
+  [SECRET_FIELD_CARD_NUMBER]: useSecretReveal({
+    load: () => fetchSecret(SECRET_FIELD_CARD_NUMBER)
+  }),
+  [SECRET_FIELD_SECURITY_CODE]: useSecretReveal({
+    load: () => fetchSecret(SECRET_FIELD_SECURITY_CODE)
+  }),
+  [SECRET_FIELD_PIN]: useSecretReveal({ load: () => fetchSecret(SECRET_FIELD_PIN) })
+};
+
 // Masked placeholder echoes the value's structure via the shared helper
 // (card number keeps the real last 4); absent fields resolve to null →
 // ItemField shows 'No Value'.
 function secretDisplay(field: SecretFieldView): string | null {
-  if (field.shown) return field.value ?? null; // failed fetch → 'No Value'
+  const reveal = secretReveals[field.key];
+  if (reveal.visible.value) return reveal.value.value;
   return cardSecretMask(field.key, secretPresent(field.key), card.value?.card_number_last4 ?? null);
 }
 
-async function fetchSecret(field: SecretFieldView): Promise<string | null> {
-  if (!card.value) return null;
-  if (field.value === null) {
-    try {
-      field.value = await getItemSecret(card.value.vault_id, card.value.id, field.key);
-    } catch {
-      // Fetch failed: keep the value unset so the field stays masked /
-      // 'No Value' — same soft behaviour as the pre-throwing lookup
-    }
-  }
-  return field.value;
-}
-
-async function toggleSecret(field: SecretFieldView) {
-  if (field.shown) {
-    field.shown = false;
-    return;
-  }
-  // Only fetch if the key is known to have a value
+function toggleSecret(field: SecretFieldView) {
   if (!secretPresent(field.key)) return;
-
-  await fetchSecret(field);
-  if (field.value !== null) {
-    field.shown = true;
-  }
+  void secretReveals[field.key].toggle();
 }
+
+/** Copy is core-owned: the secret never enters the renderer (R-S4/§5). */
+function copySecret(key: CardSecretKey): Promise<boolean> {
+  const current = card.value;
+  if (!current) return Promise.resolve(false);
+  return copyItemSecret(current.vault_id, current.id, key);
+}
+
+// Stable per-field actions: an inline arrow would be a new prop on every
+// render and would reset ItemField's cosmetic "Copied!" label.
+const copyActions: Record<CardSecretKey, () => Promise<boolean>> = {
+  [SECRET_FIELD_CARD_NUMBER]: () => copySecret(SECRET_FIELD_CARD_NUMBER),
+  [SECRET_FIELD_SECURITY_CODE]: () => copySecret(SECRET_FIELD_SECURITY_CODE),
+  [SECRET_FIELD_PIN]: () => copySecret(SECRET_FIELD_PIN)
+};
 
 async function toggleFavourite() {
   if (!card.value) return;
@@ -174,12 +170,14 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
 watch(
   () => [state.activeItem?.id, state.activeItem?.vault_id, state.activeItem?.updated_at],
   async () => {
+    // Item changes drop every revealed reference; the next reveal refetches.
+    for (const reveal of Object.values(secretReveals)) reveal.hide();
+
     if (card.value) {
       parentVault.value = await getVaultById(card.value.vault_id);
     } else {
       parentVault.value = null;
     }
-    secretFields.value = makeSecretFields();
   },
   { immediate: true }
 );
@@ -266,7 +264,7 @@ watch(
             :key="field.key"
             :label="field.label"
             :display-value="secretDisplay(field)"
-            :copy-value="field.copyValue"
+            :copy-action="copyActions[field.key]"
             :can-copy="secretPresent(field.key)"
           >
             <template #actions>
@@ -276,7 +274,7 @@ watch(
                 icon-only
                 variant="outline"
                 size="small"
-                :icon-component="field.shown ? EyeOff : Eye"
+                :icon-component="secretReveals[field.key].visible.value ? EyeOff : Eye"
                 @click="toggleSecret(field)"
               />
             </template>

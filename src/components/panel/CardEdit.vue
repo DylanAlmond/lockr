@@ -9,6 +9,7 @@ import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
 import { useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import { cardNumberLast4, cardSecretMask, type CardSecretKey } from '../../util/secrets.ts';
 
 const route = useRoute();
@@ -67,13 +68,27 @@ function freshSecretStates(): Record<SecretKey, SecretState> {
 const secretStates = ref<Record<SecretKey, SecretState>>(freshSecretStates());
 const focusedSecret = ref<SecretKey | null>(null);
 
+/** Invalidates an in-flight fetch after a draft teardown. */
+let draftGeneration = 0;
+
+/** R-S3: drop every card secret draft without waiting for a save. */
+function clearCardDraft() {
+  draftGeneration += 1;
+  secretStates.value = freshSecretStates();
+  focusedSecret.value = null;
+}
+
+// R-S3: register before the card watcher, so a route+item change clears first.
+useDraftTeardown(clearCardDraft);
+
 async function onSecretFocus(key: SecretKey) {
   focusedSecret.value = key;
   const snap = secretStates.value[key];
   if (snap.fetched || !card.value) return;
 
-  // The fetch may outlive this card's context; discard if it changed
+  // The fetch may outlive this card's context or a draft teardown; discard.
   const targetId = card.value.id;
+  const generation = draftGeneration;
   // A failed fetch leaves the state unfetched (re-focusing retries it),
   // which stays visually correct: placeholders and masks derive from the
   // payload's secrets_present, never from the fetch result. Null hence
@@ -84,7 +99,7 @@ async function onSecretFocus(key: SecretKey) {
   } catch {
     return;
   }
-  if (!card.value || card.value.id !== targetId) return;
+  if (!card.value || card.value.id !== targetId || generation !== draftGeneration) return;
 
   const fresh = secretStates.value[key];
   fresh.original = stored ?? ''; // '' == this key has no stored value
@@ -145,6 +160,7 @@ function secretPlaceholder(key: SecretKey): string {
 watch(
   () => card.value,
   (nextCard) => {
+    clearCardDraft();
     if (nextCard) {
       form.value = {
         icon: nextCard.icon,
@@ -154,8 +170,6 @@ watch(
         expiry_year: String(nextCard.expiry_year),
         tags: [...nextCard.tags]
       };
-      secretStates.value = freshSecretStates();
-      focusedSecret.value = null;
     }
   },
   { immediate: true }
