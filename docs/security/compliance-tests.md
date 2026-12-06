@@ -110,6 +110,8 @@ control.
 | `rust:secret-kind` | `get_item_secret` with a key illegal for the kind | rejected |
 | `rust:secret-surface` | `serde_json::to_value(SafeItem)` / `SafeUser` | no secret field names present; no `encrypted_secret_key`/`vault_ids` |
 | `rust:ownership` | every vault/item command with a vault not in `active_user.vault_ids` | rejected |
+| `rust:copy-item-secret` | `copy_item_secret` ownership, unlock, invalid field and a failing clipboard writer | rejected before the writer; every failure is the same generic message with no secret/field/crypto detail; logout refuses the copy path |
+| `rust:clipboard-expiry` | the 30-second compare-and-clear predicate with a fake clipboard | clears only an exact match; leaves replaced content and read failures alone; an early or superseded timer does nothing; logout clear follows the same rule |
 | `rust:profile-switch-lock` | `login_user` / `register_user` for a second User | prior vaults locked, cached password/key cleared, only the new User's vaults unlocked |
 | `rust:session-termination` | `get_item_secret` after the real logout, idle expiry, absolute expiry and the background monitor | rejected with `session expired`; the monitor tears down without a command; an expired session cannot be refreshed; a backwards wall clock cannot extend it |
 | `rust:uuid-traversal` | ids like `../x`, `..%2f`, non-UUID | rejected before any path use |
@@ -134,11 +136,10 @@ time-based.
 
 | Id | Subject | Expected |
 |---|---|---|
-| `renderer:reveal-timeout` | reveal a password, advance 10 s | re-masked; value ref is `null` |
+| `renderer:reveal-timeout` | reveal a password, advance 10 s; reveal then blur/hide | re-masked and the value ref is `null`; the next reveal refetches; `window` `blur` and document `visibilitychange` re-mask immediately; the single app-shell listener set is removed when the last reveal hides; the `Input` password toggle, AccountDetails and CardDetails all use the primitive |
 | `renderer:idle-lock` | idle and absolute expiry, activity, policy failure | idle timeout ends the session and routes to `/auth`; the absolute timer does the same despite interaction; activity resets the idle timer and reports `touch_session` at most once per 30 s; unmount removes the listeners; a failed policy fetch arms no fallback; a `session expired` error routes to login and drops secret state; a rejected login clears state and routes to login |
-| `renderer:clipboard-expiry` | copy, advance 30 s | cleared only if unchanged |
-| `renderer:clipboard-expiry` | copy, replace clipboard, advance 30 s | replacement survives |
-| `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; route has no secret |
+| `renderer:clipboard-expiry` | copy a secret field | the renderer invokes `copy_item_secret`, never `get_item_secret`, and never calls `navigator.clipboard.writeText`; the 2-second label is cosmetic. The 30-second compare-and-clear itself is `rust:clipboard-expiry` |
+| `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; the route and `appStore.activeItem` contain no secret |
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
@@ -161,6 +162,7 @@ in `security-level.md`.
 | 5.4.1 | No export/download feature exists |
 | 7.3.1 / 7.3.2 | The 15-minute idle and 8-hour absolute desktop run: waiting for both real deadlines is impractical in CI, so the values are pinned by fake-timer and aged-clock tests instead |
 | 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 5-minute lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
+| P-03 / P-04 / F-10 / F-11 | Real window focus/minimise and OS clipboard behaviour: the reveal bound is covered by fake timers and jsdom events, and the compare-and-clear by a fake clipboard. A desktop run of `secret-lifetime.md` §8.1–§8.5 (including window close) has **not** been performed |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
 | 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
 
@@ -189,8 +191,8 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit` | `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
-| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle` | `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit` | `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle` | — |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
 `static:source-inline-style`; the pre-existing `static:bundle-sourcemaps` stays active and was not
@@ -242,3 +244,12 @@ mocked IPC boundary; they pin backend rule text, policy-vs-generic error selecti
 countdown/disabled-submit path, the backend message path, stale-response ordering and timer cleanup,
 not real keystroke timing or the wall-clock deadline. The real desktop repeated-failure run is
 recorded as manual residue in §6 and was not performed.
+
+G6 enabled `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` and the Rust
+`rust:clipboard-expiry`/`rust:copy-item-secret` checks. The reveal primitive lives in
+`src/composables/useSecretReveal.ts`; its tests use fake timers and jsdom events, and assert the value
+ref is `null` after hide (not that memory was erased). The clipboard expiry predicate is tested with a
+fake `ClipboardIo`, because CI cannot rely on a real OS clipboard; the command test injects a writer
+so ownership and the generic error can be checked without a clipboard. `renderer:clipboard-expiry`
+pins the renderer half — `copy_item_secret` is called and no secret is fetched or written by the
+renderer. The desktop clipboard/focus run remains manual residue in §6.

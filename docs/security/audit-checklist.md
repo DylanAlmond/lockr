@@ -33,13 +33,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `61709d4` app code (G5 follow-up head; base `security/staged-remediation`) |
-| Date | 2026-12-05 |
+| Commit | `4bde28c` app code (G6 implementation head; base `security/staged-remediation`) |
+| Date | 2026-12-06 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (G0 harness, 27 active static checks), `cargo test` (113), `yarn test` (35) |
-| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. G5's repeated-failure desktop run (`compliance-tests.md` §6) was not performed; the threshold/backoff is covered by Rust tests and the renderer path by a mocked-IPC UI test. Configuration rows below are static-only evidence |
-| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/4/1/3/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 30 · ⚠️ 13 · ❌ 15 · ➖ 6 · ⬜ 1 (106 rows)** |
+| Automated checks | run and passing: `yarn test:compliance` (27 active static checks), `cargo test` (113 lib + 12 integration), `yarn test` (59) |
+| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. G5's repeated-failure desktop run (`compliance-tests.md` §6) was not performed; the threshold/backoff is covered by Rust tests and the renderer path by a mocked-IPC UI test. G6's real-window reveal/blur/visibility run and OS-clipboard expiry/logout/close run (`secret-lifetime.md` §8.1–§8.5) were not performed; fake timers, jsdom events and a fake clipboard cover the predicates. Configuration rows below are static-only evidence |
+| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/7/1/0/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 33 · ⚠️ 13 · ❌ 12 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
 
@@ -93,12 +93,12 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 3.7.2 | Automatic redirects only to allowlisted destinations | `static:source-navigation` | ✅ | 0 `href`/`action`/`formaction`/`window.open`; router targets are constants or encoded params |
 | 14.2.1 | Sensitive data never placed in a URL or query | `static:source-url-secrets` | ✅ | 0 secret tokens in `src/router`, `useSearch`, `useRouterHistory` |
 | 14.2.3 | Defined sensitive data not sent to untrusted parties | `static:csp` + `static:bundle-external-hosts` + `static:source-url-attrs` | 🛠️ | F-09 fixed (`485357f`, follow-up `b8939a2`) — G2's `img-src 'self' data:` and IPC-only `connect-src` block the fetch; G3 rejects a remote stored icon on write and sanitises it on load, then the renderer guard keeps it out of `src`. **Runtime unverified** (baseline §9.7 not run) |
-| 14.3.1 | Authenticated data cleared when the session ends | `renderer:secret-lifetime` | ❌ | F-10 — revealed secrets persist until item change |
+| 14.3.1 | Authenticated data cleared when the session ends | `renderer:reveal-timeout` + `renderer:never-hold` + `rust:clipboard-expiry` | 🛠️ | F-10 and F-11 fixed (`4bde28c`) — reveal values drop after 10 s or on blur/visibility, editor drafts drop on unmount/route/item change, and logout clears a still-tracked clipboard secret. The renderer still cannot zeroize a JS string (R-S7); this bounds reachability. **Runtime unverified** (`secret-lifetime.md` §8.1–§8.5) |
 | 14.3.2 | Anti-caching headers keep sensitive data out of caches | `manual:custom protocol serves static assets only; no sensitive HTTP response` | ➖ | Vault data travels over IPC, which is not an HTTP cache participant |
-| 14.3.3 | Browser storage holds no sensitive data | `static:source-storage` + `renderer:never-hold` | ✅ | 0 hits for `localStorage`/`sessionStorage`/`indexedDB` |
-| P-03 | Reveal re-masks within 10 s and on blur/visibility | `renderer:reveal-timeout` | ❌ | F-10 — no timer; the 10 `@blur` handlers are field-level, not window-level |
-| P-04 | Clipboard compare-and-cleared at 30 s, cleared on logout | `renderer:clipboard-expiry` | ❌ | F-11 — one `writeText`, no clear anywhere |
-| P-05 | Never-hold list respected | `renderer:never-hold` | ✅ | No store/URL/storage path holds a secret; console calls log history and labels, not values (the `seed.ts` fixture logs a test password but is not bundled) |
+| 14.3.3 | Browser storage holds no sensitive data | `static:source-storage` + `renderer:never-hold` | ✅ | 0 hits for `localStorage`/`sessionStorage`/`indexedDB`; `renderer:never-hold` also asserts a revealed value is absent from storage, the URL and the active-item record |
+| P-03 | Reveal re-masks within 10 s and on blur/visibility | `renderer:reveal-timeout` | 🛠️ | F-10 fixed (`4bde28c`) — `useSecretReveal` owns one 10-second timer and one ref-counted `window` `blur`/document `visibilitychange` listener set; AccountDetails, CardDetails and the `Input` password toggle use it, and hiding nulls the value so the next reveal refetches. **Runtime unverified** (`secret-lifetime.md` §8.1–§8.2) |
+| P-04 | Clipboard compare-and-cleared at 30 s, cleared on logout | `rust:clipboard-expiry` + `renderer:clipboard-expiry` | 🛠️ | F-11 fixed (`4bde28c`) — `copy_item_secret` reads the secret in Rust and writes the OS clipboard; a BLAKE2s digest drives a 30-second compare-and-clear, logout clears a still-matching value, and window close is best effort. The renderer only asks the core and shows a cosmetic 2-second label. **Runtime unverified** (`secret-lifetime.md` §8.3–§8.5; OS clipboard) |
+| P-05 | Never-hold list respected | `renderer:never-hold` | ✅ | No store/URL/storage path holds a secret; console calls log history and labels, not values (the `seed.ts` fixture logs a test password but is not bundled). `renderer:never-hold` now asserts a revealed value is absent from `localStorage`, `sessionStorage`, the URL and `appStore.activeItem` |
 | P-06 | Masking invariant | `renderer:masking` | ✅ | Masks expose nothing of the value except the card number's last four digits, by design (R-S6) |
 | P-07 | No false zeroization of JS strings | `static:source-zeroization` | ✅ | 0 scrub attempts; the policy forbids them (R-S7) |
 
@@ -240,3 +240,4 @@ AS6).
 | 2026-12-05 | `0417228` | G5 review follow-up: consecutive-window reset and escalation decay, `attempt` boundary with locked-verifier test, derived fixture needle, backend rule text, login sequence guard, backend throttle message; totals 41 met / 30 fixed / 13 partial / 15 deviated / 6 n/a / 1 unchecked |
 | 2026-12-05 | `7d75c15` | G5 navigation and throttle-scope follow-up: returning to the picker clears the failure and typed password, a late in-flight result is discarded (a late success logs out), and the throttle is installation-wide with legacy state merged on load; rows 2.4.1 and 6.3.1 reworded, totals unchanged |
 | 2026-12-05 | `61709d4` | G5 review follow-up: the picker shows the installation-wide countdown, the runtime state is a single entry (legacy per-User files are merged and rewritten without profile ids), and the throttle tests cover the picker and the rewritten file; totals unchanged |
+| 2026-12-06 | `4bde28c` | G6: F-10 and F-11 fixed; rows 14.3.1, P-03 and P-04 marked fixed; `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` and `rust:clipboard-expiry` active. Totals 41 met / 33 fixed / 13 partial / 12 deviated / 6 n/a / 1 unchecked |

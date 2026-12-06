@@ -18,7 +18,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `61709d4` - a claim is valid only for the commit it names |
+| **Pinned to** | commit `4bde28c` - a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -57,11 +57,12 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 41 met, 30 fixed, 13 partial, 15 deviated, 6 not applicable, 1
+Across **106 checklist rows**: 41 met, 33 fixed, 13 partial, 12 deviated, 6 not applicable, 1
 unobservable (installer signing, which needs a signed release artefact). G2 has closed the six
 Group 1 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 has closed F-09 (stored icon
 values) and F-21 (upload limits). G4 has closed F-13 (profile switch), F-19 (session timeouts) and
-F-20 (auth policy). G5 has closed F-15 (login throttling) and F-18 (master-password policy).
+F-20 (auth policy). G5 has closed F-15 (login throttling) and F-18 (master-password policy). G6 has
+closed F-10 (revealed secrets never expire) and F-11 (clipboard retains secrets).
 
 The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
 CVSS:
@@ -70,7 +71,7 @@ CVSS:
 |---|---|---|
 | **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (fixed in G1) |
 | **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09 (fixed in G3), F-12 (fixed in G1), F-30 (fixed in G1) |
-| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10, F-11, F-13 (fixed in G4), F-15 (fixed in G5), F-18 (fixed in G5), F-19 (fixed in G4), F-28 |
+| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10 (fixed in G6), F-11 (fixed in G6), F-13 (fixed in G4), F-15 (fixed in G5), F-18 (fixed in G5), F-19 (fixed in G4), F-28 |
 | **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17, F-20–F-27 (F-20 fixed in G4, F-21 fixed in G3), F-29 |
 
 The four that mattered most at audit close:
@@ -110,6 +111,17 @@ file and its `attempt` boundary rejects a locked installation before the verifie
 a pre-submit countdown that drives both the label and button and clears the failure when returning to
 the user list. Registration and the strength meter are not throttled (row 2.4.1 is partial). See
 `auth-policy.md` §2.
+
+**Renderer secret lifetime and clipboard:** a revealed password or card secret re-masks after ten
+seconds or immediately when the window loses focus or the document becomes hidden; hiding drops the
+reference so the next reveal refetches. Editor drafts are dropped on unmount, route change or item
+change rather than waiting for a save. Copying is now core-owned: `copy_item_secret` reads the value
+in Rust, writes the OS clipboard and returns only success or a generic failure, so a copied secret
+never becomes a JavaScript string. Rust compare-and-clears the clipboard after 30 seconds only if it
+still holds the copied value, and logout clears a still-matching value immediately. The renderer
+still cannot zeroize a JavaScript string; this bounds reachability, not memory residency (R-S7). See
+`secret-lifetime.md`. The real-window and OS-clipboard manual steps in that document were **not** run
+in this environment; the predicates are covered by fake-timer and fake-clipboard tests.
 
 Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
 
@@ -164,3 +176,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-05 | `0417228` | G5 review follow-up: consecutive-window reset and escalation decay, `attempt` boundary, derived fixture needle, backend rule text, login sequence guard; checklist totals 41 met, 30 fixed, 13 partial, 15 deviated, 6 n/a, 1 unobservable |
 | 2026-12-05 | `7d75c15` | G5 navigation and throttle-scope follow-up: the picker clears the failure/typed password, late results are discarded (late success logs out), and one installation-wide counter replaces per-User state; totals unchanged |
 | 2026-12-05 | `61709d4` | G5 review follow-up: the picker shows the countdown, runtime state is a single entry (legacy files merged and rewritten without profile ids), and picker/rewrite tests were added; totals unchanged |
+| 2026-12-06 | `4bde28c` | G6: F-10 and F-11 fixed; renderer reveal bound, editor draft teardown and core-owned clipboard compare-and-clear; totals 41 met, 33 fixed, 13 partial, 12 deviated, 6 n/a, 1 unobservable |
