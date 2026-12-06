@@ -488,8 +488,9 @@ arrives.
 
 **Evidence:** no length checks in `validation` paths of `vault_manager.rs`; `models.rs` uses `String`.
 **Fix:** `src-tauri/src/validation.rs` names per-field maxima and the manager applies them before any
-mutation; the limits table is `docs/security/input-limits.md`, and `src/util/limits.ts` mirrors the
-constants for renderer `maxlength` hints.
+mutation; UUID arguments are length-checked before parsing; the limits table is
+`docs/security/input-limits.md`, and `src/util/limits.ts` mirrors the form-facing constants for
+renderer `maxlength` hints.
 **Status:** fixed - `82ce341`. Pinned by `rust:command-bounds`
 (`src-tauri/tests/compliance_bounds.rs`), with no-partial-write cases in `vault_manager.rs` and
 `user_manager.rs`. The login verifier and the pre-auth password evaluator also reject an oversize

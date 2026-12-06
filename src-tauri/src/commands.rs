@@ -37,12 +37,18 @@ fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), String> {
     }
 }
 
+/// F-17: bound a UUID-shaped IPC argument before the parser scans it.
+fn parse_uuid(value: &str) -> Result<Uuid, String> {
+    validation::uuid(value).map_err(|e| e.to_string())?;
+    Uuid::parse_str(value).map_err(|e| e.to_string())
+}
+
 /// Parse `vault_id` and prove the active User owns it, in one place. Every
 /// vault/item/secret command starts here before touching the unlocked map.
 /// This is the ACL only; the session boundary is enforced once by
 /// `with_session` in the command wrapper.
 fn owned_vault(state: &ManagerState, vault_id: &str) -> Result<VaultId, String> {
-    let id = Uuid::parse_str(vault_id).map_err(|e| e.to_string())?;
+    let id = parse_uuid(vault_id)?;
     let owned = state
         .user_manager
         .active_vault_ids()
@@ -172,6 +178,15 @@ fn register_user_impl(
     name: String,
     master_password: String,
 ) -> Result<Vec<SafeVault>, String> {
+    // F-17: reject an oversize profile name before the teardown, so an
+    // invalid registration cannot log out the active User.
+    validation::text(
+        &name,
+        "Profile name",
+        validation::MAX_PROFILE_NAME_LENGTH,
+    )
+    .map_err(|e| e.to_string())?;
+
     // F-18: reject a weak candidate before the teardown. A policy failure
     // must not log out the User who is currently active.
     password_policy::ensure_master_password(&name, &master_password)?;
@@ -263,7 +278,7 @@ pub fn get_user_by_id(state: AppState, id: String) -> Result<SafeUser, String> {
 }
 
 fn get_user_by_id_impl(state: &ManagerState, id: &str) -> Result<SafeUser, String> {
-    let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
+    let user_id: UserId = parse_uuid(id)?;
 
     Ok(SafeUser::from(
         &state
@@ -310,7 +325,7 @@ fn login_user_impl(
     // succeed must not leave the prior User unlocked.
     state.end_session();
 
-    let user_id: UserId = Uuid::parse_str(id).map_err(|e| e.to_string())?;
+    let user_id: UserId = parse_uuid(id)?;
 
     // Do not grow the throttle file for random UUIDs; a profile that does not
     // exist cannot be locked and has no verifier to run.
@@ -658,7 +673,7 @@ fn get_item_password_strength_impl(
     item_id: &str,
 ) -> Result<Entropy, String> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
+    let iid = parse_uuid(item_id)?;
 
     state
         .vault_manager
@@ -836,7 +851,7 @@ fn update_item_impl(
     input: UpdateItemInput,
 ) -> Result<SafeItem, String> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
+    let iid = parse_uuid(item_id)?;
 
     state
         .vault_manager
@@ -867,7 +882,7 @@ fn delete_item_impl(
     item_id: &str,
 ) -> Result<(), String> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
+    let iid = parse_uuid(item_id)?;
 
     state
         .vault_manager
@@ -895,7 +910,7 @@ fn move_item_impl(
     target_vault_id: &str,
 ) -> Result<SafeItem, String> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
+    let iid = parse_uuid(item_id)?;
     let tid = owned_vault(state, target_vault_id)?;
 
     state
@@ -913,7 +928,7 @@ pub fn get_item_by_id(state: AppState, item_id: String) -> Result<SafeItem, Stri
 }
 
 fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, String> {
-    let id = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
+    let id = parse_uuid(item_id)?;
 
     // Resolve the item's vault first, then prove the active User owns it.
     let vault_id = state
@@ -989,7 +1004,7 @@ fn get_item_secret_impl(
     field_key: &str,
 ) -> Result<Option<String>, String> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
+    let iid = parse_uuid(item_id)?;
 
     state
         .vault_manager
@@ -1058,7 +1073,7 @@ fn update_item_secret_impl(
     value: Option<String>,
 ) -> Result<(), String> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = Uuid::parse_str(item_id).map_err(|e| e.to_string())?;
+    let iid = parse_uuid(item_id)?;
 
     state
         .vault_manager

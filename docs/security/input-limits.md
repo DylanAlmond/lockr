@@ -5,9 +5,10 @@ caller-supplied string length before a command body reads or mutates anything. T
 the same named constants in `src/util/limits.ts` for `maxlength` hints only; a direct `invoke` is
 still checked in Rust.
 
-Lengths are counted in UTF-16 code units, which is what HTML `maxlength` and the renderer count.
+Text lengths are counted in UTF-16 code units, which is what HTML `maxlength` and the renderer
+count. The G3 icon limits are byte lengths (`str::len`) because they bound decoded payload size.
 `rust:command-bounds` (`src-tauri/tests/compliance_bounds.rs`) accepts each limit and rejects one
-unit over it, and fails if the renderer constants drift from the Rust ones.
+unit over it, and fails if the form-facing renderer constants drift from the Rust ones.
 
 ## Limits table
 
@@ -32,6 +33,7 @@ This is the per-field maximum table G12 cites in the validation/authz matrix.
 | `MAX_COUNTRY_LENGTH` | 128 | Identity country | `add_item`, `update_item` |
 | `MAX_SECRET_VALUE_LENGTH` | 4096 | One secret value; password-meter input | `add_item`, `update_item_secret`, `get_item_password_strength`, `get_password_strength` |
 | `MAX_FIELD_KEY_LENGTH` | 64 | Secret field key | `add_item`, `get_item_secret`, `copy_item_secret`, `update_item_secret` |
+| `MAX_ID_LENGTH` | 64 | UUID-shaped vault/item/user/argument | every command that parses an id (`parse_uuid`) |
 | `MAX_VAULT_NAME_LENGTH` | 128 | Vault name | `create_vault`, `update_vault` |
 | `MAX_PROFILE_NAME_LENGTH` | 128 | Profile name | `register_user`, `update_profile` |
 | `MAX_COLOR_LENGTH` | 32 | Profile or vault colour | `create_vault`, `update_vault`, `update_profile` |
@@ -57,7 +59,9 @@ constant to this table and a check in `validation.rs`.
 - **Credentials.** Registration applies the master-password policy, which now carries a maximum
   rule. Login and re-authentication reject an oversize candidate with the generic wrong-password
   error before Argon2 runs. The pre-auth evaluator returns a rejected evaluation without running
-  zxcvbn when the candidate is over the limit.
+  zxcvbn when the candidate is over the limit. A profile created before G7 with a master password
+  over 1024 characters would fail closed at login; no such profile is known, and the minimum-length
+  rule remains a character count so existing short-passphrase behaviour is unchanged.
 - **Renderer.** `maxlength` on the shared `ItemField`, note textareas, tag input, vault/profile
   forms and the auth views uses the constants in `src/util/limits.ts`. The backend remains
   authoritative.

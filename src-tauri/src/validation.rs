@@ -63,6 +63,11 @@ pub const MAX_SECRET_VALUE_LENGTH: usize = 4_096;
 /// Secret field key (`SecretField::key` / a command's `field_key`).
 pub const MAX_FIELD_KEY_LENGTH: usize = 64;
 
+/// A UUID argument as sent by the renderer. The canonical form is 36
+/// characters; the larger bound accepts the parser's simple/braced forms
+/// while still rejecting an unbounded scan.
+pub const MAX_ID_LENGTH: usize = 64;
+
 /// Vault name (`Vault::name`).
 pub const MAX_VAULT_NAME_LENGTH: usize = 128;
 
@@ -146,6 +151,11 @@ pub fn field_key(value: &str) -> Result<(), VaultError> {
 /// Bounds one secret value.
 pub fn secret_value(value: &str) -> Result<(), VaultError> {
     text(value, "Secret value", MAX_SECRET_VALUE_LENGTH)
+}
+
+/// Bounds a UUID-shaped argument before `Uuid::parse_str` scans it.
+pub fn uuid(value: &str) -> Result<(), VaultError> {
+    text(value, "Id", MAX_ID_LENGTH)
 }
 
 /// Bounds one newly submitted secret field.
@@ -464,6 +474,8 @@ mod tests {
         assert!(master_password(&over(MAX_MASTER_PASSWORD_LENGTH)).is_err());
         assert!(password_input(&at(MAX_SECRET_VALUE_LENGTH)).is_ok());
         assert!(password_input(&over(MAX_SECRET_VALUE_LENGTH)).is_err());
+        assert!(uuid(&at(MAX_ID_LENGTH)).is_ok());
+        assert!(uuid(&over(MAX_ID_LENGTH)).is_err());
 
         assert!(filter_(Some(at(MAX_SEARCH_QUERY_LENGTH)), None).is_ok());
         assert!(filter_(Some(over(MAX_SEARCH_QUERY_LENGTH)), None).is_err());

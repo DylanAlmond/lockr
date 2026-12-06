@@ -378,20 +378,16 @@ impl VaultManager {
     ) -> Result<(), VaultError> {
         // F-17: validate before the mutable borrow, which also marks the vault
         // dirty. A rejected update must leave the vault clean and unchanged.
-        match (&name, &color) {
-            (Some(name), Some(color)) => validation::vault(name, color)?,
-            (Some(name), None) => validation::text(
-                name,
-                "Vault name",
-                validation::MAX_VAULT_NAME_LENGTH,
-            )?,
-            (None, Some(color)) => validation::text(
-                color,
-                "Vault colour",
-                validation::MAX_COLOR_LENGTH,
-            )?,
-            (None, None) => {}
-        }
+        validation::optional_text(
+            name.as_deref(),
+            "Vault name",
+            validation::MAX_VAULT_NAME_LENGTH,
+        )?;
+        validation::optional_text(
+            color.as_deref(),
+            "Vault colour",
+            validation::MAX_COLOR_LENGTH,
+        )?;
 
         {
             let vault = self.get_vault_mut(vault_id)?;

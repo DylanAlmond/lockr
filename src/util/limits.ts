@@ -28,3 +28,10 @@ export const MAX_PROFILE_NAME_LENGTH = 128;
 export const MAX_COLOR_LENGTH = 32;
 export const MAX_SEARCH_QUERY_LENGTH = 256;
 export const MAX_MASTER_PASSWORD_LENGTH = 1024;
+
+/**
+ * Renderer-only: the largest value an AlertModal may ask the user to type.
+ * Confirmation values are a note title (512), an item display name (256), an
+ * item kind label (256) or a profile name (128). It never crosses IPC.
+ */
+export const MAX_CONFIRMATION_VALUE_LENGTH = 512;

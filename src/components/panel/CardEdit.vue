@@ -291,7 +291,6 @@ async function handleSave() {
           type="text"
           input
           v-model="form.expiry_month"
-          :maxlength="2"
           placeholder="e.g. 07"
         />
 
@@ -300,7 +299,6 @@ async function handleSave() {
           type="text"
           input
           v-model="form.expiry_year"
-          :maxlength="4"
           placeholder="e.g. 2030"
         />
       </section>

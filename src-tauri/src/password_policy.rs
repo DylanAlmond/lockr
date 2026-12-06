@@ -165,9 +165,10 @@ fn entropy_for(name: &str, password: &str) -> Entropy {
 /// call before authentication: it reads only the supplied strings and the
 /// static zxcvbn dictionaries.
 pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
-    let units = validation::length_in_utf16_units(password);
-    let length_ok = units >= MIN_MASTER_PASSWORD_CHARS;
-    let maximum_ok = units <= MAX_MASTER_PASSWORD_LENGTH;
+    // The minimum is a character count, matching the rule text and the
+    // pre-G7 policy. Maxima are UTF-16 units, matching HTML `maxlength`.
+    let length_ok = password.chars().count() >= MIN_MASTER_PASSWORD_CHARS;
+    let maximum_ok = validation::within_limit(password, MAX_MASTER_PASSWORD_LENGTH);
 
     // Do not feed an oversize profile name into zxcvbn's user-input matching.
     // Registration and update reject it; this clamp only protects the
@@ -177,38 +178,26 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
     } else {
         ""
     };
-    let context_ok = is_context_free(context_name, password);
+    // An oversize candidate is not scored or context-checked: a direct invoke
+    // can reach this path, so skip the unbounded work entirely.
+    let context_ok = maximum_ok && is_context_free(context_name, password);
 
-    if !maximum_ok {
-        // A direct invoke can reach this path; the renderer's maxlength stops
-        // it earlier. Skip zxcvbn rather than process an unbounded candidate.
-        return MasterPasswordEvaluation {
-            acceptable: false,
-            length_ok,
-            strength_ok: false,
-            context_ok,
-            score: 0,
-            minimum_length: MIN_MASTER_PASSWORD_CHARS,
-            maximum_length: MAX_MASTER_PASSWORD_LENGTH,
-            minimum_score: MIN_MASTER_PASSWORD_SCORE,
-            warning: None,
-            suggestions: Vec::new(),
-            rules: rules(length_ok, false, false, context_ok),
-            error_message: violation_message(length_ok, false, false, context_ok),
-        };
-    }
+    let (score, warning, suggestions) = if maximum_ok {
+        let entropy = entropy_for(context_name, password);
+        let feedback = entropy.feedback();
+        (
+            u8::from(entropy.score()),
+            feedback.and_then(|f| f.warning()).map(|w| w.to_string()),
+            feedback
+                .map(|f| f.suggestions().iter().map(|s| s.to_string()).collect())
+                .unwrap_or_default(),
+        )
+    } else {
+        (0, None, Vec::new())
+    };
 
-    let entropy = entropy_for(context_name, password);
-    let score = u8::from(entropy.score());
-
-    let feedback = entropy.feedback();
-    let warning = feedback.and_then(|f| f.warning()).map(|w| w.to_string());
-    let suggestions = feedback
-        .map(|f| f.suggestions().iter().map(|s| s.to_string()).collect())
-        .unwrap_or_default();
-
-    let strength_ok = score >= MIN_MASTER_PASSWORD_SCORE;
-    let acceptable = length_ok && strength_ok && context_ok;
+    let strength_ok = maximum_ok && score >= MIN_MASTER_PASSWORD_SCORE;
+    let acceptable = length_ok && maximum_ok && strength_ok && context_ok;
 
     MasterPasswordEvaluation {
         acceptable,
@@ -221,11 +210,11 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
         minimum_score: MIN_MASTER_PASSWORD_SCORE,
         warning,
         suggestions,
-        rules: rules(length_ok, true, strength_ok, context_ok),
+        rules: rules(length_ok, maximum_ok, strength_ok, context_ok),
         error_message: if acceptable {
             String::new()
         } else {
-            violation_message(length_ok, true, strength_ok, context_ok)
+            violation_message(length_ok, maximum_ok, strength_ok, context_ok)
         },
     }
 }
@@ -303,6 +292,16 @@ mod tests {
             .expect("maximum rule")
             .met);
         assert!(ensure_master_password("Alice", &over).is_err());
+    }
+
+    // rust:password-policy - the minimum stays a character count, so six
+    // emoji do not satisfy a 12-character rule even though they are 12 UTF-16
+    // units. Maxima remain UTF-16 units to match the renderer.
+    #[test]
+    fn minimum_length_counts_characters_not_utf16_units() {
+        let evaluation = evaluate("Alice", "😀😀😀😀😀😀");
+        assert!(!evaluation.length_ok);
+        assert!(!evaluation.acceptable);
     }
 
     // rust:password-policy - a long, non-context passphrase is accepted.

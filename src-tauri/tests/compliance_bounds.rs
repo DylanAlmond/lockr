@@ -4,6 +4,7 @@
 //! (`src-tauri/src/vault_manager.rs` and `user_manager.rs`); these tests pin
 //! the public validators and the renderer parity of the named constants.
 
+use lockr_lib::icon::{validate_icon, MAX_APP_RELATIVE_PATH_LENGTH, MAX_ICON_LENGTH};
 use lockr_lib::validation;
 use lockr_lib::{ItemFilter, NewItemData, SecretInput};
 
@@ -71,6 +72,17 @@ fn rust_command_bounds_rejects_one_unit_over_each_limit() {
     assert!(validation::master_password(&over(validation::MAX_MASTER_PASSWORD_LENGTH)).is_err());
     assert!(validation::password_input(&at(validation::MAX_SECRET_VALUE_LENGTH)).is_ok());
     assert!(validation::password_input(&over(validation::MAX_SECRET_VALUE_LENGTH)).is_err());
+    assert!(validation::uuid(&at(validation::MAX_ID_LENGTH)).is_ok());
+    assert!(validation::uuid(&over(validation::MAX_ID_LENGTH)).is_err());
+
+    // G3's icon validator is the bound for the only URL-shaped field. Its
+    // limits are byte counts, not UTF-16 units.
+    let icon_path_at_limit = format!("/{}", "a".repeat(MAX_APP_RELATIVE_PATH_LENGTH - 1));
+    assert!(validate_icon(&icon_path_at_limit).is_ok());
+    let icon_path_over = format!("/{}", "a".repeat(MAX_APP_RELATIVE_PATH_LENGTH));
+    assert!(validate_icon(&icon_path_over).is_err());
+    let icon_data_over = format!("data:image/png;base64,{}", "A".repeat(MAX_ICON_LENGTH));
+    assert!(validate_icon(&icon_data_over).is_err());
 
     let filter = |query: Option<String>, tags: Option<Vec<String>>| ItemFilter {
         vault_id: None,
