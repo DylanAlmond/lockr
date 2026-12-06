@@ -140,6 +140,7 @@ time-based.
 | `renderer:idle-lock` | idle and absolute expiry, activity, policy failure | idle timeout ends the session and routes to `/auth`; the absolute timer does the same despite interaction; activity resets the idle timer and reports `touch_session` at most once per 30 s; unmount removes the listeners; a failed policy fetch arms no fallback; a `session expired` error routes to login and drops secret state; a rejected login clears state and routes to login |
 | `renderer:clipboard-expiry` | copy a secret field | the renderer invokes `copy_item_secret`, never `get_item_secret`, and never calls `navigator.clipboard.writeText`; the 2-second label is cosmetic. The 30-second compare-and-clear itself is `rust:clipboard-expiry` |
 | `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; the route and `appStore.activeItem` contain no secret |
+| `renderer:editor-draft-teardown` | mount each editor, change the route/query, then unmount | `passwordOriginal`/`passwordInput` and the card drafts are null/empty after a query-only route change and on unmount; a late fetch cannot refill a dropped draft |
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
@@ -192,7 +193,7 @@ run, so the gap is visible rather than silently skipped.
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
 | Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit` | `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
-| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle` | — |
+| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle` | — |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
 `static:source-inline-style`; the pre-existing `static:bundle-sourcemaps` stays active and was not
@@ -250,6 +251,9 @@ G6 enabled `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:nev
 `src/composables/useSecretReveal.ts`; its tests use fake timers and jsdom events, and assert the value
 ref is `null` after hide (not that memory was erased). The clipboard expiry predicate is tested with a
 fake `ClipboardIo`, because CI cannot rely on a real OS clipboard; the command test injects a writer
-so ownership and the generic error can be checked without a clipboard. `renderer:clipboard-expiry`
+so ownership and the generic error can be checked without a clipboard. `rust:clipboard-expiry` lives
+in `src-tauri/src/clipboard.rs` rather than an integration test because the module and its
+`ClipboardIo` seam are private; it does not need a live `tauri::State`. The 30-second deadline is
+pinned by `rust_clipboard_expiry_is_thirty_seconds`. `renderer:clipboard-expiry`
 pins the renderer half — `copy_item_secret` is called and no secret is fetched or written by the
 renderer. The desktop clipboard/focus run remains manual residue in §6.

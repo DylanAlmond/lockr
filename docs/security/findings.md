@@ -233,10 +233,13 @@ or edits something.
 toggle. *Pre-fix evidence:* `AccountDetails.vue:125-140`; `CardDetails.vue:167`; zero
 `addEventListener('blur'|'visibilitychange')` in `src/`; the only timer in the secret path was
 `ItemField`'s two-second label cooldown.
-**Fix:** `secret-lifetime.md` R-S2. **Status:** fixed — `4bde28c`. Pinned by
-`renderer:reveal-timeout` (`tests/compliance/secret-lifetime.test.ts`): ten-second re-mask, value ref
-`null`, immediate re-mask on `blur` and `visibilitychange`, refetch on the next reveal, listener
-teardown, and the Account/Card/Input surfaces. The value is dropped, not zeroized (R-S7). **Runtime
+**Fix:** `secret-lifetime.md` R-S2. **Status:** fixed — `4bde28c`, review follow-up `00e27d6`.
+Pinned by
+`renderer:reveal-timeout` (`tests/compliance/reveal-timeout.test.ts`) and
+`renderer:editor-draft-teardown` (`tests/compliance/editor-draft-teardown.test.ts`): ten-second
+re-mask, value ref `null`, immediate re-mask on `blur` and `visibilitychange` (including a blur while
+the fetch is still in flight), refetch on the next reveal, listener teardown, the Account/Card/Input
+surfaces, and draft teardown on route change/unmount. The value is dropped, not zeroized (R-S7). **Runtime
 unverified:** the real-window focus/minimise run in `secret-lifetime.md` §8.1–§8.2 was not performed;
 the behaviour is covered by fake timers and jsdom events.
 
@@ -256,13 +259,17 @@ compare-and-clear, logout/window-close clear); `commands.rs` `copy_item_secret`/
 `lib.rs` command registration and `CloseRequested` hook; `ItemField.vue` `copyAction` branch;
 `AccountDetails.vue`/`CardDetails.vue` call `copyItemSecret`. *Pre-fix evidence:* `ItemField.vue:64-70`;
 no `clipboard.readText` or clear anywhere in `src/`.
-**Fix:** `secret-lifetime.md` R-S4, plus the backend copy path in §5. **Status:** fixed — `4bde28c`.
-Pinned by `clipboard::tests::{expiry_clears_only_the_value_that_was_copied,
-expiry_leaves_replaced_content_alone, expiry_before_the_deadline_or_for_an_old_token_does_nothing,
-expiry_leaves_the_clipboard_alone_when_the_read_fails, logout_clear_matches_the_copied_value_only}`,
+**Fix:** `secret-lifetime.md` R-S4, plus the backend copy path in §5. **Status:** fixed — `4bde28c`,
+review follow-up `00e27d6`.
+Pinned by `clipboard::tests::{rust_clipboard_expiry_is_thirty_seconds,
+rust_clipboard_expiry_clears_only_the_value_that_was_copied,
+rust_clipboard_expiry_leaves_replaced_content_alone,
+rust_clipboard_expiry_before_deadline_or_old_token_does_nothing,
+rust_clipboard_expiry_leaves_clipboard_alone_on_read_failure,
+rust_clipboard_expiry_logout_clear_matches_only_the_copied_value}`,
 `commands::tests::{rust_copy_item_secret_enforces_ownership_and_hides_failures,
-rust_logout_clears_a_tracked_clipboard_secret}` and `renderer:clipboard-expiry` (the renderer asks the
-core and never fetches the secret or writes `navigator.clipboard`). **Runtime unverified:** the real
+rust_copy_item_secret_session_teardown_clears_tracked_value}` and `renderer:clipboard-expiry` (the
+renderer asks the core and never fetches the secret or writes `navigator.clipboard`). **Runtime unverified:** the real
 OS clipboard run in `secret-lifetime.md` §8.3–§8.5 and the window-close path were not performed on a
 desktop build; the compare-and-clear predicate is covered by fake-clipboard tests.
 

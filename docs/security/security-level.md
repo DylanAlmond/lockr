@@ -18,7 +18,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `4bde28c` - a claim is valid only for the commit it names |
+| **Pinned to** | commit `00e27d6` - a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -177,3 +177,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-05 | `7d75c15` | G5 navigation and throttle-scope follow-up: the picker clears the failure/typed password, late results are discarded (late success logs out), and one installation-wide counter replaces per-User state; totals unchanged |
 | 2026-12-05 | `61709d4` | G5 review follow-up: the picker shows the countdown, runtime state is a single entry (legacy files merged and rewritten without profile ids), and picker/rewrite tests were added; totals unchanged |
 | 2026-12-06 | `4bde28c` | G6: F-10 and F-11 fixed; renderer reveal bound, editor draft teardown and core-owned clipboard compare-and-clear; totals 41 met, 33 fixed, 13 partial, 12 deviated, 6 n/a, 1 unobservable |
+| 2026-12-06 | `00e27d6` | G6 review follow-up: in-flight blur, draft-teardown ordering, clipboard clear on every teardown, the 30-second pin and the `renderer:editor-draft-teardown` suite; totals unchanged |
