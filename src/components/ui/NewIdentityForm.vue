@@ -6,6 +6,15 @@ import ItemField from './ItemField.vue';
 import Button from './Button.vue';
 import IconUpload from './IconUpload.vue';
 import Select from './Select.vue';
+import {
+  MAX_ADDRESS_LINE_LENGTH,
+  MAX_CITY_LENGTH,
+  MAX_COUNTRY_LENGTH,
+  MAX_EMAIL_LENGTH,
+  MAX_IDENTITY_FULL_NAME_LENGTH,
+  MAX_PHONE_LENGTH,
+  MAX_POSTAL_CODE_LENGTH
+} from '../../util/limits.ts';
 
 const { getUnlockedVaults } = useVault();
 
@@ -109,6 +118,7 @@ onMounted(async () => {
             required
             input
             v-model="form.full_name"
+            :maxlength="MAX_IDENTITY_FULL_NAME_LENGTH"
             placeholder="Full Name"
           />
 
@@ -118,6 +128,7 @@ onMounted(async () => {
             type="email"
             input
             v-model="form.email"
+            :maxlength="MAX_EMAIL_LENGTH"
             placeholder="email@example.com"
           />
 
@@ -127,6 +138,7 @@ onMounted(async () => {
             type="tel"
             input
             v-model="form.phone"
+            :maxlength="MAX_PHONE_LENGTH"
             placeholder="+1 555 0000"
           />
 
@@ -136,6 +148,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.address_line1"
+            :maxlength="MAX_ADDRESS_LINE_LENGTH"
             placeholder="Street Address"
           />
 
@@ -144,6 +157,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.address_line2"
+            :maxlength="MAX_ADDRESS_LINE_LENGTH"
             placeholder="Apartment, suite, unit…"
           />
 
@@ -152,6 +166,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.city"
+            :maxlength="MAX_CITY_LENGTH"
             placeholder="City"
           />
 
@@ -160,6 +175,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.postal_code"
+            :maxlength="MAX_POSTAL_CODE_LENGTH"
             placeholder="Postal Code"
           />
 
@@ -168,6 +184,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.country"
+            :maxlength="MAX_COUNTRY_LENGTH"
             placeholder="Country"
           />
         </section>

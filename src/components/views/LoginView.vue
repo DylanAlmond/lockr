@@ -5,6 +5,7 @@ import Input from '../../components/ui/Input.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { LockOpen, Plus } from '@lucide/vue';
+import { MAX_MASTER_PASSWORD_LENGTH } from '../../util/limits.ts';
 import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { formatDuration } from '../../util/time.ts';
@@ -235,6 +236,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
       type="password"
       placeholder="Enter your master password..."
       name="master_password"
+      :maxlength="MAX_MASTER_PASSWORD_LENGTH"
       autofocus
     />
 

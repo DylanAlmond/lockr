@@ -22,6 +22,8 @@ interface Props {
   input?: boolean;
   required?: boolean;
   placeholder?: string;
+  /** Renderer hint only; `validation.rs` is authoritative. */
+  maxlength?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -137,6 +139,7 @@ onUnmounted(() => {
         :value="modelValue || ''"
         :placeholder="placeholder"
         :required="required"
+        :maxlength="maxlength"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @focus="emit('focus')"
         @blur="emit('blur')"

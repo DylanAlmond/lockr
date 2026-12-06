@@ -6,7 +6,7 @@ use zeroize::Zeroize;
 use crate::{
     crypto::{decrypt, encrypt},
     icon::{icon_for_write, sanitize_icon},
-    password_policy,
+    password_policy, validation,
     User, UserId, VaultError, VaultId,
 };
 
@@ -86,6 +86,13 @@ impl UserManager {
     /// wrapper, so no other caller can create a profile with a weak password
     /// (F-18).
     pub fn register(&mut self, name: String, master_password: &str) -> Result<User, VaultError> {
+        // F-17: bound the profile name before it is written to disk.
+        validation::text(
+            &name,
+            "Profile name",
+            validation::MAX_PROFILE_NAME_LENGTH,
+        )?;
+
         password_policy::ensure_master_password(&name, master_password)
             .map_err(VaultError::Validation)?;
 
@@ -118,6 +125,15 @@ impl UserManager {
 
     /// Verify the Master Password and decrypt the Secret Key.
     pub fn login(&mut self, id: &UserId, master_password: &str) -> Result<Vec<u8>, VaultError> {
+        // F-17: reject an oversize candidate before the Argon2 verifier. The
+        // error is the same as a wrong password, so nothing is disclosed.
+        if validation::exceeds_limit(
+            master_password,
+            validation::MAX_MASTER_PASSWORD_LENGTH,
+        ) {
+            return Err(VaultError::AuthenticationFailed);
+        }
+
         if !self.is_user_registered(id) {
             return Err(VaultError::UserNotFound("User not registered".into()));
         }
@@ -185,6 +201,13 @@ impl UserManager {
         id: &UserId,
         master_password: &str,
     ) -> Result<(), VaultError> {
+        if validation::exceeds_limit(
+            master_password,
+            validation::MAX_MASTER_PASSWORD_LENGTH,
+        ) {
+            return Err(VaultError::AuthenticationFailed);
+        }
+
         let user = self.get_user(id)?;
 
         let mut decrypted_key = decrypt(master_password, &user.encrypted_secret_key)?;
@@ -232,6 +255,10 @@ impl UserManager {
         color: Option<String>,
         icon: Option<String>,
     ) -> Result<(), VaultError> {
+        // F-17: validate every supplied profile field before loading or
+        // saving the record, so a rejected update writes nothing.
+        validation::profile(name.as_deref(), color.as_deref())?;
+
         let user_id = self
             .active_user_id
             .as_ref()
@@ -539,6 +566,46 @@ mod tests {
             manager.get_user(&user.id).unwrap().icon.as_deref(),
             Some(png)
         );
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    // rust:command-bounds - profile fields and master-password candidates are
+    // bounded before the manager writes a profile or runs a verifier.
+    #[test]
+    fn test_profile_and_credential_bounds() {
+        use crate::validation;
+
+        let temp_dir = setup();
+        let mut manager = UserManager::new(temp_dir.clone()).unwrap();
+
+        let rejected_register = manager.register(
+            "a".repeat(validation::MAX_PROFILE_NAME_LENGTH + 1),
+            "Marmalade-Quartz-Falcon-91",
+        );
+        assert!(matches!(rejected_register, Err(VaultError::Validation(_))));
+        assert!(!manager.is_registered());
+
+        let user = manager
+            .register("Alice".to_string(), "Marmalade-Quartz-Falcon-91")
+            .unwrap();
+
+        let rejected_login = manager.login(
+            &user.id,
+            &"a".repeat(validation::MAX_MASTER_PASSWORD_LENGTH + 1),
+        );
+        assert!(matches!(
+            rejected_login,
+            Err(VaultError::AuthenticationFailed)
+        ));
+
+        let rejected_name = manager.update_profile(
+            Some("a".repeat(validation::MAX_PROFILE_NAME_LENGTH + 1)),
+            None,
+            None,
+        );
+        assert!(matches!(rejected_name, Err(VaultError::Validation(_))));
+        assert_eq!(manager.get_user(&user.id).unwrap().name, "Alice");
 
         std::fs::remove_dir_all(temp_dir).ok();
     }

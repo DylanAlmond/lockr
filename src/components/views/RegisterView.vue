@@ -6,6 +6,10 @@ import { useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { Check, Circle, LockOpen } from '@lucide/vue';
 import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
+import {
+  MAX_MASTER_PASSWORD_LENGTH,
+  MAX_PROFILE_NAME_LENGTH
+} from '../../util/limits.ts';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
 
 const { register, checkMasterPassword } = useUser();
@@ -78,6 +82,7 @@ async function handleRegister() {
       type="text"
       placeholder="Enter a new user name..."
       name="name"
+      :maxlength="MAX_PROFILE_NAME_LENGTH"
       autofocus
     />
 
@@ -86,6 +91,7 @@ async function handleRegister() {
       type="password"
       placeholder="Enter a new master password..."
       name="master_password"
+      :maxlength="MAX_MASTER_PASSWORD_LENGTH"
     />
 
     <div v-if="passwordCheck" class="password-policy" aria-live="polite">

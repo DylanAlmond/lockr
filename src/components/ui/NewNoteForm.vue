@@ -6,6 +6,10 @@ import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
 import Select from './Select.vue';
 import IconUpload from './IconUpload.vue';
+import {
+  MAX_NOTE_BODY_LENGTH,
+  MAX_NOTE_TITLE_LENGTH
+} from '../../util/limits.ts';
 
 const { getUnlockedVaults } = useVault();
 
@@ -96,6 +100,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.title"
+            :maxlength="MAX_NOTE_TITLE_LENGTH"
             placeholder="Title"
           />
 
@@ -106,6 +111,7 @@ onMounted(async () => {
               <textarea
                 v-model="form.body"
                 class="body-input"
+                :maxlength="MAX_NOTE_BODY_LENGTH"
                 rows="10"
                 placeholder="Start typing…"
                 required

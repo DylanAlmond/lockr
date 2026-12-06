@@ -6,6 +6,12 @@ import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
 import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
+import {
+  MAX_ACCOUNT_USERNAME_LENGTH,
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_EMAIL_LENGTH,
+  MAX_SECRET_VALUE_LENGTH
+} from '../../util/limits.ts';
 // import { fetchBrandLogoAsBase64 } from '../../util/imageUpload.ts';
 import Select from './Select.vue';
 import IconUpload from './IconUpload.vue';
@@ -139,6 +145,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.displayName"
+            :maxlength="MAX_DISPLAY_NAME_LENGTH"
             placeholder="Display Name"
           />
 
@@ -149,6 +156,7 @@ onMounted(async () => {
             required
             input
             v-model="form.username"
+            :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
             placeholder="Username"
           />
 
@@ -158,6 +166,7 @@ onMounted(async () => {
             type="email"
             input
             v-model="form.email"
+            :maxlength="MAX_EMAIL_LENGTH"
             placeholder="email@example.com"
           />
 
@@ -167,6 +176,7 @@ onMounted(async () => {
             :type="secretType('password')"
             input
             v-model="form.password"
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             placeholder="No Value"
             @focus="focusedSecret = 'password'"
             @blur="focusedSecret = null"

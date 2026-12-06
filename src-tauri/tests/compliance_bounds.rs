@@ -1,0 +1,178 @@
+//! Compliance checks for IPC input bounds (F-17 / ASVS 1.3.3, 2.2.1).
+//!
+//! The manager-level "no partial write" checks live next to the manager
+//! (`src-tauri/src/vault_manager.rs` and `user_manager.rs`); these tests pin
+//! the public validators and the renderer parity of the named constants.
+
+use lockr_lib::validation;
+use lockr_lib::{ItemFilter, NewItemData, SecretInput};
+
+fn at(max: usize) -> String {
+    "a".repeat(max)
+}
+
+fn over(max: usize) -> String {
+    "a".repeat(max + 1)
+}
+
+fn note(body: String) -> NewItemData {
+    NewItemData::Note(lockr_lib::NoteData { title: None, body })
+}
+
+/// rust:command-bounds - every public field class accepts the boundary and
+/// rejects one UTF-16 unit over it.
+#[test]
+fn rust_command_bounds_rejects_one_unit_over_each_limit() {
+    let valid_note = note("body".into());
+
+    assert!(validation::item_create(
+        Some(&at(validation::MAX_DISPLAY_NAME_LENGTH)),
+        &valid_note,
+        None
+    )
+    .is_ok());
+    assert!(validation::item_create(
+        Some(&over(validation::MAX_DISPLAY_NAME_LENGTH)),
+        &valid_note,
+        None
+    )
+    .is_err());
+
+    assert!(validation::new_item(&note(at(validation::MAX_NOTE_BODY_LENGTH))).is_ok());
+    assert!(validation::new_item(&note(over(validation::MAX_NOTE_BODY_LENGTH))).is_err());
+
+    assert!(
+        validation::item_update(None, Some(&[at(validation::MAX_TAG_LENGTH)]), None, None).is_ok()
+    );
+    assert!(
+        validation::item_update(None, Some(&[over(validation::MAX_TAG_LENGTH)]), None, None)
+            .is_err()
+    );
+
+    let valid_secret = SecretInput {
+        key: "password".into(),
+        value: at(validation::MAX_SECRET_VALUE_LENGTH),
+    };
+    let oversize_secret = SecretInput {
+        key: "password".into(),
+        value: over(validation::MAX_SECRET_VALUE_LENGTH),
+    };
+    assert!(validation::secret_input(&valid_secret).is_ok());
+    assert!(validation::secret_input(&oversize_secret).is_err());
+    assert!(validation::field_key(&at(validation::MAX_FIELD_KEY_LENGTH)).is_ok());
+    assert!(validation::field_key(&over(validation::MAX_FIELD_KEY_LENGTH)).is_err());
+
+    assert!(validation::vault(&at(validation::MAX_VAULT_NAME_LENGTH), "#6240BF").is_ok());
+    assert!(validation::vault(&over(validation::MAX_VAULT_NAME_LENGTH), "#6240BF").is_err());
+    assert!(validation::profile(Some(&at(validation::MAX_PROFILE_NAME_LENGTH)), None).is_ok());
+    assert!(validation::profile(Some(&over(validation::MAX_PROFILE_NAME_LENGTH)), None).is_err());
+
+    assert!(validation::master_password(&at(validation::MAX_MASTER_PASSWORD_LENGTH)).is_ok());
+    assert!(validation::master_password(&over(validation::MAX_MASTER_PASSWORD_LENGTH)).is_err());
+    assert!(validation::password_input(&at(validation::MAX_SECRET_VALUE_LENGTH)).is_ok());
+    assert!(validation::password_input(&over(validation::MAX_SECRET_VALUE_LENGTH)).is_err());
+
+    let filter = |query: Option<String>, tags: Option<Vec<String>>| ItemFilter {
+        vault_id: None,
+        favourite_only: None,
+        tags,
+        search_query: query,
+    };
+    assert!(
+        validation::filter(&filter(Some(at(validation::MAX_SEARCH_QUERY_LENGTH)), None)).is_ok()
+    );
+    assert!(validation::filter(&filter(
+        Some(over(validation::MAX_SEARCH_QUERY_LENGTH)),
+        None
+    ))
+    .is_err());
+    assert!(validation::filter(&filter(
+        None,
+        Some(vec!["tag".into(); validation::MAX_TAGS_PER_ITEM])
+    ))
+    .is_ok());
+    assert!(validation::filter(&filter(
+        None,
+        Some(vec!["tag".into(); validation::MAX_TAGS_PER_ITEM + 1])
+    ))
+    .is_err());
+}
+
+/// rust:command-bounds - the renderer `maxlength` hint mirrors the trusted
+/// constants. A drift fails this test instead of silently disagreeing.
+#[test]
+fn rust_command_bounds_match_renderer_limits() {
+    const RENDERER_LIMITS: &str = include_str!("../../src/util/limits.ts");
+
+    fn renderer_limit(name: &str) -> usize {
+        let prefix = format!("export const {name} = ");
+        RENDERER_LIMITS
+            .lines()
+            .find_map(|line| {
+                line.trim()
+                    .strip_prefix(prefix.as_str())
+                    .and_then(|rest| rest.trim_end_matches(';').replace('_', "").parse().ok())
+            })
+            .unwrap_or_else(|| panic!("renderer limit {name} is missing or not a number"))
+    }
+
+    let pairs = [
+        (
+            "MAX_DISPLAY_NAME_LENGTH",
+            validation::MAX_DISPLAY_NAME_LENGTH,
+        ),
+        ("MAX_TAG_LENGTH", validation::MAX_TAG_LENGTH),
+        ("MAX_TAGS_PER_ITEM", validation::MAX_TAGS_PER_ITEM),
+        ("MAX_NOTE_TITLE_LENGTH", validation::MAX_NOTE_TITLE_LENGTH),
+        ("MAX_NOTE_BODY_LENGTH", validation::MAX_NOTE_BODY_LENGTH),
+        (
+            "MAX_ACCOUNT_USERNAME_LENGTH",
+            validation::MAX_ACCOUNT_USERNAME_LENGTH,
+        ),
+        ("MAX_EMAIL_LENGTH", validation::MAX_EMAIL_LENGTH),
+        (
+            "MAX_CARDHOLDER_NAME_LENGTH",
+            validation::MAX_CARDHOLDER_NAME_LENGTH,
+        ),
+        ("MAX_CARD_BRAND_LENGTH", validation::MAX_CARD_BRAND_LENGTH),
+        (
+            "MAX_IDENTITY_FULL_NAME_LENGTH",
+            validation::MAX_IDENTITY_FULL_NAME_LENGTH,
+        ),
+        ("MAX_PHONE_LENGTH", validation::MAX_PHONE_LENGTH),
+        (
+            "MAX_ADDRESS_LINE_LENGTH",
+            validation::MAX_ADDRESS_LINE_LENGTH,
+        ),
+        ("MAX_CITY_LENGTH", validation::MAX_CITY_LENGTH),
+        ("MAX_POSTAL_CODE_LENGTH", validation::MAX_POSTAL_CODE_LENGTH),
+        ("MAX_COUNTRY_LENGTH", validation::MAX_COUNTRY_LENGTH),
+        (
+            "MAX_SECRET_VALUE_LENGTH",
+            validation::MAX_SECRET_VALUE_LENGTH,
+        ),
+        ("MAX_FIELD_KEY_LENGTH", validation::MAX_FIELD_KEY_LENGTH),
+        ("MAX_VAULT_NAME_LENGTH", validation::MAX_VAULT_NAME_LENGTH),
+        (
+            "MAX_PROFILE_NAME_LENGTH",
+            validation::MAX_PROFILE_NAME_LENGTH,
+        ),
+        ("MAX_COLOR_LENGTH", validation::MAX_COLOR_LENGTH),
+        (
+            "MAX_SEARCH_QUERY_LENGTH",
+            validation::MAX_SEARCH_QUERY_LENGTH,
+        ),
+        (
+            "MAX_MASTER_PASSWORD_LENGTH",
+            validation::MAX_MASTER_PASSWORD_LENGTH,
+        ),
+    ];
+
+    for (name, expected) in pairs {
+        assert_eq!(
+            renderer_limit(name),
+            expected,
+            "renderer limit {name} disagrees with src-tauri/src/validation.rs"
+        );
+    }
+}

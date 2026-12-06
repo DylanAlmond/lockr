@@ -11,6 +11,11 @@ import useAppStore from '../../stores/appStore.ts';
 import { useVault } from '../../composables/useVault.ts';
 import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import { cardNumberLast4, cardSecretMask, type CardSecretKey } from '../../util/secrets.ts';
+import {
+  MAX_CARD_BRAND_LENGTH,
+  MAX_CARDHOLDER_NAME_LENGTH,
+  MAX_SECRET_VALUE_LENGTH
+} from '../../util/limits.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -266,6 +271,7 @@ async function handleSave() {
           required
           input
           v-model="form.cardholder_name"
+          :maxlength="MAX_CARDHOLDER_NAME_LENGTH"
           placeholder="Name on card"
         />
 
@@ -275,6 +281,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.brand"
+          :maxlength="MAX_CARD_BRAND_LENGTH"
           placeholder="e.g. Visa"
         />
 
@@ -284,6 +291,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.expiry_month"
+          :maxlength="2"
           placeholder="e.g. 07"
         />
 
@@ -292,6 +300,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.expiry_year"
+          :maxlength="4"
           placeholder="e.g. 2030"
         />
       </section>
@@ -303,6 +312,7 @@ async function handleSave() {
           label="card number"
           type="text"
           input
+          :maxlength="MAX_SECRET_VALUE_LENGTH"
           :model-value="secretDisplay('card_number')"
           :placeholder="secretPlaceholder('card_number')"
           @update:model-value="(value) => (secretStates.card_number.input = value)"
@@ -315,6 +325,7 @@ async function handleSave() {
           label="security code"
           type="text"
           input
+          :maxlength="MAX_SECRET_VALUE_LENGTH"
           :model-value="secretDisplay('security_code')"
           :placeholder="secretPlaceholder('security_code')"
           @update:model-value="(value) => (secretStates.security_code.input = value)"
@@ -327,6 +338,7 @@ async function handleSave() {
           label="pin"
           type="text"
           input
+          :maxlength="MAX_SECRET_VALUE_LENGTH"
           :model-value="secretDisplay('pin')"
           :placeholder="secretPlaceholder('pin')"
           @update:model-value="(value) => (secretStates.pin.input = value)"

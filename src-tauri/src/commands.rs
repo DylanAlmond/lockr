@@ -11,6 +11,7 @@ use crate::login_throttle::{self, LoginThrottle, LoginThrottleView};
 use crate::password_policy::{self, MasterPasswordEvaluation};
 use crate::session::{SessionClock, SessionError, SessionNow};
 use crate::user_manager::UserManager;
+use crate::validation;
 use crate::vault_manager::VaultManager;
 use crate::{
     ItemFilter, IntoSafe, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId, VaultId,
@@ -667,6 +668,9 @@ fn get_item_password_strength_impl(
 
 #[tauri::command]
 pub fn get_password_strength(password: String) -> Result<Entropy, String> {
+    // F-17: the meter is reachable without a session, so bound its input
+    // before zxcvbn sees it.
+    validation::password_input(&password).map_err(|e| e.to_string())?;
     Ok(zxcvbn(&password, &[]).into())
 }
 

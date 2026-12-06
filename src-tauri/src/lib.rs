@@ -8,6 +8,7 @@ mod models;
 pub mod password_policy;
 pub mod session;
 pub mod user_manager;
+pub mod validation;
 mod vault_manager;
 
 use std::sync::Mutex;
