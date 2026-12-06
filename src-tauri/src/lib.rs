@@ -2,7 +2,9 @@ mod commands;
 mod crypto;
 mod error;
 pub mod icon;
+pub mod login_throttle;
 mod models;
+pub mod password_policy;
 pub mod session;
 pub mod user_manager;
 mod vault_manager;
@@ -14,8 +16,8 @@ pub use models::*;
 use tauri::Manager;
 
 use crate::{
-    commands::ManagerState, session::SessionClock, user_manager::UserManager,
-    vault_manager::VaultManager,
+    commands::ManagerState, login_throttle::LoginThrottle, session::SessionClock,
+    user_manager::UserManager, vault_manager::VaultManager,
 };
 
 /// The authoritative half of the session bound: a detached thread wakes every
@@ -49,7 +51,8 @@ pub fn run() {
                 VaultManager::new(app_data_dir.clone()).expect("Failed to initialize VaultManager");
 
             let user_manager =
-                UserManager::new(app_data_dir).expect("Failed to initialize UserManager");
+                UserManager::new(app_data_dir.clone()).expect("Failed to initialize UserManager");
+            let login_throttle = LoginThrottle::new(app_data_dir);
 
             // Bundle them into our shared state
             let app_state = ManagerState {
@@ -58,6 +61,7 @@ pub fn run() {
                 master_password: None,
                 secret_key: None,
                 session: SessionClock::new(),
+                login_throttle,
             };
 
             app.manage(Mutex::new(app_state));
@@ -97,6 +101,8 @@ pub fn run() {
             commands::get_item_password_strength,
             // Util
             commands::get_password_strength,
+            commands::check_master_password,
+            commands::get_login_throttle,
             commands::get_session_policy,
             commands::touch_session,
             commands::flush_vault,

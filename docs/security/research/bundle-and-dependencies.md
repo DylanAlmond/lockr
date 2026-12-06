@@ -38,7 +38,7 @@ Checks, with the search run against every emitted file:
 | Source maps (`*.map`, `sourceMappingURL`) | **0** — none emitted, none referenced |
 | `VITE_LOGO_API_TOKEN` or its value | **0 hits** — the dormant `fetchBrandLogoAsBase64` is tree-shaken out of the bundle |
 | `logo.dev` / `img.logo` | **0 hits** |
-| Seed fixtures (`Dev seed data`, `test12`, `src/seed.ts`) | **0 hits** — `seed.ts` is unimported and dropped |
+| Seed fixtures (`Dev seed data`, historical `test12`, `src/seed.ts`) | **0 hits** - `seed.ts` is unimported and dropped. Historical snapshot: the live check now derives the fixture password from `MASTER_PASSWORD` in `src/seed.ts` (see `compliance-tests.md` §3) |
 | `eval(` / `new Function` | **0 hits** |
 | External hosts | `http://www.w3.org` (SVG namespace) and `https://vuejs.org` (Vue's own error-text URL) — nothing else |
 | CSS external references | none; the only `url()` is the bundled font |

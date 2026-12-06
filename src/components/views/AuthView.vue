@@ -25,8 +25,10 @@ const router = useRouter();
     </Titlebar>
 
     <div class="login-container">
-      <Logo class="logo" />
-      <router-view />
+      <div class="login-content">
+        <Logo class="logo" />
+        <router-view />
+      </div>
     </div>
 
     <Shield class="shield" />
@@ -40,6 +42,8 @@ const router = useRouter();
 }
 
 .wrapper {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   width: 100%;
   background: linear-gradient(135deg, #875cff 0%, #7542ff 100%), #ffffff;
@@ -78,12 +82,27 @@ const router = useRouter();
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   box-sizing: border-box;
-  gap: 1rem;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  padding-bottom: 5rem;
+  padding: 1rem 1rem 3rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* Auto block margins centre the group when it fits and collapse to zero when
+   it does not, so a short window scrolls from the top instead of clipping. */
+.login-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-width: 0;
+  margin-block: auto;
+  padding-block: 1rem;
 }
 
 .logo {

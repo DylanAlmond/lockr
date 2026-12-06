@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import type { User, Vault } from '../types';
+import type { LoginThrottleStatus, MasterPasswordEvaluation, User, Vault } from '../types';
 import { useRouter } from 'vue-router';
 import { invoke } from '../util/ipc';
 import { clearSensitiveState } from '../stores/appStore';
@@ -39,6 +39,35 @@ export function useUser() {
     }
   }
 
+  /**
+   * Advisory pre-submit meter for the registration screen. The core's
+   * `register_user` re-evaluates the same policy and is authoritative.
+   */
+  async function checkMasterPassword(
+    name: string,
+    password: string
+  ): Promise<MasterPasswordEvaluation | null> {
+    try {
+      return await invoke<MasterPasswordEvaluation>('check_master_password', { name, password });
+    } catch {
+      // The meter is advisory; a transient failure must not block the form.
+      return null;
+    }
+  }
+
+  /**
+   * The installation-wide login lockout state. Pre-auth and non-secret: it
+   * lets the screen disable submit and show the retry window before an
+   * attempt that the core would reject anyway.
+   */
+  async function getLoginThrottle(): Promise<LoginThrottleStatus | null> {
+    try {
+      return await invoke<LoginThrottleStatus>('get_login_throttle');
+    } catch {
+      return null;
+    }
+  }
+
   async function login(id: string, masterPassword: string): Promise<Vault[] | null> {
     isLoading.value = true;
     error.value = null;
@@ -55,7 +84,12 @@ export function useUser() {
       // Do not leave the renderer pointing at a session that no longer exists.
       user.value = null;
       clearSensitiveState();
-      await router.replace('/auth');
+      // A login rejected from a protected view returns to the picker. When the
+      // login screen is already showing (including a back navigation during a
+      // late failure), stay there so the user's navigation is not undone.
+      if (router.currentRoute.value.path !== '/auth') {
+        await router.replace({ path: '/auth', query: { user: id } });
+      }
       return null;
     } finally {
       isLoading.value = false;
@@ -157,6 +191,8 @@ export function useUser() {
     error,
     getUsers,
     register,
+    checkMasterPassword,
+    getLoginThrottle,
     login,
     logout,
     handleSessionExpired,

@@ -88,7 +88,7 @@ the first failure, printing the row id and the observed value.
 |---|---|
 | `static:bundle-sourcemaps` | Zero `*.map` files; zero `sourceMappingURL` |
 | `static:sourcemap-config` | `vite.config.ts` sets `build.sourcemap` to exactly `process.env.TAURI_ENV_DEBUG === 'true'` — no `!!`, `||` or other truthiness loophole |
-| `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` and `test12` all have zero hits |
+| `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts` all have zero hits. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
 | `static:bundle-dead-code` | No dev-only module name appears |
 | `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org}` |
 
@@ -117,10 +117,10 @@ control.
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
 | `rust:crypto-attrs` | Argon2 params and AEAD mode | Argon2id, m=64 MiB, t=3, p=4; AES-256-GCM |
 | `rust:format-version` | a saved vault | carries `schema_version` |
-| `rust:password-policy` | registration with a short/weak password | rejected (after F-18) |
+| `rust:password-policy` | registration with a short, common or product-name password | rejected with a clear policy error; no profile is created and the current session is untouched; a strong passphrase is accepted; the name/product context lowers the zxcvbn estimate and a direct substring check rejects it; backend rule text and per-rule state are generated from the same thresholds/context (F-18) |
 | `rust:password-verbatim` | leading/trailing spaces | preserved end to end |
 | `rust:no-rotation` | `User` shape | no expiry field |
-| `rust:login-rate-limit` | repeated failures | backoff after N (after F-15) |
+| `rust:login-rate-limit` | repeated failures against any profile | five failures within a 15-minute window lock every profile for 5 minutes; a served lockout resets the count so one later typo does not re-lock, while five fresh failures do at the next level; a quiet period resets the count; the escalation level decays after 24 h; a failure against one profile locks the others too; a legacy per-User state file is merged into the single entry; the lockout persists across a fresh manager instance; the deadline unlocks; the cap is bounded; a locked installation's verifier is never called (F-15) |
 | `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
@@ -142,6 +142,8 @@ time-based.
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
+| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules` with a per-rule met indicator; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
+| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit throttle message and natural-language countdown are shown immediately, including on the user picker because the lock is installation-wide; the label and button read one remaining-seconds source and stay equal at the initial state, after 1 s and after 2 s, across second/minute/hour/plural cases; the backend's static `message` never drives the live label; submit is disabled while locked; the countdown clears the lock; a rejected login displays the derived throttle text, not the core error; a stale response after a rapid profile switch is ignored; returning to the user list clears the failure and a late in-flight result does not repopulate it; a profile switch clears the previous failure; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
 
 ## 6. Manual residue
 
@@ -158,6 +160,7 @@ in `security-level.md`.
 | 12.3.2 | No external TLS call exists |
 | 5.4.1 | No export/download feature exists |
 | 7.3.1 / 7.3.2 | The 15-minute idle and 8-hour absolute desktop run: waiting for both real deadlines is impractical in CI, so the values are pinned by fake-timer and aged-clock tests instead |
+| 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 5-minute lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
 | 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
 
@@ -186,8 +189,8 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme` | `rust:password-policy`, `rust:login-rate-limit` (G5); `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
-| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:upload-rasterisation`, `renderer:icon-scheme` | `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit` | `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle` | `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` (G6) |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
 `static:source-inline-style`; the pre-existing `static:bundle-sourcemaps` stays active and was not
@@ -223,3 +226,19 @@ session-expired routing and failed-login state clearing, not real desktop event 
 authoritative deadlines remain in `src-tauri/src/session.rs`; a 5-second background monitor in
 `lib.rs` tears an expired session down without a command, and the renderer fetches the values through
 `get_session_policy` with no fallback copy.
+
+G5 enabled `rust:password-policy`, `rust:login-rate-limit`, `renderer:password-policy` and
+`renderer:login-throttle`. The policy and throttle modules are pure Rust unit tests
+(`src-tauri/src/password_policy.rs`, `src-tauri/src/login_throttle.rs`), because they own the
+authoritative thresholds and the injected-clock cases. `rust:login-rate-limit` proves the threshold,
+served-lockout reset, quiet-window reset, escalation decay, persistence and the locked-verifier
+boundary; `renderer:login-throttle` only proves the display/countdown/sequence-guard path with a
+mocked lock. The registration/session interaction is pinned in-module in `commands.rs` (the command
+body needs `ManagerState`): a weak registration is rejected before `end_session()` and does not
+create a profile, and the fifth failure returns the exact backend throttle message.
+`tests/compliance/fixture-secret.test.ts` pins that the `static:bundle-secrets` fixture needle is
+derived from `src/seed.ts`, not a stale literal. The renderer tests mount the two auth views with a
+mocked IPC boundary; they pin backend rule text, policy-vs-generic error selection, the
+countdown/disabled-submit path, the backend message path, stale-response ordering and timer cleanup,
+not real keystroke timing or the wall-clock deadline. The real desktop repeated-failure run is
+recorded as manual residue in §6 and was not performed.

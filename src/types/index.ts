@@ -181,3 +181,34 @@ export interface Duration {
 export interface Match {
   pattern: string;
 }
+
+/** Mirrors `password_policy::MasterPasswordRule` on the Rust side. */
+export interface MasterPasswordRule {
+  text: string;
+  met: boolean;
+}
+
+/** Mirrors `password_policy::MasterPasswordEvaluation` on the Rust side. */
+export interface MasterPasswordEvaluation {
+  acceptable: boolean;
+  lengthOk: boolean;
+  strengthOk: boolean;
+  contextOk: boolean;
+  score: number;
+  minimumLength: number;
+  minimumScore: number;
+  warning: string | null;
+  suggestions: string[];
+  /** Backend-generated rule text and per-rule state; render these instead of local literals. */
+  rules: MasterPasswordRule[];
+  /** Backend policy error; empty when acceptable. */
+  errorMessage: string;
+}
+
+/** Mirrors `login_throttle::LoginThrottleView` on the Rust side. */
+export interface LoginThrottleStatus {
+  locked: boolean;
+  retryAfterSecs: number;
+  /** Backend-owned message for a rejected login; empty when unlocked. */
+  message: string;
+}

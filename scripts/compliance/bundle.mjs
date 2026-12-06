@@ -1,4 +1,5 @@
 import { exists, readText, walk, assert, makeCheck } from './lib.mjs';
+import { readSeedMasterPassword } from './fixture-secret.mjs';
 
 function distFiles() {
   assert(exists('dist'), 'dist/ is missing — run `yarn build` before `yarn test:compliance`');
@@ -58,7 +59,7 @@ export const checks = [
         ['logo.dev', 'logo.dev'],
         ['VITE_LOGO_API_TOKEN', 'the token variable name'],
         ['Dev seed data', 'the dev seed fixture'],
-        ['test12', 'the dev fixture password']
+        [readSeedMasterPassword(), 'the dev fixture password']
       ];
 
       const token = envToken();

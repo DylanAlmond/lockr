@@ -1,34 +1,141 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from '../../components/ui/Button.vue';
 import Input from '../../components/ui/Input.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { LockOpen, Plus } from '@lucide/vue';
-import { User } from '../../types/index.ts';
+import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import { formatDuration } from '../../util/time.ts';
 
-const { login, getUsers } = useUser();
+const { login, logout, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
 const router = useRouter();
 
 const masterPassword = ref('');
 const error = ref('');
 const isLoading = ref(false);
+const throttle = ref<LoginThrottleStatus | null>(null);
+let throttleTimer: number | null = null;
+let throttleSequence = 0;
+let loginSequence = 0;
+
+const isThrottled = computed(() => !!throttle.value?.locked);
+// One remaining-seconds source for the label and the button. The backend's
+// static `message` is never used for the live countdown; `retryAfterSecs` is
+// decremented by the timer and drives both displays.
+const remainingSeconds = computed(() =>
+  Math.max(0, throttle.value?.retryAfterSecs ?? 0)
+);
+const countdownLabel = computed(() => formatDuration(remainingSeconds.value));
+const preSubmitThrottleMessage = computed(() =>
+  isThrottled.value
+    ? `Too many failed login attempts. Try again in ${countdownLabel.value}.`
+    : ''
+);
+const visibleError = computed(() =>
+  isThrottled.value ? preSubmitThrottleMessage.value : error.value
+);
 
 const availableUsers = ref<User[]>([]);
+const usersLoaded = ref(false);
 const selectedUser = ref<User | null>(null);
 
-const hasUser = computed(() => {
-  error.value = '';
-  return !!selectedUser.value;
-});
+const hasUser = computed(() => !!selectedUser.value);
 
 const scrollContainer = ref<HTMLElement | null>(null);
 
 onMounted(async () => {
   availableUsers.value = (await getUsers()) || [];
+  usersLoaded.value = true;
+  // The immediate watcher already refreshed the picker; only re-apply once
+  // the profiles are available to resolve a `?user=` deep link.
+  if (route.query.user) applyRouteUser();
 });
+
+onUnmounted(() => {
+  throttleSequence += 1;
+  clearThrottleTimer();
+});
+
+function clearThrottleTimer() {
+  if (throttleTimer !== null) {
+    window.clearInterval(throttleTimer);
+    throttleTimer = null;
+  }
+}
+
+/**
+ * Apply the core's lockout state. The countdown is display-only; the backend
+ * deadline is authoritative and re-checked on every login attempt.
+ */
+function applyThrottle(status: LoginThrottleStatus | null) {
+  clearThrottleTimer();
+
+  if (!status?.locked || status.retryAfterSecs <= 0) {
+    throttle.value = null;
+    return;
+  }
+
+  throttle.value = { ...status, locked: true };
+  throttleTimer = window.setInterval(() => {
+    if (!throttle.value) {
+      clearThrottleTimer();
+      return;
+    }
+
+    throttle.value = {
+      ...throttle.value,
+      retryAfterSecs: throttle.value.retryAfterSecs - 1
+    };
+
+    if (throttle.value.retryAfterSecs <= 0) {
+      clearThrottleTimer();
+      throttle.value = null;
+      error.value = '';
+    }
+  }, 1000);
+}
+
+async function refreshThrottle() {
+  const sequence = ++throttleSequence;
+
+  // The lock is installation-wide, so the picker shows it too. The query does
+  // not need a selected profile.
+  const status = await getLoginThrottle();
+  if (sequence !== throttleSequence) {
+    return;
+  }
+  applyThrottle(status);
+}
+
+function applyRouteUser() {
+  const userId = route.query.user;
+
+  // Leaving a profile (or switching to another one) must not keep a failure
+  // or a typed password from the previous screen. In-flight login results are
+  // ignored through `loginSequence`.
+  loginSequence += 1;
+  error.value = '';
+  masterPassword.value = '';
+  isLoading.value = false;
+
+  if (!userId) {
+    selectedUser.value = null;
+    void refreshThrottle();
+    return;
+  }
+
+  const user = availableUsers.value.find((u) => u.id === userId) || null;
+  selectedUser.value = user;
+
+  // Wait for the profile list before deciding that a deep link is invalid;
+  // `onMounted` re-applies once the list is available.
+  if (!user && !usersLoaded.value) return;
+
+  void refreshThrottle();
+}
 
 // Translate vertical wheel scroll into horizontal scroll
 function handleWheel(e: WheelEvent) {
@@ -43,43 +150,68 @@ function handleWheel(e: WheelEvent) {
 
 function selectUser(user: User) {
   selectedUser.value = user;
+  error.value = '';
   router.push({ path: '/auth', query: { user: user.id } });
 }
 
+function isStale(sequence: number) {
+  return sequence !== loginSequence;
+}
+
 async function handleLogin() {
+  if (isThrottled.value) {
+    // The label already renders the ticking countdown for this status.
+    return;
+  }
+
   if (!selectedUser.value || !masterPassword.value) {
     error.value = 'Please select a user and enter a master password.';
     return;
   }
 
+  const sequence = loginSequence;
+  const userId = selectedUser.value.id;
+
   isLoading.value = true;
   error.value = '';
 
+  const showFailure = async () => {
+    // A route change while the verifier was running already cleared the
+    // screen; do not repopulate it with a result for the previous profile.
+    if (isStale(sequence)) return;
+
+    await refreshThrottle();
+    if (isStale(sequence)) return;
+
+    // While locked, `visibleError` renders the derived countdown instead.
+    error.value = isThrottled.value
+      ? ''
+      : 'Failed to unlock vaults. Is the password correct?';
+    isLoading.value = false;
+  };
+
   try {
-    const vaults = await login(selectedUser.value.id, masterPassword.value);
+    const vaults = await login(userId, masterPassword.value);
+    if (isStale(sequence)) {
+      // The profile was abandoned while the verifier ran. A success has
+      // already unlocked the core; tear it down instead of leaving an active
+      // session behind the picker.
+      if (vaults) await logout();
+      return;
+    }
+
     if (vaults && vaults.length > 0) {
+      applyThrottle(null);
       router.push('/all-items');
     } else {
-      error.value = 'Failed to unlock vaults. Is the password correct?';
-      isLoading.value = false;
+      await showFailure();
     }
-  } catch (e) {
-    error.value = String(e);
-    isLoading.value = false;
+  } catch {
+    await showFailure();
   }
 }
 
-watch(
-  () => route.query.user,
-  (userId) => {
-    if (!userId) {
-      selectedUser.value = null;
-      return;
-    }
-    selectedUser.value = availableUsers.value.find((u) => u.id === userId) || null;
-  },
-  { immediate: true }
-);
+watch(() => route.query.user, applyRouteUser, { immediate: true });
 </script>
 
 <template>
@@ -110,10 +242,11 @@ watch(
       type="submit"
       variant="solid"
       :icon-component="LockOpen"
-      :disabled="isLoading || !masterPassword"
+      :disabled="isLoading || !masterPassword || isThrottled"
       fill
     >
       <span v-if="isLoading">Loading...</span>
+      <span v-else-if="isThrottled">Try again in {{ countdownLabel }}</span>
       <span v-else>Unlock</span>
     </Button>
   </form>
@@ -151,7 +284,7 @@ watch(
     </ul>
   </div>
 
-  <p v-if="error" class="error-text">{{ error }}</p>
+  <p v-if="visibleError" class="error-text">{{ visibleError }}</p>
 </template>
 
 <style scoped>
