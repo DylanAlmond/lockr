@@ -484,14 +484,15 @@ Rule broken: 2.2.1 (partial)
 
 Display names, tags, notes, URLs and secret values are accepted at unbounded length. The renderer
 does not send dangerous lengths today, but the backend is the trusted layer and does not bound what
-arrives.
+arrives. There is no caller-supplied item URL field in the current schema; icon values are the only
+URL-shaped input and G3 bounds them.
 
 **Evidence:** no length checks in `validation` paths of `vault_manager.rs`; `models.rs` uses `String`.
 **Fix:** `src-tauri/src/validation.rs` names per-field maxima and the manager applies them before any
 mutation; UUID arguments are length-checked before parsing; the limits table is
 `docs/security/input-limits.md`, and `src/util/limits.ts` mirrors the form-facing constants for
 renderer `maxlength` hints.
-**Status:** fixed - `82ce341`, review follow-up `8b399ee`, test consolidation `177820e`. Pinned by `rust:command-bounds`
+**Status:** fixed - `82ce341`, review follow-up `8b399ee`. Pinned by `rust:command-bounds`
 (`src-tauri/tests/compliance_bounds.rs`), with no-partial-write cases in `vault_manager.rs` and
 `user_manager.rs`. The login verifier and the pre-auth password evaluator also reject an oversize
 candidate before Argon2/zxcvbn runs.

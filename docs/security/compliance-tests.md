@@ -126,7 +126,7 @@ control.
 | `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
-| `rust:command-bounds` | strings and ids at and beyond the per-field maximum | every text field class accepts the limit and rejects one UTF-16 unit over it; UUID arguments are bounded before parsing; the G3 icon byte limits are checked at the path boundary and one over; the renderer `src/util/limits.ts` constants match `validation.rs` (F-17) |
+| `rust:command-bounds` | strings and ids at and beyond the per-field maximum | every text field class accepts the limit and rejects one UTF-16 unit over it; UUID arguments are bounded before parsing; the existing icon byte limit is bracketed by a valid-shaped value under and over it (G3 owns the format/decode rules); the renderer `src/util/limits.ts` constants match `validation.rs` (F-17) |
 | `rust:icon-scheme` | stored icon values | only decodable PNG/WebP data URLs or app-relative paths accepted; schemes, remote hosts, protocol-relative URLs, UNC paths, malformed base64 and non-image payloads rejected |
 
 ## 5. Renderer suite
@@ -142,6 +142,7 @@ time-based.
 | `renderer:never-hold` | after a reveal | `localStorage`/`sessionStorage` empty; the route and `appStore.activeItem` contain no secret |
 | `renderer:editor-draft-teardown` | mount each editor, change the route/query, then unmount | `passwordOriginal`/`passwordInput` and the card drafts are null/empty after a query-only route change and on unmount; a late fetch cannot refill a dropped draft |
 | `renderer:masking` | masked card/account fields | no character of the value except the card last four |
+| `renderer:input-limits` | representative form controls | the registration name/master-password inputs, the shared `ItemField` and the tag input carry the `maxlength` values from `src/util/limits.ts`; the tag add control disappears at the tag count |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
 | `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules` with a per-rule met indicator; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
@@ -164,6 +165,7 @@ in `security-level.md`.
 | 7.3.1 / 7.3.2 | The 15-minute idle and 8-hour absolute desktop run: waiting for both real deadlines is impractical in CI, so the values are pinned by fake-timer and aged-clock tests instead |
 | 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 5-minute lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
 | P-03 / P-04 / F-10 / F-11 | Real window focus/minimise and OS clipboard behaviour: the reveal bound is covered by fake timers and jsdom events, and the compare-and-clear by a fake clipboard. A desktop run of `secret-lifetime.md` §8.1–§8.5 (including window close) has **not** been performed |
+| 1.3.3 / 2.2.1 / F-17 | The manual oversize invoke: `rust:command-bounds` covers each field class and the no-partial-write cases, and `renderer:input-limits` covers representative form controls. A desktop oversize `invoke` has **not** been performed |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
 | 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
 
@@ -193,7 +195,7 @@ run, so the gap is visible rather than silently skipped.
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
 | Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds` | `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
-| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle` | — |
+| Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle`, `renderer:input-limits` | — |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
 `static:source-inline-style`; the pre-existing `static:bundle-sourcemaps` stays active and was not

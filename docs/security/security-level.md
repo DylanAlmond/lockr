@@ -182,3 +182,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-06 | `82ce341` | G7: F-17 fixed; named per-field maxima enforced in `validation.rs` before any write, login/password-meter bounds, renderer `maxlength` parity; totals 41 met, 35 fixed, 13 partial, 10 deviated, 6 n/a, 1 unobservable |
 | 2026-12-06 | `8b399ee` | G7 review follow-up: bounded id arguments, pre-teardown profile-name rejection, character-count minimum preserved, confirmation/expiry input fixes, icon/id boundary tests; totals unchanged |
 | 2026-12-06 | `177820e` | G7 test follow-up: command-bounds matrix consolidated into the integration suite and the pre-teardown oversize-registration rejection pinned; totals unchanged |
+| 2026-12-06 | `c9f3bb2` | G7 test follow-up: matrix split by field class, icon byte limit bracketed by a valid-shaped payload, and `renderer:input-limits` added for representative form controls; totals unchanged |
