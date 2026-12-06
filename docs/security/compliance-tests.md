@@ -126,7 +126,7 @@ control.
 | `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
 | `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
-| `rust:command-bounds` | strings beyond the per-field maximum | rejected (after F-17) |
+| `rust:command-bounds` | strings at and beyond the per-field maximum | every field class accepts the limit and rejects one UTF-16 unit over it; the renderer `src/util/limits.ts` constants match `validation.rs` (F-17) |
 | `rust:icon-scheme` | stored icon values | only decodable PNG/WebP data URLs or app-relative paths accepted; schemes, remote hosts, protocol-relative URLs, UNC paths, malformed base64 and non-image payloads rejected |
 
 ## 5. Renderer suite
@@ -192,7 +192,7 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit` | `rust:command-bounds` (G7); `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds` | `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
 | Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle` | — |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
@@ -204,6 +204,9 @@ also rejects a re-added `tauri_plugin_opener` registration in `lib.rs`. A check 
 active in the PR that fixes its finding. The pending list is the group's remaining work, not a hidden
 gap. `rust:crypto-attrs` is a source pin of the audited parameters, not cryptanalysis;
 `renderer:masking` uses the pure mask helpers, and the component behaviour checks arrive with G6.
+G7 enabled `rust:command-bounds`: `src-tauri/tests/compliance_bounds.rs` checks every field class at
+its maximum and one UTF-16 unit over it, compares `src/util/limits.ts` against `validation.rs`, and
+the manager-level tests prove an oversize payload is rejected before any write.
 
 G1's command-body checks (`rust:ownership`, `rust:uuid-traversal`, the F-14 tombstone tests) are
 in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: the

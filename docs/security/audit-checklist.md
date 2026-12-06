@@ -33,13 +33,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `00e27d6` app code (G6 review-fix head; base `security/staged-remediation`) |
+| Commit | `82ce341` app code (G7 head; base `security/staged-remediation`) |
 | Date | 2026-12-06 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (27 active static checks), `cargo test` (114 lib + 12 integration), `yarn test` (60) |
+| Automated checks | run and passing: `yarn test:compliance` (27 active static checks; 2 static and 3 Rust/renderer checks pending for G8–G11), `cargo test` (123 lib + 14 integration), `yarn test` (60) |
 | Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. G5's repeated-failure desktop run (`compliance-tests.md` §6) was not performed; the threshold/backoff is covered by Rust tests and the renderer path by a mocked-IPC UI test. G6's real-window reveal/blur/visibility run and OS-clipboard expiry/logout/close run (`secret-lifetime.md` §8.1–§8.5) were not performed; fake timers, jsdom events and a fake clipboard cover the predicates. Configuration rows below are static-only evidence |
-| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/7/1/0/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 33 · ⚠️ 13 · ❌ 12 · ➖ 6 · ⬜ 1 (106 rows)** |
+| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/7/1/0/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 35 · ⚠️ 13 · ❌ 10 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
 
@@ -81,7 +81,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 1.2.2 | Dynamically built URLs are encoded and protocol-restricted | `static:source-url-attrs` | 🛠️ | F-09 fixed (`485357f`, follow-up `b8939a2`) — all nine `<img :src>` bindings call `safeIconUrl`, which enforces the `data:image/(png|webp);base64,` prefix, base64 decodability and safe app-relative paths. The Rust validator is authoritative and additionally checks the image signature. **Runtime unverified** (baseline §9.7 manual tampered-vault/network-log check not run) |
 | 1.2.3 | Dynamically built JS/JSON is injection-safe | `static:source-injection-sinks` | ✅ | No runtime template compilation; 0 hits for `new Function`/`eval(`/`compile(` |
 | 1.3.2 | No `eval` or dynamic code execution | `static:source-eval` | ✅ | 0 hits in `src/` |
-| 1.3.3 | Dangerous-context data is sanitised and length-limited | `rust:command-bounds` | ⚠️ | No dangerous context exists; string length is unbounded on IPC (assessed in group 3) |
+| 1.3.3 | Dangerous-context data is sanitised and length-limited | `rust:command-bounds` | ✅ | F-17 fixed (`82ce341`): every caller-supplied string has a named maximum in `src-tauri/src/validation.rs`, enforced before any mutation. Renderer `maxlength` mirrors `src/util/limits.ts`; the table is `input-limits.md` |
 | 1.3.4 | User-supplied SVG validated/sanitised | `renderer:upload-rasterisation` | ✅ | Uploads are restricted to PNG/JPEG/WebP and re-encoded to 128×128 PNG; an SVG is rejected before decode. The renderer test mocks the decode/draw boundary (jsdom has no rasteriser) and pins the pipeline contract |
 | 1.5.2 | Deserialisation uses an allowlist of types | `rust:serde-targets` | ✅ | Backend deserialises into concrete structs; renderer `invoke<T>` is an erased assertion but receives JSON, not code |
 | 3.2.1 | Controls prevent rendering in the wrong context | `static:source-injection-sinks` | ✅ | Same evidence as 1.2.1 |
@@ -108,8 +108,8 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
-| 2.1.1 | Input-validation rules documented per data item | `manual:document review (validation rules)` | ❌ | F-16 — no validation-rules document exists |
-| 2.2.1 | All input validated against allowlists/patterns/ranges | `rust:command-validation` | ⚠️ | UUIDs parsed, kinds and field keys checked; no string length bounds (F-17) |
+| 2.1.1 | Input-validation rules documented per data item | `manual:document review (validation rules)` | ❌ | F-16 — the full per-command validation matrix is still absent; `input-limits.md` (G7) covers length bounds only, so the row stays deviated until G12 |
+| 2.2.1 | All input validated against allowlists/patterns/ranges | `rust:command-validation` + `rust:command-bounds` | ✅ | UUIDs parsed, kinds and field keys checked; F-17 fixed (`82ce341`) adds per-field maxima checked at the trusted layer before any write |
 | 2.2.2 | Validation enforced at a trusted layer | `rust:command-validation` | ✅ | All checks live in `commands.rs`/`vault_manager.rs`, never only in Vue |
 | 2.3.2 | Documented business-logic limits implemented | `rust:login-rate-limit` + `manual:document review (auth-policy.md §2)` | ⚠️ | G5 (`cb5cec2`, follow-up `0417228`) documents and implements the master-password and login-attempt limits. The wider per-command validation/business logic remains undocumented (F-16), so the row stays partial |
 | 2.4.1 | Anti-automation controls on abusable functions | `rust:login-rate-limit` + `renderer:login-throttle` | ⚠️ | Login is throttled (F-15 fixed, `cb5cec2`, follow-up `0417228`): five failures within a 15-minute window lock the installation for 5 minutes, then a fresh five at 10 minutes and the 15-minute cap, with an installation-wide counter, success reset, persistence, escalation decay and a verifier that is never called while locked. Registration and `check_master_password` remain unthrottled (follow-up), so the row is partial |
@@ -242,3 +242,4 @@ AS6).
 | 2026-12-05 | `61709d4` | G5 review follow-up: the picker shows the installation-wide countdown, the runtime state is a single entry (legacy per-User files are merged and rewritten without profile ids), and the throttle tests cover the picker and the rewritten file; totals unchanged |
 | 2026-12-06 | `4bde28c` | G6: F-10 and F-11 fixed; rows 14.3.1, P-03 and P-04 marked fixed; `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` and `rust:clipboard-expiry` active. Totals 41 met / 33 fixed / 13 partial / 12 deviated / 6 n/a / 1 unchecked |
 | 2026-12-06 | `00e27d6` | G6 review follow-up: reveal blur during an in-flight fetch, editor-draft route ordering, clipboard clear on every session teardown, the 30-second constant pin, and the split renderer suites including `renderer:editor-draft-teardown`; totals unchanged |
+| 2026-12-06 | `82ce341` | G7: F-17 fixed; rows 1.3.3 and 2.2.1 marked fixed; `rust:command-bounds` active with renderer parity and no-partial-write cases. Totals 41 met / 35 fixed / 13 partial / 10 deviated / 6 n/a / 1 unchecked |

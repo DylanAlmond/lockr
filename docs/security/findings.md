@@ -17,7 +17,8 @@ rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
 F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed
-F-15 and F-18; G6 has closed F-10 and F-11. The remaining groups' findings are pending their sweeps.
+F-15 and F-18; G6 has closed F-10 and F-11; G7 has closed F-17. The remaining groups' findings are
+pending their sweeps.
 
 ---
 
@@ -486,8 +487,13 @@ does not send dangerous lengths today, but the backend is the trusted layer and 
 arrives.
 
 **Evidence:** no length checks in `validation` paths of `vault_manager.rs`; `models.rs` uses `String`.
-**Fix:** per-field maximum lengths, rejected with a validation error.
-**Status:** open.
+**Fix:** `src-tauri/src/validation.rs` names per-field maxima and the manager applies them before any
+mutation; the limits table is `docs/security/input-limits.md`, and `src/util/limits.ts` mirrors the
+constants for renderer `maxlength` hints.
+**Status:** fixed - `82ce341`. Pinned by `rust:command-bounds`
+(`src-tauri/tests/compliance_bounds.rs`), with no-partial-write cases in `vault_manager.rs` and
+`user_manager.rs`. The login verifier and the pre-auth password evaluator also reject an oversize
+candidate before Argon2/zxcvbn runs.
 
 ### Controls that held
 
