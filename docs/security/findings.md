@@ -733,9 +733,9 @@ audit or inventory script.
 **Fix:** generate an SBOM from the committed lockfiles in CI/release and locally; keep the generated
 artifact out of git. The generator covers both the npm and Rust graphs and produces a stable serial
 from the sorted component purls.
-**Status:** fixed — `c0b3180`. Pinned by `static:deps-inventory`
-(`scripts/compliance/deps.mjs`), which runs the generator, validates the CycloneDX shape, component
-count and unique purls, and asserts the gitignore, CI and release wiring.
+**Status:** fixed — `c0b3180`, review follow-up `9592d42`. Pinned by `static:deps-inventory`
+(`scripts/compliance/deps.mjs`), which runs the generator, validates the CycloneDX shape, root
+version, component count and unique purls, and asserts the gitignore, CI and release wiring.
 
 ### F-25 — A known-vulnerable dev dependency with no remediation path · P3
 
@@ -766,8 +766,9 @@ committed lockfile reported five advisories against `vite` 6.4.3; `package.json`
 no audit step.
 **Fix:** upgrade past the advisories, then add a fail-closed npm audit, a cargo audit in CI, and a
 stated remediation window.
-**Status:** fixed — `c0b3180`, Rust lockfile follow-up `f0c7772`. Pinned by `static:deps-audit`
-(`scripts/compliance/deps.mjs`) and the `Rust dependency audit` step in `compliance.yml`.
+**Status:** fixed — `c0b3180`, Rust lockfile follow-up `f0c7772`, review follow-up `9592d42`.
+Pinned by `static:deps-audit` (`scripts/compliance/deps.mjs`) and the `Rust dependency audit` step
+in `compliance.yml`.
 
 ### F-26 — A dead network path and its token remain in source · P3
 
@@ -794,8 +795,8 @@ it ships. *Pre-fix evidence:*
 `NewAccountForm.vue:8`; bundle scan clean.
 **Fix:** delete the function, its helpers and the commented call sites, and remove the token from
 any local `.env`.
-**Status:** fixed — `c0b3180`. Pinned by `static:bundle-secrets` (`scripts/compliance/bundle.mjs`),
-which now checks source and `.env` as well as `dist/`.
+**Status:** fixed — `c0b3180`, review follow-up `9592d42`. Pinned by `static:bundle-secrets`
+(`scripts/compliance/bundle.mjs`), which now checks source and any local `.env` as well as `dist/`.
 
 ### Controls that held
 
