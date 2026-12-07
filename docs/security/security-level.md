@@ -57,14 +57,14 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 41 met, 37 fixed, 12 partial, 9 deviated, 6 not applicable, 1
+Across **106 checklist rows**: 41 met, 41 fixed, 12 partial, 5 deviated, 6 not applicable, 1
 unobservable (installer signing, which needs a signed release artefact). G2 has closed the six
 Group 1 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 has closed F-09 (stored icon
 values) and F-21 (upload limits). G4 has closed F-13 (profile switch), F-19 (session timeouts) and
 F-20 (auth policy). G5 has closed F-15 (login throttling) and F-18 (master-password policy). G6 has
 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains secrets). G7 has closed F-17
 (unbounded strings crossing IPC). G8 has closed F-28 (non-atomic vault writes) and F-29 (raw error
-detail over IPC).
+detail over IPC). G9 has closed F-27 (no security log).
 
 The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
 CVSS:
@@ -74,7 +74,7 @@ CVSS:
 | **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (fixed in G1) |
 | **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09 (fixed in G3), F-12 (fixed in G1), F-30 (fixed in G1) |
 | **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10 (fixed in G6), F-11 (fixed in G6), F-13 (fixed in G4), F-15 (fixed in G5), F-18 (fixed in G5), F-19 (fixed in G4), F-28 (fixed in G8) |
-| **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17 (fixed in G7), F-20–F-27 (F-20 fixed in G4, F-21 fixed in G3), F-29 (fixed in G8) |
+| **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17 (fixed in G7), F-20–F-27 (F-20 fixed in G4, F-21 fixed in G3, F-27 fixed in G9), F-29 (fixed in G8) |
 
 The four that mattered most at audit close:
 
@@ -133,6 +133,17 @@ and object identifiers (vault, item and user ids) stay in Rust `Debug` and the e
 ad-hoc prints are gone. The failure-injection test automates the save window; a real crash/power-loss
 run was not performed. See `findings.md` F-28/F-29.
 
+**Security logging:** the Rust core writes `auth.log` in the app data directory. It records login
+success and failure, the installation lockout, authorisation denials and unexpected error classes,
+one RFC 3339-stamped line each. It carries profile and vault ids and fixed class names only - the
+event type has no field for a password, secret, item payload, filesystem path or error message.
+Rotation keeps `auth.log` and one previous generation at 1 MiB each, with mode 0600 on Unix and the
+per-user app data ACL on Windows. Writing is fail-open, so an unwritable disk never changes an
+authentication or authorisation decision, while the decisions themselves remain fail-closed. The
+log is local: it is not tamper-evident and not off-host, and a local attacker with app-data write
+access can edit or delete it. The desktop failed-login run was not performed; the command-body
+tests read a real log through `login_user_impl`. See `logging-policy.md` and F-27.
+
 Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
 
 ### 6.3.3 in plain words
@@ -156,6 +167,9 @@ vault. There is no second factor to stop it.
   reachable-limited, not erased. The Rust core's `zeroize` use is separate and real.
 - **No network surface today.** Absence of sync, updater and deep links is recorded so a future
   addition cannot inherit a stale claim.
+- **Not a tamper-evident audit trail.** `auth.log` is a local record for the User and an assessor;
+  an attacker with app-data write access can edit or delete it, and it is never shipped off-host
+  (`logging-policy.md` §7).
 - **Runtime configuration is unverified.** G2's CSP, headers, prototype freeze, capability set and
   opener removal are pinned by static config/source checks. The desktop checks in
   `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 — dev load/HMR/`invoke`/CSP-clean console,
@@ -195,3 +209,5 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-07 | `6bfd32c` | G8: F-28 and F-29 fixed; atomic temp+fsync+rename save with an injected pre-rename failure, coded generic Display/Serialize with detail retained in `Debug`, ad-hoc prints removed; totals 41 met, 37 fixed, 12 partial, 9 deviated, 6 n/a, 1 unobservable |
 | 2026-12-07 | `5d0735b` | G8 review follow-up: one code/message match, test-only save hook, second temp-create failure test, coded UUID-parser and missing-credential errors, unused `thiserror` removed, temp file documented; totals unchanged |
 | 2026-12-07 | `d080a15` | G8 review follow-up: the UUID parser failure is a coded `invalid_id`, with the parser detail retained in `Debug`/`source()`; totals unchanged |
+| 2026-12-07 | `184181e` | G9: F-27 fixed; local `auth.log` records login/lockout/denial/error-class events with ids and classes only, rotates at 1 MiB with one retained generation, and fails open on write; totals 41 met, 41 fixed, 12 partial, 5 deviated, 6 n/a, 1 unobservable |
+| 2026-12-07 | `eb6f4ba` | G9 review follow-up: success is written only after session adoption, the unexpected-class list lives on `VaultError`, the record-then-return shape is one helper, and the policy states the malformed-id and flood limits; totals unchanged |

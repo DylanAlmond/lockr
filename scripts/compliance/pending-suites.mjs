@@ -3,6 +3,4 @@
  * group that enables it. The static runner prints this list so the gap is
  * visible, not hidden.
  */
-export const pendingSuites = [
-  { id: 'rust:auth-logging', owner: 'G9', reason: 'after F-27' }
-];
+export const pendingSuites = [];

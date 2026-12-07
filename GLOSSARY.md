@@ -47,6 +47,10 @@ The transient sibling a save writes before the live vault is replaced: `<vault_i
 
 The file a deleted vault is renamed to: `<vault_id>.vault.deleted`, beside the live vault file. Deletion never unlinks the encrypted file; the tombstone is the recovery path. The app never lists or reads tombstones and never overwrites an existing one. See ADR-0002.
 
+## Security Log
+
+The local, append-only record of authentication outcomes, authorisation denials and unexpected error classes: `auth.log`, in the app data directory beside the profiles and vaults. One RFC 3339-stamped line per event, carrying ids and class names only — never a secret, payload, path or error detail. It rotates at 1 MiB to `auth.log.1` and keeps two files. Writing is **fail-open**: a failed write never changes an authentication or authorisation decision. In code: the `SecurityLog` in `logging.rs`. Policy: `docs/security/logging-policy.md`.
+
 ## Safe View Pattern
 
 The rule that secrets never leave the backend except through an explicit per-field fetch:

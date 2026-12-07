@@ -67,6 +67,36 @@ impl VaultError {
         self.parts().0
     }
 
+    /// Codes that describe an unexpected failure - a control failure - rather
+    /// than an expected outcome. Kept beside `parts()` so a new variant is
+    /// classified where its code is defined, and both the variant-side and
+    /// message-side checks read the same list.
+    const UNEXPECTED_CODES: [&'static str; 4] = [
+        "io_error",
+        "serialization_error",
+        "encryption_failed",
+        "decryption_failed",
+    ];
+
+    /// True for an I/O, serialization or crypto failure. Authentication,
+    /// validation, ownership, lock, session and id errors are expected
+    /// outcomes, not "unexpected errors" (F-27 / 16.3.4).
+    pub fn is_unexpected(&self) -> bool {
+        Self::UNEXPECTED_CODES.contains(&self.code())
+    }
+
+    /// The class name for a coded command message (`<code>: <message>`), or
+    /// `None` for an expected outcome or a message that is not in the coded
+    /// form. Only the code before the first colon is considered, so the
+    /// message body - which may name a field or an id - is never the class.
+    pub fn unexpected_code(message: &str) -> Option<&'static str> {
+        let code = message.split(':').next()?;
+        Self::UNEXPECTED_CODES
+            .iter()
+            .copied()
+            .find(|class| *class == code)
+    }
+
     /// The UI-safe message. Variant detail is deliberately not interpolated;
     /// validation text is the one exception because it is written for the User.
     pub fn message(&self) -> &str {
@@ -118,5 +148,41 @@ impl serde::Serialize for VaultError {
         S: serde::Serializer,
     {
         serializer.serialize_str(self.to_string().as_ref())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::VaultError;
+
+    /// rust:auth-logging — the unexpected-class list covers control failures
+    /// only, and the message-side lookup reads the same list as the
+    /// variant-side check (F-27 / 16.3.4).
+    #[test]
+    fn unexpected_classes_cover_control_failures_only() {
+        let io = VaultError::Io(std::io::Error::other("disk detail"));
+        assert!(io.is_unexpected());
+        assert_eq!(
+            VaultError::unexpected_code(&io.to_string()),
+            Some("io_error")
+        );
+
+        for expected in [
+            VaultError::AuthenticationFailed,
+            VaultError::VaultLocked,
+            VaultError::SessionExpired,
+            VaultError::NotFound("id".into()),
+            VaultError::Validation("field".into()),
+        ] {
+            assert!(
+                !expected.is_unexpected(),
+                "{expected} was classified as an unexpected failure"
+            );
+            assert_eq!(
+                VaultError::unexpected_code(&expected.to_string()),
+                None,
+                "the message-side lookup disagreed for {expected}"
+            );
+        }
     }
 }

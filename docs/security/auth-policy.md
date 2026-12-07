@@ -74,7 +74,7 @@ password policy is a separate registration gate.
 | Session effect | A login attempt still ends the prior session first (G4): a profile switch that does not succeed must not leave the previous User unlocked. A throttled attempt is no exception |
 | Renderer | `LoginView` shows one pre-submit countdown template that drives both the label and the button, disables submit while locked, and clears the failure when the route returns to the user list. The picker shows the same installation-wide countdown because the lock covers every profile. The live text is derived from the ticking remaining seconds, not the backend's static message. The core re-checks the deadline on every attempt |
 | Malicious lockout | The lockout is temporary, capped at 15 minutes and installation-wide, and destroys no data. It cannot be used to corrupt or delete a vault, though it does temporarily block every profile |
-| Logging | Deliberately absent here; G9 owns the authentication log |
+| Logging | Authentication outcomes, lockouts and authorisation denials are recorded in the local `auth.log` with profile/vault ids only (`logging-policy.md`). Writing is fail-open, so a broken log never changes the authentication decision |
 
 The counter file is not a security boundary. A local attacker who can delete or rewrite it already
 has the encrypted vault and can attack it offline; the throttle raises the cost of the interactive,
@@ -200,3 +200,6 @@ timer calls `logout`, so the common case tears down without waiting for the next
 - It does not claim a breach-corpus check (standing deviation 6.2.12) or a second factor (standing
   deviation 6.3.3). The registration policy and login throttle are enforced, but they are not an
   offline-attack boundary: an attacker who copies the vault file bypasses both.
+- It does not claim a tamper-evident or off-host audit trail. `auth.log` is a local record for the
+  User and the assessor; an attacker with app-data write access can edit or delete it
+  (`logging-policy.md` §7).

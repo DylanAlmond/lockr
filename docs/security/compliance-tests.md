@@ -123,7 +123,7 @@ control.
 | `rust:password-verbatim` | leading/trailing spaces | preserved end to end |
 | `rust:no-rotation` | `User` shape | no expiry field |
 | `rust:login-rate-limit` | repeated failures against any profile | five failures within a 15-minute window lock every profile for 5 minutes; a served lockout resets the count so one later typo does not re-lock, while five fresh failures do at the next level; a quiet period resets the count; the escalation level decays after 24 h; a failure against one profile locks the others too; a legacy per-User state file is merged into the single entry; the lockout persists across a fresh manager instance; the deadline unlocks; the cap is bounded; a locked installation's verifier is never called (F-15) |
-| `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
+| `rust:auth-logging` | authentication success/failure, lockout, authorisation denial, unexpected error class | one line each naming only ids and classes; no password, payload or path; the file rotates at 1 MiB with one previous generation retained; an unwritable sink changes no authentication outcome (F-27) |
 | `rust:error-messages` | Display/Serialize of every `VaultError`, including `Io` and serde | a `<code>: <generic message>` string with no filesystem path, OS text, serde line/column or identifier; the detail remains in `Debug` and `source()` (F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
 | `rust:command-bounds` | strings and ids at and beyond the per-field maximum | every text field class accepts the limit and rejects one UTF-16 unit over it; UUID arguments are bounded before parsing; the existing icon byte limit is bracketed by a valid-shaped value under and over it (G3 owns the format/decode rules); the renderer `src/util/limits.ts` constants match `validation.rs` (F-17) |
@@ -166,6 +166,7 @@ in `security-level.md`.
 | 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 5-minute lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
 | P-03 / P-04 / F-10 / F-11 | Real window focus/minimise and OS clipboard behaviour: the reveal bound is covered by fake timers and jsdom events, and the compare-and-clear by a fake clipboard. A desktop run of `secret-lifetime.md` §8.1–§8.5 (including window close) has **not** been performed |
 | 1.3.3 / 2.2.1 / F-17 | The manual oversize invoke: `rust:command-bounds` covers each field class and the no-partial-write cases, and `renderer:input-limits` covers representative form controls. A desktop oversize `invoke` has **not** been performed |
+| 16.3.1 / F-27 | The desktop failed-login run: `rust:auth-logging` exercises `login_user_impl` against a real file, but the Tauri IPC hop and a live desktop session were **not** performed. The manual steps are in `logging-policy.md` §8 |
 | T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
 | 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
 
@@ -194,7 +195,7 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds`, `rust:atomic-write`, `rust:error-messages` | `rust:auth-logging` (G9) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds`, `rust:atomic-write`, `rust:error-messages`, `rust:auth-logging` | — |
 | Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle`, `renderer:input-limits` | — |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
@@ -272,3 +273,16 @@ in `src-tauri/src/clipboard.rs` rather than an integration test because the modu
 pinned by `rust_clipboard_expiry_is_thirty_seconds`. `renderer:clipboard-expiry`
 pins the renderer half — `copy_item_secret` is called and no secret is fetched or written by the
 renderer. The desktop clipboard/focus run remains manual residue in §6.
+
+G9 enabled `rust:auth-logging` and added `src-tauri/src/logging.rs`. The integration test pins the
+event line format, rotation to `auth.log.1` at 1 MiB with one retained generation, and the
+fail-open write. The command-path tests live in-module in `commands.rs` because the login and
+ownership boundaries are the `*_impl` bodies behind `tauri::State`: they read `auth.log` and assert
+login success/failure, the fifth-failure lockout and a refused attempt during it, a denial carrying
+`user` and `vault`, an injected I/O class, a corrupt-profile class, and an unwritable sink that
+changes no authentication outcome. `UserManager::get_users_with_failures` is the only manager
+change: it returns the corrupt-profile count so the command records the class without the manager
+owning a log sink. The security log carries ids and class names only; the desktop failed-login run
+is manual residue in §6 and was not performed. Policy: `docs/security/logging-policy.md`. The
+review follow-up moved the success line after session adoption and put the unexpected-class list on
+`VaultError`, pinned by `error::tests::unexpected_classes_cover_control_failures_only`.
