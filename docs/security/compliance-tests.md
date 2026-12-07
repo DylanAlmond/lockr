@@ -217,8 +217,8 @@ private and needs manager state: one test makes the temp path unusable so creati
 injects a failure after the synced temp file and before the rename. Both assert the live file is
 unchanged, the vault stays dirty, the temp is removed, and the original still decrypts. The two stages
 cover the write window and the pre-rename window; a real crash or power-loss run was not performed.
-The review follow-up added the temp-create case and mapped the UUID parser's character/offset detail
-to a generic validation error.
+The review follow-up added the temp-create case and the coded `invalid_id` error, keeping the UUID
+parser's character/offset detail in `Debug`/`source()`.
 
 G1's command-body checks (`rust:ownership`, `rust:uuid-traversal`, the F-14 tombstone tests) are
 in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: the

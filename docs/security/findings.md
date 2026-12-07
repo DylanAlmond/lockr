@@ -844,9 +844,10 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 for `Debug` and expose it through `source()`. The ad-hoc `println!`/`eprintln!` calls are gone.
 *Pre-fix evidence:* `error.rs:19-23`; `commands.rs:84`; `user_manager.rs:59`.
 **Fix:** a UI-facing error type that carries a code and a generic message; raw `io::Error`, serde and
-path detail stays in `Debug` and the source chain; the UUID parser's character/offset detail is mapped
-to a generic validation error; identifiers are no longer interpolated into not-found messages.
-**Status:** fixed - `6bfd32c`, review follow-up `5d0735b`. Pinned by `rust:error-messages`
+path detail stays in `Debug` and the source chain; the UUID parser's character/offset detail is
+carried by a coded `invalid_id` error but stays in `Debug`/`source()`; identifiers are no longer
+interpolated into not-found messages.
+**Status:** fixed - `6bfd32c`, review follow-ups `5d0735b` and `d080a15`. Pinned by `rust:error-messages`
 (`src-tauri/tests/compliance_error_messages.rs`): an I/O error's Display and IPC string contain no
 path or OS text, a serde error's contain no line/column, every variant leads with its code, and
 `Debug`/`source()` still hold the detail. `commands::tests::rust_uuid_traversal_rejects_non_uuid_ids`
