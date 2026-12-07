@@ -191,9 +191,11 @@ export const checks = [
       const decode = 'readAsDataURL(file)';
       const guardCount = upload.split(guard).length - 1;
       const decodeCount = upload.split(decode).length - 1;
-      assert(guardCount === 2, `expected both upload pipelines to call ${guard}, found ${guardCount}`);
-      assert(decodeCount === 2, `expected both upload pipelines to call ${decode}, found ${decodeCount}`);
+      assert(guardCount === 1, `expected the upload pipeline to call ${guard}, found ${guardCount}`);
+      assert(decodeCount === 1, `expected the upload pipeline to call ${decode}, found ${decodeCount}`);
 
+      // One upload pipeline today; the loop checks each decode site if another
+      // pipeline is added.
       let decodeIndex = upload.indexOf(decode);
       while (decodeIndex !== -1) {
         const guardIndex = upload.lastIndexOf(guard, decodeIndex);
@@ -203,7 +205,7 @@ export const checks = [
         );
         assert(
           guardIndex > functionIndex,
-          'each upload pipeline must run the guard before decode (F-21)'
+          'the upload pipeline must run the guard before decode (F-21)'
         );
         decodeIndex = upload.indexOf(decode, decodeIndex + 1);
       }

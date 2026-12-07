@@ -51,6 +51,18 @@ The file a deleted vault is renamed to: `<vault_id>.vault.deleted`, beside the l
 
 The local, append-only record of authentication outcomes, authorisation denials and unexpected error classes: `auth.log`, in the app data directory beside the profiles and vaults. One RFC 3339-stamped line per event, carrying ids and class names only — never a secret, payload, path or error detail. It rotates at 1 MiB to `auth.log.1` and keeps two files. Writing is **fail-open**: a failed write never changes an authentication or authorisation decision. In code: the `SecurityLog` in `logging.rs`. Policy: `docs/security/logging-policy.md`.
 
+## SBOM
+
+The CycloneDX 1.5 document generated from `yarn.lock` and `src-tauri/Cargo.lock` by `scripts/sbom.mjs`. It lists every resolved npm and Cargo component with a unique package URL, and its root component uses the Tauri app version from `src-tauri/tauri.conf.json`. It is a build/release artefact, not a committed file: `yarn sbom` writes the gitignored `docs/security/sbom.json`, CI uploads it as the `lockr-sbom` artifact, and the release attaches it as `lockr-sbom.cdx.json`. Policy: `docs/security/supply-chain.md`.
+
+## Dependency Inventory
+
+The answer to "what ships": the two committed lockfiles plus the generated **SBOM**. The lockfiles are authoritative; the SBOM is the assessor-facing rendering. Neither the SBOM nor any other generated inventory is committed. See `docs/security/supply-chain.md`.
+
+## Remediation Window
+
+The maximum time between an advisory being published or first reported by CI and the affected component being patched, upgraded or removed. Critical and high: 7 days; moderate: 30 days; low: 90 days. A direct-dependency advisory fails `yarn npm audit`; a RustSec vulnerability fails `cargo audit`. Warnings without an advisory are reviewed but do not fail the gate. See `docs/security/supply-chain.md` §4.
+
 ## Safe View Pattern
 
 The rule that secrets never leave the backend except through an explicit per-field fetch:

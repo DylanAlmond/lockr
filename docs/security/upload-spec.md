@@ -66,15 +66,14 @@ item or profile data is removed.
 - **Source dimensions.** A 5 MiB compressed image can decode to a large bitmap. The control is the
   compressed input size, not a pixel-count limit; the output is always 128×128.
 - **Animated input.** The accepted formats are decoded to a single raster frame by the platform.
-- **The dormant Logo.dev path.** `fetchBrandLogoAsBase64` and its `fetch(logoUrl)` remain in
-  `src/util/imageUpload.ts`; the function shares the same type/size guard. Runtime egress is blocked
-  by CSP `connect-src`, and G10/F-26 removes the dead path.
+- The dormant Logo.dev path was removed in G10 (F-26): `fetchBrandLogoAsBase64`, its helper
+  functions, its commented call sites and `VITE_LOGO_API_TOKEN` are no longer in the tree.
 
 ## 6. Verification
 
 | Check | Covers |
 |---|---|
-| `static:source-upload-accept` | The documented list and 5 MiB limit exist, `accept` is derived from them, and **each** upload pipeline runs the guard before `readAsDataURL` |
+| `static:source-upload-accept` | The documented list and 5 MiB limit exist, `accept` is derived from them, and the upload pipeline runs the guard before `readAsDataURL` |
 | `renderer:upload-rasterisation` | Oversize and unsupported files reject before decode; an accepted file proceeds to a 128×128 PNG re-encode |
 | `rust:icon-scheme` | The backend accepts only decodable PNG/WebP data URLs or app-relative paths, and rejects unsafe values |
 
