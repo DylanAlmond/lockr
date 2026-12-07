@@ -57,7 +57,7 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 45 met, 37 fixed, 12 partial, 5 deviated, 6 not applicable, 1
+Across **106 checklist rows**: 41 met, 41 fixed, 12 partial, 5 deviated, 6 not applicable, 1
 unobservable (installer signing, which needs a signed release artefact). G2 has closed the six
 Group 1 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 has closed F-09 (stored icon
 values) and F-21 (upload limits). G4 has closed F-13 (profile switch), F-19 (session timeouts) and
@@ -209,5 +209,5 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-07 | `6bfd32c` | G8: F-28 and F-29 fixed; atomic temp+fsync+rename save with an injected pre-rename failure, coded generic Display/Serialize with detail retained in `Debug`, ad-hoc prints removed; totals 41 met, 37 fixed, 12 partial, 9 deviated, 6 n/a, 1 unobservable |
 | 2026-12-07 | `5d0735b` | G8 review follow-up: one code/message match, test-only save hook, second temp-create failure test, coded UUID-parser and missing-credential errors, unused `thiserror` removed, temp file documented; totals unchanged |
 | 2026-12-07 | `d080a15` | G8 review follow-up: the UUID parser failure is a coded `invalid_id`, with the parser detail retained in `Debug`/`source()`; totals unchanged |
-| 2026-12-07 | `184181e` | G9: F-27 fixed; local `auth.log` records login/lockout/denial/error-class events with ids and classes only, rotates at 1 MiB with one retained generation, and fails open on write; totals 45 met, 37 fixed, 12 partial, 5 deviated, 6 n/a, 1 unobservable |
+| 2026-12-07 | `184181e` | G9: F-27 fixed; local `auth.log` records login/lockout/denial/error-class events with ids and classes only, rotates at 1 MiB with one retained generation, and fails open on write; totals 41 met, 41 fixed, 12 partial, 5 deviated, 6 n/a, 1 unobservable |
 | 2026-12-07 | `eb6f4ba` | G9 review follow-up: success is written only after session adoption, the unexpected-class list lives on `VaultError`, the record-then-return shape is one helper, and the policy states the malformed-id and flood limits; totals unchanged |
