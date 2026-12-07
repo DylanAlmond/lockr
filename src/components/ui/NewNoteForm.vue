@@ -16,7 +16,6 @@ const { getUnlockedVaults } = useVault();
 const props = defineProps<{ defaultVaultId?: string | null }>();
 
 const vaults = ref<Vault[]>([]);
-const manuallySetIcon = ref(false);
 
 const form = ref<{
   vaultId: string;
@@ -79,7 +78,6 @@ onMounted(async () => {
         :fallback-text="displayInitial"
         aria-label="Click to upload note icon"
         hint="Click icon to upload image"
-        @update:model-value="manuallySetIcon = true"
       />
 
       <main>

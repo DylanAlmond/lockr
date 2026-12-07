@@ -12,14 +12,12 @@ import {
   MAX_EMAIL_LENGTH,
   MAX_SECRET_VALUE_LENGTH
 } from '../../util/limits.ts';
-// import { fetchBrandLogoAsBase64 } from '../../util/imageUpload.ts';
 import Select from './Select.vue';
 import IconUpload from './IconUpload.vue';
 
 const { getPasswordStrength, getUnlockedVaults } = useVault();
 
 const vaults = ref<Vault[]>([]);
-const manuallySetIcon = ref(false);
 
 interface AccountForm {
   vaultId: string;
@@ -124,7 +122,6 @@ onMounted(async () => {
         :fallback-text="displayInitial"
         aria-label="Click to upload account icon"
         hint="Click icon to upload image"
-        @update:model-value="manuallySetIcon = true"
       />
 
       <main>

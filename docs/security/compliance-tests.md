@@ -96,7 +96,8 @@ the first failure, printing the row id and the observed value.
 
 | Id | Assertion |
 |---|---|
-| `static:deps-audit` | The dependency audit reports zero high/critical advisories |
+| `static:deps-audit` | `yarn npm audit` reports zero advisories; the compliance workflow runs `cargo audit` against `src-tauri/Cargo.lock`; the supply-chain document states the 7/30/90-day remediation windows |
+| `static:deps-inventory` | `scripts/sbom.mjs` generates a CycloneDX 1.5 SBOM from `yarn.lock` and `src-tauri/Cargo.lock`; every component has a unique purl; the output is gitignored; CI generates and uploads it and the release attaches it |
 | `static:deps-crypto` | Lockfile resolves `argon2` and `aes-gcm` |
 | `static:command-validation` | (static half) every `#[tauri::command]` argument is a concrete type, not `serde_json::Value` |
 
@@ -172,8 +173,8 @@ in `security-level.md`.
 
 ## 7. What is explicitly not included
 
-- **Dependency pinning and SBOM generation** — G10. CI wiring is part of G0
-  (`.github/workflows/compliance.yml`).
+- **Dependency pinning** — the lockfiles are committed and G10 adds the audit gates and the SBOM.
+  Installer signing remains a manual row (T-15).
 - **Cryptanalysis** — `rust:crypto-attrs` asserts parameters, not correctness.
 - **Memory residency** — no test can prove a JS string was erased; `renderer:reveal-timeout` asserts
   the reference is dropped, which is the claim the policy actually makes.
@@ -194,7 +195,7 @@ run, so the gap is visible rather than silently skipped.
 
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
-| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
+| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:deps-audit`, `static:deps-inventory`, `static:command-validation` | `static:command-scope` (G11) |
 | Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds`, `rust:atomic-write`, `rust:error-messages`, `rust:auth-logging` | — |
 | Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle`, `renderer:input-limits` | — |
 
@@ -286,3 +287,14 @@ owning a log sink. The security log carries ids and class names only; the deskto
 is manual residue in §6 and was not performed. Policy: `docs/security/logging-policy.md`. The
 review follow-up moved the success line after session adoption and put the unexpected-class list on
 `VaultError`, pinned by `error::tests::unexpected_classes_cover_control_failures_only`.
+
+G10 enabled `static:deps-audit` and added `static:deps-inventory`. The audit check runs
+`yarn npm audit` (all severities), asserts the compliance workflow runs `cargo audit`, and requires
+the 7/30/90-day windows in `supply-chain.md`. The inventory check runs
+`scripts/sbom.mjs` into a temporary file and validates the CycloneDX 1.5 shape, component count,
+unique purls, the expected `vite`/`argon2`/`aes-gcm` components, the gitignore entries, and the CI
+and release wiring. The SBOM is generated, never committed; CI uploads it as the `lockr-sbom`
+artifact and the release attaches it as `lockr-sbom.cdx.json`. F-26 tightened
+`static:bundle-secrets` to scan `src/` and `.env` for the dead Logo.dev function and token, not just
+the built bundle. `static:source-upload-accept` now expects the single remaining upload pipeline
+after the API-logo path was deleted.

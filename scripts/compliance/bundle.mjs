@@ -69,6 +69,24 @@ export const checks = [
         const hits = files.filter((file) => file.text.includes(needle));
         assert(hits.length === 0, `${label} is present in: ${hits.map((file) => file.path).join(', ')}`);
       }
+
+      // F-26: the dead Logo.dev path must be absent from source, not merely
+      // tree-shaken out of the bundle.
+      const sourceFiles = walk('src', ['']);
+      for (const needle of ['fetchBrandLogoAsBase64', 'VITE_LOGO_API_TOKEN', 'logo.dev']) {
+        const hits = sourceFiles.filter((file) => file.text.includes(needle));
+        assert(
+          hits.length === 0,
+          `${needle} is still present in source: ${hits.map((file) => file.path).join(', ')}`
+        );
+      }
+
+      if (exists('.env')) {
+        assert(
+          !readText('.env').includes('VITE_LOGO_API_TOKEN'),
+          '.env still defines VITE_LOGO_API_TOKEN'
+        );
+      }
     }
   }),
 
