@@ -893,7 +893,7 @@ pins the UUID parser boundary, and the session-expiry wire string keeps the rend
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **45 met, 37 fixed, 12 partial,
+All seven sweep groups are recorded. Totals across 106 rows: **41 met, 41 fixed, 12 partial,
 5 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
