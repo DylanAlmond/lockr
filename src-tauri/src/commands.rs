@@ -37,12 +37,12 @@ fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), String> {
 }
 
 /// F-17: bound a UUID-shaped IPC argument before the parser scans it. A parse
-/// failure is reported as a generic validation error; the UUID parser's own
-/// Display can echo the offending character (F-29).
+/// failure is reported as a coded `invalid_id` error; the UUID parser's own
+/// Display can echo the offending character, so that detail stays in Debug
+/// (F-29).
 fn parse_uuid(value: &str) -> Result<Uuid, String> {
     validation::uuid(value).map_err(|e| e.to_string())?;
-    Uuid::parse_str(value)
-        .map_err(|_| VaultError::Validation("Invalid id".to_string()).to_string())
+    Uuid::parse_str(value).map_err(|e| VaultError::from(e).to_string())
 }
 
 /// Parse `vault_id` and prove the active User owns it, in one place. Every
@@ -1792,7 +1792,7 @@ mod tests {
 
         let parse_failure = get_vault_by_id_impl(&fixture.state, "../x").unwrap_err();
         assert!(
-            parse_failure.starts_with("validation_error: "),
+            parse_failure.starts_with("invalid_id: "),
             "the id rejection has no code: {parse_failure}"
         );
         assert!(

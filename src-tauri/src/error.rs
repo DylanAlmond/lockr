@@ -15,6 +15,8 @@ pub enum VaultError {
 
     UserNotFound(String),
 
+    InvalidId(uuid::Error),
+
     AuthenticationFailed,
 
     VaultLocked,
@@ -41,6 +43,7 @@ impl VaultError {
             VaultError::NotFound(_) => ("vault_not_found", "Vault not found"),
             VaultError::ItemNotFound(_) => ("item_not_found", "Item not found"),
             VaultError::UserNotFound(_) => ("user_not_found", "User not found"),
+            VaultError::InvalidId(_) => ("invalid_id", "Invalid id"),
             VaultError::AuthenticationFailed => {
                 ("authentication_failed", "Wrong master password")
             }
@@ -82,6 +85,7 @@ impl std::error::Error for VaultError {
         match self {
             VaultError::Io(error) => Some(error),
             VaultError::Serialization(error) => Some(error),
+            VaultError::InvalidId(error) => Some(error),
             _ => None,
         }
     }
@@ -96,6 +100,12 @@ impl From<std::io::Error> for VaultError {
 impl From<serde_json::Error> for VaultError {
     fn from(error: serde_json::Error) -> Self {
         VaultError::Serialization(error)
+    }
+}
+
+impl From<uuid::Error> for VaultError {
+    fn from(error: uuid::Error) -> Self {
+        VaultError::InvalidId(error)
     }
 }
 

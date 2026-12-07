@@ -7,6 +7,7 @@
 use std::io;
 
 use lockr_lib::VaultError;
+use uuid::Uuid;
 
 const SECRET_PATH: &str = r"C:\Users\alice\AppData\Roaming\lockr\vaults\private.vault";
 
@@ -91,6 +92,10 @@ fn rust_error_messages_carry_a_code_and_hide_ids() {
         (VaultError::NotFound(id.clone()), "vault_not_found"),
         (VaultError::ItemNotFound(id.clone()), "item_not_found"),
         (VaultError::UserNotFound(id.clone()), "user_not_found"),
+        (
+            VaultError::InvalidId(Uuid::parse_str("not-a-uuid").expect_err("invalid UUID")),
+            "invalid_id",
+        ),
         (
             VaultError::AuthenticationFailed,
             "authentication_failed",
