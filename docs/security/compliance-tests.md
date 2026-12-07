@@ -88,7 +88,7 @@ the first failure, printing the row id and the observed value.
 |---|---|
 | `static:bundle-sourcemaps` | Zero `*.map` files; zero `sourceMappingURL` |
 | `static:sourcemap-config` | `vite.config.ts` sets `build.sourcemap` to exactly `process.env.TAURI_ENV_DEBUG === 'true'` — no `!!`, `||` or other truthiness loophole |
-| `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts` all have zero hits. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
+| `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts` all have zero hits in `dist/`, `src/` and `.env`. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
 | `static:bundle-dead-code` | No dev-only module name appears |
 | `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org}` |
 

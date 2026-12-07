@@ -17,8 +17,8 @@ rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-
 
 **State: partial.** G2 has closed F-01–F-04, F-06 and F-07; G1 has closed F-12, F-14 and F-30;
 G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed F-15 and F-18; G6 has
-closed F-10 and F-11; G7 has closed F-17; G8 has closed F-28 and F-29; G9 has closed F-27. The
-remaining groups' findings are pending their sweeps.
+closed F-10 and F-11; G7 has closed F-17; G8 has closed F-28 and F-29; G9 has closed F-27; G10 has
+closed F-24, F-25 and F-26. The remaining groups' findings are pending their sweeps.
 
 ---
 
@@ -723,9 +723,19 @@ The lockfile is the only record of the 388 resolved packages; there is no genera
 committed inventory, and no script that produces one. An assessor cannot answer "what ships in this
 build" from a document, only by resolving the lockfile themselves.
 
-**Evidence:** no `cyclonedx`/`syft`/SBOM tooling in the tree; `package.json` has no audit or inventory
-script.
-**Fix:** generate an SBOM in the build, or commit one per release. **Status:** open.
+**Evidence (post-fix):** `scripts/sbom.mjs` is a dependency-free CycloneDX 1.5 generator over
+`yarn.lock` and `src-tauri/Cargo.lock`; `package.json` exposes it as `yarn sbom`; the output
+`docs/security/sbom.json` is gitignored; `compliance.yml` generates it once and uploads the
+`lockr-sbom` artifact, and `publish.yml` attaches the same file to the draft release as
+`lockr-sbom.cdx.json`; `docs/security/supply-chain.md` records the inventory, commands, windows and
+location. *Pre-fix evidence:* no `cyclonedx`/`syft`/SBOM tooling in the tree; `package.json` had no
+audit or inventory script.
+**Fix:** generate an SBOM from the committed lockfiles in CI/release and locally; keep the generated
+artifact out of git. The generator covers both the npm and Rust graphs and produces a stable serial
+from the sorted component purls.
+**Status:** fixed — `c0b3180`. Pinned by `static:deps-inventory`
+(`scripts/compliance/deps.mjs`), which runs the generator, validates the CycloneDX shape, component
+count and unique purls, and asserts the gitignore, CI and release wiring.
 
 ### F-25 — A known-vulnerable dev dependency with no remediation path · P3
 
@@ -741,9 +751,19 @@ None ships to the User — `vite` is a devDependency — but there is no audit s
 stated remediation timeframe, so the next advisory will be found the same way this one was: by
 accident.
 
-**Evidence:** dependency audit against the committed lockfile; `package.json` scripts contain no audit
-step. **Fix:** upgrade, then add an audit step and a remediation window.
-**Status:** open.
+**Evidence (post-fix):** `package.json` pins `vite` `^6.4.6` and the lockfile resolves 6.4.6;
+`yarn npm audit` reports no advisories; `static:deps-audit` runs that audit, asserts the compliance
+workflow runs `cargo audit --file src-tauri/Cargo.lock`, and requires the 7/30/90-day windows in
+`supply-chain.md`. CI installs `cargo-audit` and runs the Rust audit before the Rust tests. The
+first Rust audit found seven vulnerabilities; the lockfile follow-up patched `cookie`, `ctutils`,
+`quick-xml`, `serde_json`, `url`, `tokio` and `pin-project-lite`, and the audit now exits 0 with the
+remaining warnings recorded in `supply-chain.md`. *Pre-fix evidence:* dependency audit against the
+committed lockfile reported five advisories against `vite` 6.4.3; `package.json` scripts contained
+no audit step.
+**Fix:** upgrade past the advisories, then add a fail-closed npm audit, a cargo audit in CI, and a
+stated remediation window.
+**Status:** fixed — `c0b3180`, Rust lockfile follow-up `f0c7772`. Pinned by `static:deps-audit`
+(`scripts/compliance/deps.mjs`) and the `Rust dependency audit` step in `compliance.yml`.
 
 ### F-26 — A dead network path and its token remain in source · P3
 
@@ -759,16 +779,25 @@ But `VITE_*` values are inlined at build time wherever reachable code references
 re-enabled import, or a build change that keeps the module, puts both the token and the egress path
 back in the bundle.
 
-**Evidence:** `imageUpload.ts:263-310`; commented call sites at `AccountEdit.vue:130`,
+**Evidence (post-fix):** `src/util/imageUpload.ts` now contains only the standard
+`processImageToBase64` pipeline and `selectImageFile`; `fetchBrandLogoAsBase64`,
+`processApiLogoToBase64`, `getBackgroundColor`, the commented call sites and the unused
+`manuallySetIcon` state are gone; `VITE_LOGO_API_TOKEN` is absent from the tree and `.env`.
+`static:bundle-secrets` scans `src/`, `.env` and the built bundle for the function name, the token
+variable and `logo.dev`, so a re-added path fails before it ships. *Pre-fix evidence:*
+`imageUpload.ts:263-310`; commented call sites at `AccountEdit.vue:130` and
 `NewAccountForm.vue:8`; bundle scan clean.
-**Fix:** delete the function and the token from `.env`. **Status:** open.
+**Fix:** delete the function, its helpers, the commented call sites and the `.env` entry.
+**Status:** fixed — `c0b3180`. Pinned by `static:bundle-secrets` (`scripts/compliance/bundle.mjs`),
+which now checks source and `.env` as well as `dist/`.
 
 ### Controls that held
 
-- `dist/` contains no seed fixture, no source map, no token and no dev-only module; 0 hits for
-  `logo.dev`, `VITE_LOGO_API_TOKEN`, `Dev seed data` or the current `src/seed.ts` fixture password.
-  The bundle check derives that fixture needle from `MASTER_PASSWORD` in `src/seed.ts`; the
-  historical `test12` value is no longer hard-coded in the check.
+- `src/` and `dist/` contain no seed fixture, no source map, no token and no dev-only module; 0
+  hits for `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` or the
+  current `src/seed.ts` fixture password. The bundle check derives that fixture needle from
+  `MASTER_PASSWORD` in `src/seed.ts`; the historical `test12` value is no longer hard-coded in the
+  check.
 - The only external string literals in the bundle are `http://www.w3.org` (SVG namespace) and
   `https://vuejs.org` (Vue error text).
 - The lockfile resolves 388 packages with no git, URL, file or portal resolutions and no non-default
@@ -893,14 +922,15 @@ pins the UUID parser boundary, and the session-expiry wire string keeps the rend
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 41 fixed, 12 partial,
+All seven sweep groups are recorded. Totals across 106 rows: **35 met, 49 fixed, 10 partial,
 5 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
 F-21 (upload limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18
 (master-password policy). G6 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains
 secrets); G7 closed F-17 (unbounded IPC strings); G8 closed F-28 (atomic vault writes) and F-29
-(coded, generic error surface); G9 closed F-27 (the local security log). Rows 2.3.2 and 2.4.1 remain
+(coded, generic error surface); G9 closed F-27 (the local security log); G10 closed F-24 (generated
+SBOM), F-25 (dependency-audit gates) and F-26 (the dead Logo.dev path). Rows 2.3.2 and 2.4.1 remain
 partial because the wider validation rules and registration/strength monitoring are follow-up work.
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in

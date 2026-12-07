@@ -183,7 +183,7 @@ hypothetical: the product ships a profile picker and a per-User `vault_ids` list
 |---|---|---|
 | The renderer is a "dumb display layer" | README | R1; §8 - G1 moved vault/item authorisation into the core; the renderer still initiates commands, but its ids gain no access |
 | Secrets are wiped on lock or swap | README | §7; A1–A3 |
-| No network requests | README | E1, E4, A4 — vault-controlled icon URLs can fetch; the dormant logo.dev path would add a second |
+| No network requests | README | E1, E4, A4 — vault-controlled icon URLs can fetch; G3 validates/sanitises the stored value and G10/F-26 removed the dead logo.dev path, so no other renderer path exists |
 | Safe views cannot carry secrets | `GLOSSARY.md` | A3/A4 — true for field keys; note bodies are not field keys |
 
 ---
