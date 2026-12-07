@@ -56,7 +56,7 @@ pub fn run() {
             let user_manager =
                 UserManager::new(app_data_dir.clone()).expect("Failed to initialize UserManager");
             let login_throttle = LoginThrottle::new(app_data_dir.clone());
-            let security_log = SecurityLog::new(&app_data_dir);
+            let security_log = SecurityLog::new(app_data_dir);
 
             // Bundle them into our shared state
             let app_state = ManagerState {

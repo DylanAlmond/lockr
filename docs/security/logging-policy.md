@@ -3,8 +3,9 @@
 The local security log: what it records, where it lives, how it is bounded, who can read it,
 and what it deliberately omits. Decision record for
 [#111](https://github.com/DylanAlmond/lockr/issues/111) (parent
-[#101](https://github.com/DylanAlmond/lockr/issues/101)); closes F-27 in `findings.md` and
-discharges ASVS 16.1.1, 16.2.5, 16.3.1, 16.3.2 and 16.3.4.
+[#101](https://github.com/DylanAlmond/lockr/issues/101)); closes F-27 in `findings.md`. The log
+discharges ASVS 16.1.1, 16.3.1, 16.3.2 and 16.3.4, and re-evidences 16.2.5 (already met; its old
+note was that no sink existed at all).
 
 The rule in one line: **ids and classes only, fail open on writing, fail closed on the decision.**
 
@@ -22,7 +23,7 @@ off-host and not centralised. §7 states the limits.
 | `event` | Fields | Written when | ASVS row |
 |---|---|---|---|
 | `login_success` | `user` | A master-password verification succeeded and the session was adopted | 16.3.1 |
-| `login_failure` | `user` | A verification failed, an oversize candidate was rejected, or the profile does not exist | 16.3.1 |
+| `login_failure` | `user` | A verification failed, an oversize candidate was rejected, or a well-formed id does not name a profile. A malformed id is rejected before it can be treated as an attempt and is never written | 16.3.1 |
 | `login_lockout` | `retry_after_secs` | The installation-wide throttle triggered a lockout or refused an attempt during one | 16.3.1 |
 | `denied` | `user`, `vault` | An ownership check refused a vault- or item-scoped command | 16.3.2 |
 | `error` | `class` | An unexpected error class or a failed security control (see below) | 16.3.4 |
@@ -133,6 +134,9 @@ What this log does **not** claim:
   forwards; it orders events for a reader, and no security decision depends on it.
 - It does not guarantee an entry under a hard kill or power loss between the event and the write.
 - It does not make the log a place to recover data: there are no payloads to recover.
+- It does not resist a flood. A renderer can issue failed logins for random profile ids and fill
+  the current file; rotation bounds the two files at roughly 2 MiB and the writes are fail-open, so
+  this is a visibility nuisance, not a way to change a security decision.
 
 ## 8. How it is verified
 

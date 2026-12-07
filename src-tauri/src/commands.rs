@@ -6,7 +6,7 @@ use zeroize::Zeroize;
 use zxcvbn::{zxcvbn, Entropy};
 
 use crate::clipboard;
-use crate::logging::{self, SecurityEvent, SecurityLog};
+use crate::logging::{SecurityEvent, SecurityLog};
 use crate::login_throttle::{self, LoginThrottle, LoginThrottleView};
 use crate::password_policy::{self, MasterPasswordEvaluation};
 use crate::session::{SessionClock, SessionError, SessionNow};
@@ -119,9 +119,24 @@ impl ManagerState {
     /// ownership) are not "unexpected errors" and are logged as their own
     /// events.
     fn record_error_message(&self, message: &str) {
-        if let Some(class) = logging::unexpected_error_class(message) {
+        if let Some(class) = VaultError::unexpected_code(message) {
             self.security_log.record(SecurityEvent::Error { class });
         }
+    }
+
+    /// Run a fallible command body and record an unexpected class before
+    /// returning the same result. One place owns the "record, then hand the
+    /// error on" shape, so the command boundary and the unauthenticated
+    /// registration path cannot drift apart.
+    fn recording_errors<T>(
+        &mut self,
+        body: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let result = body(self);
+        if let Err(message) = &result {
+            self.record_error_message(message);
+        }
+        result
     }
 
     /// Record a refused vault or item command (F-27 / 16.3.2). The ids are the
@@ -194,11 +209,7 @@ fn with_session<T>(
     body: impl FnOnce(&mut ManagerState) -> Result<T, String>,
 ) -> Result<T, String> {
     state.require_session()?;
-    let result = body(state);
-    if let Err(message) = &result {
-        state.record_error_message(message);
-    }
-    result
+    state.recording_errors(body)
 }
 
 #[tauri::command]
@@ -219,11 +230,7 @@ fn register_user_impl(
     // Registration is unauthenticated, so it does not pass `with_session`.
     // Record only the unexpected classes here; a policy or bounds rejection is
     // an expected outcome (F-27 / 16.3.4).
-    let result = register_user_body(state, name, master_password);
-    if let Err(message) = &result {
-        state.record_error_message(message);
-    }
-    result
+    state.recording_errors(|state| register_user_body(state, name, master_password))
 }
 
 fn register_user_body(
@@ -430,11 +437,8 @@ fn login_user_impl(
                     }
                     // Only an unexpected class is an "error"; the code is
                     // recorded, never the io/serde detail.
-                    VaultError::Io(_)
-                    | VaultError::Serialization(_)
-                    | VaultError::Encryption(_)
-                    | VaultError::Decryption(_) => security_log.record(SecurityEvent::Error {
-                        class: error.code(),
+                    other if other.is_unexpected() => security_log.record(SecurityEvent::Error {
+                        class: other.code(),
                     }),
                     _ => security_log.record(SecurityEvent::LoginFailure { user: user_id }),
                 }
@@ -444,12 +448,7 @@ fn login_user_impl(
     };
 
     let sk = match login {
-        Ok(sk) => {
-            state
-                .security_log
-                .record(SecurityEvent::LoginSuccess { user: user_id });
-            sk
-        }
+        Ok(sk) => sk,
         Err(login_throttle::AdmitError::Locked(status)) => {
             // Either the failure that reached the threshold or an attempt
             // refused by an active lock: record the lockout, not a verifier
@@ -472,6 +471,7 @@ fn login_user_impl(
             user_manager,
             master_password: mp_state,
             secret_key: sk_state,
+            security_log,
             ..
         } = state;
 
@@ -485,7 +485,18 @@ fn login_user_impl(
             .as_ref()
             .ok_or_else(|| VaultError::SessionExpired.to_string())?;
 
-        let user = user_manager.get_user(&user_id).map_err(|e| e.to_string())?;
+        let user = match user_manager.get_user(&user_id) {
+            Ok(user) => user,
+            Err(error) => {
+                // A profile that disappears or fails to parse between the
+                // verifier and the read is a control failure, not a login
+                // failure; record its class only (F-27 / 16.3.4).
+                if error.is_unexpected() {
+                    security_log.record(SecurityEvent::Error { class: error.code() });
+                }
+                return Err(error.to_string());
+            }
+        };
 
         // Unlock all vaults - each derives its master key once (Argon2id).
         // After this, all further operations use the cached keys.
@@ -495,9 +506,14 @@ fn login_user_impl(
     }
 
     // The teardown above locked every prior vault; only the active User's
-    // vaults remain unlocked.
+    // vaults remain unlocked. A success is recorded only now that the session
+    // has actually been adopted, so a later failure cannot leave a false
+    // `login_success` line (logging-policy.md §2).
     state.session.start(SessionNow::now());
-    get_unlocked_vaults_impl(state)
+    state
+        .security_log
+        .record(SecurityEvent::LoginSuccess { user: user_id });
+    state.recording_errors(|state| get_unlocked_vaults_impl(state))
 }
 
 #[tauri::command]
@@ -1349,7 +1365,7 @@ mod tests {
                 secret_key: Some(bob_key),
                 session,
                 login_throttle: LoginThrottle::new(dir.clone()),
-                security_log: SecurityLog::new(&dir),
+                security_log: SecurityLog::new(dir.clone()),
             },
             dir,
             alice_id: alice.id,
@@ -2213,7 +2229,7 @@ mod tests {
         let log = read_log(&fixture.dir);
         assert!(
             log.contains(&format!("event=login_success user={}", fixture.alice_id)),
-            "a successful login was not recorded: {log}"
+            "rust:auth-logging: a successful login was not recorded: {log}"
         );
         assert!(!log.contains(ALICE_PW), "the master password reached the log");
 
@@ -2256,7 +2272,7 @@ mod tests {
                 &format!("event=login_failure user={}", fixture.alice_id)
             ),
             crate::login_throttle::MAX_FAILED_ATTEMPTS as usize,
-            "the five failed verifications were not recorded: {log}"
+            "rust:auth-logging: the five failed verifications were not recorded: {log}"
         );
         assert_eq!(
             occurrences(&log, "event=login_lockout"),
@@ -2306,7 +2322,7 @@ mod tests {
                 )
             ),
             2,
-            "ownership denials were not recorded with both ids: {log}"
+            "rust:auth-logging: ownership denials were not recorded with both ids: {log}"
         );
         assert!(
             !log.contains("alice-secret"),
@@ -2330,7 +2346,7 @@ mod tests {
         assert_eq!(
             occurrences(&log, "event=error class=io_error"),
             1,
-            "an I/O failure was not recorded as an error class: {log}"
+            "rust:auth-logging: an I/O failure was not recorded as an error class: {log}"
         );
         assert!(
             !log.contains("disk detail"),
@@ -2363,7 +2379,7 @@ mod tests {
         let log = read_log(&fixture.dir);
         assert!(
             log.contains("event=error class=profile_parse"),
-            "a corrupt profile was not recorded as a class: {log}"
+            "rust:auth-logging: a corrupt profile was not recorded as a class: {log}"
         );
         assert!(
             !log.contains("corrupt.json"),
@@ -2401,7 +2417,7 @@ mod tests {
         );
         assert!(
             right.is_ok(),
-            "an unwritable log blocked a successful login: {right:?}"
+            "rust:auth-logging: an unwritable log blocked a successful login: {right:?}"
         );
     }
 }

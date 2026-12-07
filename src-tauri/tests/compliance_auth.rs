@@ -44,7 +44,7 @@ fn rust_password_verbatim_preserves_spaces() {
 #[test]
 fn rust_auth_logging_records_each_event_with_ids_and_classes() {
     let dir = temp_dir();
-    let log = SecurityLog::new(&dir);
+    let log = SecurityLog::new(dir.clone());
     let user: UserId = Uuid::new_v4();
     let vault: VaultId = Uuid::new_v4();
 
@@ -61,35 +61,44 @@ fn rust_auth_logging_records_each_event_with_ids_and_classes() {
 
     let text = std::fs::read_to_string(log.path()).expect("the log file exists");
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 5, "each event must be exactly one line");
+    assert_eq!(
+        lines.len(),
+        5,
+        "rust:auth-logging: each event must be exactly one line"
+    );
 
     for line in &lines {
         let stamp = line.split(' ').next().expect("a timestamp");
         assert!(
             stamp.len() == 20 && stamp.ends_with('Z') && stamp.contains('T'),
-            "not an RFC 3339 UTC second: {stamp}"
+            "rust:auth-logging: not an RFC 3339 UTC second: {stamp}"
         );
     }
 
     assert_eq!(
         lines[0],
-        format!("{} event=login_success user={user}", stamp_of(&lines[0]))
+        format!("{} event=login_success user={user}", stamp_of(&lines[0])),
+        "rust:auth-logging: unexpected login_success line"
     );
     assert_eq!(
         lines[1],
-        format!("{} event=login_failure user={user}", stamp_of(&lines[1]))
+        format!("{} event=login_failure user={user}", stamp_of(&lines[1])),
+        "rust:auth-logging: unexpected login_failure line"
     );
     assert_eq!(
         lines[2],
-        format!("{} event=login_lockout retry_after_secs=300", stamp_of(&lines[2]))
+        format!("{} event=login_lockout retry_after_secs=300", stamp_of(&lines[2])),
+        "rust:auth-logging: unexpected login_lockout line"
     );
     assert_eq!(
         lines[3],
-        format!("{} event=denied user={user} vault={vault}", stamp_of(&lines[3]))
+        format!("{} event=denied user={user} vault={vault}", stamp_of(&lines[3])),
+        "rust:auth-logging: unexpected denied line"
     );
     assert_eq!(
         lines[4],
-        format!("{} event=error class=io_error", stamp_of(&lines[4]))
+        format!("{} event=error class=io_error", stamp_of(&lines[4])),
+        "rust:auth-logging: unexpected error line"
     );
 
     std::fs::remove_dir_all(dir).ok();
@@ -105,7 +114,7 @@ fn stamp_of(line: &str) -> &str {
 #[test]
 fn rust_auth_logging_rotates_and_retains_one_previous_file() {
     let dir = temp_dir();
-    let log = SecurityLog::new(&dir);
+    let log = SecurityLog::new(dir.clone());
 
     std::fs::write(log.path(), "first-generation\n").expect("seed the log");
     // Grow the file to the rotation bound without going through the writer.
@@ -120,12 +129,15 @@ fn rust_auth_logging_rotates_and_retains_one_previous_file() {
 
     log.record(SecurityEvent::Error { class: "io_error" });
     let rotated = dir.join("auth.log.1");
-    assert!(rotated.exists(), "the full log was not rotated");
+    assert!(
+        rotated.exists(),
+        "rust:auth-logging: the full log was not rotated"
+    );
     assert!(
         std::fs::read_to_string(&rotated)
             .expect("read the rotated log")
             .starts_with("first-generation\n"),
-        "rotation did not keep the previous generation"
+        "rust:auth-logging: rotation did not keep the previous generation"
     );
     assert_eq!(
         std::fs::read_to_string(log.path())
@@ -133,7 +145,7 @@ fn rust_auth_logging_rotates_and_retains_one_previous_file() {
             .lines()
             .count(),
         1,
-        "the live log did not start fresh after rotation"
+        "rust:auth-logging: the live log did not start fresh after rotation"
     );
 
     // Second rotation: only the newest previous generation is kept.
@@ -153,7 +165,7 @@ fn rust_auth_logging_rotates_and_retains_one_previous_file() {
         std::fs::read_to_string(&rotated)
             .expect("read the rotated log")
             .starts_with("second-generation\n"),
-        "the retained generation is not the newest previous file"
+        "rust:auth-logging: the retained generation is not the newest previous file"
     );
 
     std::fs::remove_dir_all(dir).ok();
@@ -173,7 +185,7 @@ fn rust_auth_logging_write_failure_is_swallowed() {
 
     assert!(
         !log.path().exists(),
-        "the test did not actually make the log unwritable"
+        "rust:auth-logging: the test did not actually make the log unwritable"
     );
 
     std::fs::remove_dir_all(dir).ok();

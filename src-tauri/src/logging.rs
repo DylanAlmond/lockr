@@ -89,24 +89,6 @@ impl SecurityEvent {
     }
 }
 
-/// The unexpected error classes that are worth an audit record. A command
-/// message is the coded `<code>: <generic message>` form produced by
-/// `VaultError`, so only the code before the first colon is considered.
-/// Expected outcomes - authentication, validation, not-found, lock, session,
-/// a malformed id - return `None`; they have their own events or are client
-/// mistakes, not control failures.
-pub fn unexpected_error_class(message: &str) -> Option<&'static str> {
-    const CLASSES: [&str; 4] = [
-        "io_error",
-        "serialization_error",
-        "encryption_failed",
-        "decryption_failed",
-    ];
-
-    let code = message.split(':').next()?;
-    CLASSES.iter().copied().find(|class| *class == code)
-}
-
 /// The append-only security log. Holds only its path, so `record` needs no
 /// mutable state and cannot leave a lock held across an I/O failure.
 pub struct SecurityLog {
@@ -115,9 +97,9 @@ pub struct SecurityLog {
 
 impl SecurityLog {
     /// The log lives beside the profiles and vaults in the app data directory.
-    pub fn new(app_data_dir: impl AsRef<Path>) -> Self {
+    pub fn new(app_data_dir: PathBuf) -> Self {
         Self {
-            path: app_data_dir.as_ref().join(AUTH_LOG_FILE),
+            path: app_data_dir.join(AUTH_LOG_FILE),
         }
     }
 
