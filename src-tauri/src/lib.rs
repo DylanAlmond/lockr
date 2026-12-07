@@ -3,6 +3,7 @@ mod commands;
 mod crypto;
 mod error;
 pub mod icon;
+pub mod logging;
 pub mod login_throttle;
 mod models;
 pub mod password_policy;
@@ -18,8 +19,8 @@ pub use models::*;
 use tauri::Manager;
 
 use crate::{
-    commands::ManagerState, login_throttle::LoginThrottle, session::SessionClock,
-    user_manager::UserManager, vault_manager::VaultManager,
+    commands::ManagerState, logging::SecurityLog, login_throttle::LoginThrottle,
+    session::SessionClock, user_manager::UserManager, vault_manager::VaultManager,
 };
 
 /// The authoritative half of the session bound: a detached thread wakes every
@@ -54,7 +55,8 @@ pub fn run() {
 
             let user_manager =
                 UserManager::new(app_data_dir.clone()).expect("Failed to initialize UserManager");
-            let login_throttle = LoginThrottle::new(app_data_dir);
+            let login_throttle = LoginThrottle::new(app_data_dir.clone());
+            let security_log = SecurityLog::new(&app_data_dir);
 
             // Bundle them into our shared state
             let app_state = ManagerState {
@@ -64,6 +66,7 @@ pub fn run() {
                 secret_key: None,
                 session: SessionClock::new(),
                 login_throttle,
+                security_log,
             };
 
             app.manage(Mutex::new(app_state));

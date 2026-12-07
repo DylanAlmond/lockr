@@ -42,7 +42,16 @@ impl UserManager {
 
     // Get all valid accounts listed in app data dir
     pub fn get_users(&self) -> Result<Vec<User>, VaultError> {
+        Ok(self.get_users_with_failures()?.0)
+    }
+
+    /// Every readable profile plus the number of files that could not be
+    /// parsed. One corrupt file is skipped so it cannot block the picker; the
+    /// caller records the count as an error class (F-27). The path and parser
+    /// detail are deliberately not returned (F-29).
+    pub fn get_users_with_failures(&self) -> Result<(Vec<User>, usize), VaultError> {
         let mut available_accounts: Vec<User> = Vec::new();
+        let mut failures = 0usize;
 
         for entry in std::fs::read_dir(&self.app_data_dir)? {
             let path = entry?.path();
@@ -60,14 +69,12 @@ impl UserManager {
                     available_accounts.push(user_data);
                 }
                 Err(_) => {
-                    // An unreadable or corrupt profile is skipped so one bad
-                    // file cannot block the picker. The path and parser detail
-                    // are deliberately not printed; G9 owns a log sink (F-29).
+                    failures += 1;
                 }
             }
         }
 
-        Ok(available_accounts)
+        Ok((available_accounts, failures))
     }
 
     // Check if any registered accounts exist on disk
