@@ -2007,7 +2007,6 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
- "thiserror 2.0.18",
  "uuid",
  "zeroize",
  "zxcvbn",

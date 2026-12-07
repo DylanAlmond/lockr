@@ -361,12 +361,13 @@ mod tests {
         assert_eq!(json["absoluteLifetimeSecs"], 8 * 60 * 60);
     }
 
-    /// `renderer:idle-lock` and `isSessionExpiredError` match this exact
-    /// string; it is the wire contract between the two layers.
+    /// `renderer:idle-lock` and `isSessionExpiredError` match the generic
+    /// message by substring, so the expiry phrase must survive the coded
+    /// Display (F-29).
     #[test]
     fn session_expired_wire_message_is_stable() {
         let json = serde_json::to_string(&crate::VaultError::SessionExpired)
             .expect("the error serializes");
-        assert_eq!(json, "\"session expired\"");
+        assert_eq!(json, "\"session_expired: session expired\"");
     }
 }

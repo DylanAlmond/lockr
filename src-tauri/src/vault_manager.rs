@@ -1,4 +1,8 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::HashMap,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 use chrono::Utc;
 use uuid::Uuid;
@@ -87,6 +91,11 @@ impl VaultManager {
     /// Get path to a vault file
     fn vault_path(&self, vault_id: VaultId) -> PathBuf {
         self.vaults_dir.join(format!("{}.vault", vault_id))
+    }
+
+    /// Sibling temp file used for an atomic replace of the vault file.
+    fn vault_temp_path(&self, vault_id: VaultId) -> PathBuf {
+        self.vaults_dir.join(format!("{}.vault.tmp", vault_id))
     }
 
     /// Get path to the backup a vault migration writes. Backups are only
@@ -296,6 +305,25 @@ impl VaultManager {
     /// Save a specific vault to disk using its cached master key.
     /// This is FAST. no Argon2id, just AES-GCM + disk write.
     fn save_vault(&mut self, vault_id: VaultId) -> Result<(), VaultError> {
+        self.save_vault_inner(vault_id, || Ok(()))
+    }
+
+    /// Test-only entry point for `rust:atomic-write`: it exposes the failure
+    /// seam that runs after the temp file is synced and before the rename.
+    #[cfg(test)]
+    fn save_vault_with(
+        &mut self,
+        vault_id: VaultId,
+        before_rename: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<(), VaultError> {
+        self.save_vault_inner(vault_id, before_rename)
+    }
+
+    fn save_vault_inner(
+        &mut self,
+        vault_id: VaultId,
+        before_rename: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<(), VaultError> {
         // Borrow immutably to read data needed for encryption
         let (_, encrypted) = {
             let uv = self
@@ -312,7 +340,8 @@ impl VaultManager {
         // Immutable borrow ends here — NLL allows mutable borrow below
 
         let path = self.vault_path(vault_id);
-        std::fs::write(path, encrypted)?;
+        let temp = self.vault_temp_path(vault_id);
+        replace_file_atomically(&path, &temp, encrypted.as_bytes(), before_rename)?;
 
         // Clear dirty flag
         if let Some(uv) = self.unlocked_vaults.get_mut(&vault_id) {
@@ -925,6 +954,39 @@ impl VaultManager {
         }
         Ok(())
     }
+}
+
+/// Replace `path` with `bytes` through a sibling temp file: create, write all
+/// bytes, fsync, then rename over the target. A failure before the rename
+/// leaves the previous file intact; the temp file is removed best-effort.
+///
+/// `std::fs::write` truncates the target before writing, so a crash or full
+/// disk in that window corrupts the only copy of the vault. The rename is the
+/// commit point: until it succeeds, `path` is untouched (F-28 / 16.5.3).
+fn replace_file_atomically(
+    path: &Path,
+    temp: &Path,
+    bytes: &[u8],
+    before_rename: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let result = (|| {
+        let mut file = std::fs::File::create(temp)?;
+        file.write_all(bytes)?;
+        // Make the bytes durable before the name switch. Otherwise a crash can
+        // persist the rename while the temp contents are still in flight.
+        file.sync_all()?;
+        drop(file);
+
+        before_rename()?;
+
+        std::fs::rename(temp, path)
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+
+    result
 }
 
 #[cfg(test)]
@@ -2798,6 +2860,126 @@ mod tests {
 
         assert!(manager.delete_vault(vault.id).is_ok());
         assert_eq!(std::fs::read(&tombstone).unwrap(), before);
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// rust:atomic-write — a save interrupted after the temp file is written
+    /// and synced, but before the rename, leaves the live vault untouched. The
+    /// failed save stays dirty and the original file still decrypts to the
+    /// pre-save contents (F-28).
+    #[test]
+    fn rust_atomic_write_failure_before_rename_keeps_the_original() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault(
+                "Original".to_string(),
+                "#6240BF".to_string(),
+                MASTER_PW,
+                &KEY,
+            )
+            .unwrap();
+
+        // Stage a rename in RAM only, then fail the save in the window between
+        // the synced temp file and the rename over the live file.
+        manager.set_autosave(false);
+        manager
+            .update_vault(vault.id, Some("Renamed".to_string()), None)
+            .unwrap();
+
+        let live = temp_dir.join("vaults").join(format!("{}.vault", vault.id));
+        let original = std::fs::read(&live).unwrap();
+
+        let failed = manager.save_vault_with(vault.id, || {
+            Err(std::io::Error::other("simulated interruption"))
+        });
+
+        assert!(
+            failed.is_err(),
+            "rust:atomic-write: the simulated failure was not reported"
+        );
+        assert!(
+            manager.is_dirty(vault.id),
+            "rust:atomic-write: a failed save cleared the dirty flag"
+        );
+        assert_eq!(
+            std::fs::read(&live).unwrap(),
+            original,
+            "rust:atomic-write: a failed save modified the live vault"
+        );
+        assert!(
+            !temp_dir
+                .join("vaults")
+                .join(format!("{}.vault.tmp", vault.id))
+                .exists(),
+            "the temp file outlived a failed save"
+        );
+
+        // The previous file still decrypts to the pre-save contents.
+        manager.lock_vault(Some(vault.id));
+        let unlocked = manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+        assert_eq!(
+            unlocked.name, "Original",
+            "the original vault no longer decrypts unchanged"
+        );
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// rust:atomic-write — a failure before the new bytes can be written (for
+    /// example a full disk or an unusable temp path) also leaves the live vault
+    /// untouched and the original decryptable.
+    #[test]
+    fn rust_atomic_write_temp_create_failure_keeps_the_original() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault(
+                "Original".to_string(),
+                "#6240BF".to_string(),
+                MASTER_PW,
+                &KEY,
+            )
+            .unwrap();
+
+        manager.set_autosave(false);
+        manager
+            .update_vault(vault.id, Some("Renamed".to_string()), None)
+            .unwrap();
+
+        let live = temp_dir.join("vaults").join(format!("{}.vault", vault.id));
+        let temp = temp_dir
+            .join("vaults")
+            .join(format!("{}.vault.tmp", vault.id));
+        let original = std::fs::read(&live).unwrap();
+
+        // Occupy the temp path with a directory: creating the temp file fails
+        // before a single new byte is written to disk.
+        std::fs::create_dir(&temp).unwrap();
+
+        let failed = manager.flush_vault(vault.id);
+        assert!(
+            failed.is_err(),
+            "rust:atomic-write: the temp-create failure was not reported"
+        );
+        assert!(
+            manager.is_dirty(vault.id),
+            "rust:atomic-write: a failed save cleared the dirty flag"
+        );
+        assert_eq!(
+            std::fs::read(&live).unwrap(),
+            original,
+            "rust:atomic-write: a failed temp create modified the live vault"
+        );
+
+        std::fs::remove_dir(&temp).unwrap();
+        manager.lock_vault(Some(vault.id));
+        let unlocked = manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+        assert_eq!(
+            unlocked.name, "Original",
+            "the original vault no longer decrypts unchanged"
+        );
 
         std::fs::remove_dir_all(temp_dir).ok();
     }

@@ -1,4 +1,3 @@
-use std::println;
 use std::sync::Mutex;
 
 use tauri::State;
@@ -37,10 +36,13 @@ fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), String> {
     }
 }
 
-/// F-17: bound a UUID-shaped IPC argument before the parser scans it.
+/// F-17: bound a UUID-shaped IPC argument before the parser scans it. A parse
+/// failure is reported as a coded `invalid_id` error; the UUID parser's own
+/// Display can echo the offending character, so that detail stays in Debug
+/// (F-29).
 fn parse_uuid(value: &str) -> Result<Uuid, String> {
     validation::uuid(value).map_err(|e| e.to_string())?;
-    Uuid::parse_str(value).map_err(|e| e.to_string())
+    Uuid::parse_str(value).map_err(|e| VaultError::from(e).to_string())
 }
 
 /// Parse `vault_id` and prove the active User owns it, in one place. Every
@@ -215,8 +217,12 @@ fn register_user_impl(
         *mp_state = Some(master_password);
         *sk_state = Some(sk);
 
-        let mp = mp_state.as_ref().ok_or("Not logged in")?;
-        let sk = sk_state.as_ref().ok_or("Not logged in")?;
+        let mp = mp_state
+            .as_ref()
+            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+        let sk = sk_state
+            .as_ref()
+            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
 
         // Create default vault
         let new_vault = vault_manager
@@ -259,9 +265,7 @@ fn get_user_impl(state: &ManagerState) -> Result<SafeUser, String> {
         .user_manager
         .active_user_id
         .as_ref()
-        .ok_or_else(|| "No user is active".to_string())?;
-
-    println!("id: {}", user_id);
+        .ok_or_else(|| VaultError::SessionExpired.to_string())?;
 
     Ok(SafeUser::from(
         &state
@@ -369,8 +373,12 @@ fn login_user_impl(
         *mp_state = Some(master_password);
         *sk_state = Some(sk);
 
-        let mp = mp_state.as_ref().ok_or("Not logged in")?;
-        let sk = sk_state.as_ref().ok_or("Not logged in")?;
+        let mp = mp_state
+            .as_ref()
+            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+        let sk = sk_state
+            .as_ref()
+            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
 
         let user = user_manager.get_user(&user_id).map_err(|e| e.to_string())?;
 
@@ -503,8 +511,12 @@ pub fn create_vault(state: AppState, name: String, color: String) -> Result<Safe
             ..
         } = &mut *state;
 
-        let mp = master_password.as_ref().ok_or("Not logged in")?;
-        let sk = secret_key.as_ref().ok_or("Not logged in")?;
+        let mp = master_password
+            .as_ref()
+            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+        let sk = secret_key
+            .as_ref()
+            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
 
         let vault = vault_manager
             .create_vault(name, color, mp, sk)
@@ -556,8 +568,12 @@ fn unlock_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<SafeVau
         ..
     } = state;
 
-    let mp = master_password.as_ref().ok_or("Not logged in")?;
-    let sk = secret_key.as_ref().ok_or("Not logged in")?;
+    let mp = master_password
+        .as_ref()
+        .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+    let sk = secret_key
+        .as_ref()
+        .ok_or_else(|| VaultError::SessionExpired.to_string())?;
 
     let vault = vault_manager
         .unlock_vault(id, mp, sk)
@@ -934,7 +950,7 @@ fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, 
     let vault_id = state
         .vault_manager
         .item_vault_id(id)
-        .ok_or_else(|| format!("Item not found: {id}"))?;
+        .ok_or_else(|| VaultError::ItemNotFound(id.to_string()).to_string())?;
 
     let owned = state
         .user_manager
@@ -942,7 +958,7 @@ fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, 
         .map_err(|e| e.to_string())?;
 
     if require_owned(&owned, vault_id).is_err() {
-        return Err(format!("Item not found: {id}"));
+        return Err(VaultError::ItemNotFound(id.to_string()).to_string());
     }
 
     state
@@ -1572,7 +1588,7 @@ mod tests {
 
         assert_eq!(
             fixture.state.require_session().unwrap_err(),
-            "session expired"
+            "session_expired: session expired"
         );
         assert!(fixture.state.master_password.is_none());
         assert!(fixture.state.secret_key.is_none());
@@ -1600,7 +1616,7 @@ mod tests {
 
         assert_eq!(
             fixture.state.require_session().unwrap_err(),
-            "session expired"
+            "session_expired: session expired"
         );
         assert!(fixture.state.user_manager.active_user_id.is_none());
 
@@ -1767,12 +1783,23 @@ mod tests {
     }
 
     /// rust:uuid-traversal - a non-UUID id is rejected at the command
-    /// boundary before any manager or filesystem call.
+    /// boundary before any manager or filesystem call. The rejection is coded
+    /// and generic: the UUID parser's character/offset detail does not cross
+    /// IPC (F-29).
     #[test]
     fn rust_uuid_traversal_rejects_non_uuid_ids() {
         let mut fixture = build_fixture();
 
-        assert!(get_vault_by_id_impl(&fixture.state, "../x").is_err());
+        let parse_failure = get_vault_by_id_impl(&fixture.state, "../x").unwrap_err();
+        assert!(
+            parse_failure.starts_with("invalid_id: "),
+            "the id rejection has no code: {parse_failure}"
+        );
+        assert!(
+            !parse_failure.contains("invalid character") && !parse_failure.contains("found"),
+            "the UUID parser detail crossed IPC: {parse_failure}"
+        );
+
         assert!(get_item_by_id_impl(&fixture.state, "..%2f").is_err());
         assert!(delete_vault_impl(&mut fixture.state, "../../x", BOB_PW).is_err());
         assert!(

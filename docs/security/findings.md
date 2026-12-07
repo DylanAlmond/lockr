@@ -17,8 +17,8 @@ rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
 F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed
-F-15 and F-18; G6 has closed F-10 and F-11; G7 has closed F-17. The remaining groups' findings are
-pending their sweeps.
+F-15 and F-18; G6 has closed F-10 and F-11; G7 has closed F-17; G8 has closed F-28 and F-29. The
+remaining groups' findings are pending their sweeps.
 
 ---
 
@@ -791,9 +791,20 @@ leaves a truncated or empty vault. The `.OLD` backup is written only during a sc
 
 The fix is the standard one: write to a sibling temp file, fsync, then rename over the target.
 
-**Evidence:** `vault_manager.rs:292`; the only `fs::copy` is `backup_vault_file`, called from the
-migration path at `:248`.
-**Fix:** atomic replace (temp + rename). **Status:** open.
+**Evidence (post-fix):** `vault_manager.rs` `save_vault_with` serialises and encrypts in memory, then
+`replace_file_atomically` creates a sibling `<id>.vault.tmp`, writes all bytes, calls `sync_all`, and
+renames over the live file. The failed-save test injects an error after the temp file is synced and
+before the rename. The only `fs::copy` remains `backup_vault_file`, called from the migration path.
+*Pre-fix evidence:* `vault_manager.rs:292` `std::fs::write(path, encrypted)` truncates the target.
+**Fix:** atomic replace (temp + fsync + rename). A failure before the rename leaves the previous file
+untouched, keeps the vault dirty, and removes the temp file best-effort.
+**Status:** fixed - `6bfd32c`, review follow-up `5d0735b`. Pinned by
+`vault_manager::tests::rust_atomic_write_failure_before_rename_keeps_the_original` (failure injected
+after the sync, before the rename) and
+`vault_manager::tests::rust_atomic_write_temp_create_failure_keeps_the_original` (the temp file
+cannot be created). Both assert the live file is byte-identical, the vault stays dirty, and the
+original still decrypts. The tests cover the write window and the pre-rename window; a real crash or
+power-loss run was not performed.
 
 ### F-27 — No logging of authentication, authorisation or errors · P3
 
@@ -827,9 +838,21 @@ UI verbatim. Separately, `println!("id: {}", user_id)` prints a user identifier 
 None of these is a secret, but together they hand a renderer (or anyone reading a terminal) the app
 data path and profile ids — useful reconnaissance for the filesystem-facing findings above.
 
-**Evidence:** `error.rs:19-23`; `commands.rs:84`; `user_manager.rs:59`.
-**Fix:** a UI-facing error type that carries a code and a generic message; delete the ad-hoc prints.
-**Status:** open.
+**Evidence (post-fix):** `src-tauri/src/error.rs` gives every variant a stable `code()` and a generic
+`message()`; `Display` is exactly `<code>: <message>` and `Serialize` uses it, so the command layer's
+`map_err(|e| e.to_string())` crosses IPC without raw detail. `Io`/`Serialization` keep their payload
+for `Debug` and expose it through `source()`. The ad-hoc `println!`/`eprintln!` calls are gone.
+*Pre-fix evidence:* `error.rs:19-23`; `commands.rs:84`; `user_manager.rs:59`.
+**Fix:** a UI-facing error type that carries a code and a generic message; raw `io::Error`, serde and
+path detail stays in `Debug` and the source chain; the UUID parser's character/offset detail is
+carried by a coded `invalid_id` error but stays in `Debug`/`source()`; identifiers are no longer
+interpolated into not-found messages.
+**Status:** fixed - `6bfd32c`, review follow-ups `5d0735b` and `d080a15`. Pinned by `rust:error-messages`
+(`src-tauri/tests/compliance_error_messages.rs`): an I/O error's Display and IPC string contain no
+path or OS text, a serde error's contain no line/column, every variant leads with its code, and
+`Debug`/`source()` still hold the detail. `commands::tests::rust_uuid_traversal_rejects_non_uuid_ids`
+pins the UUID parser boundary, and the session-expiry wire string keeps the renderer's
+`session expired` substring.
 
 ### Controls that held
 
@@ -842,14 +865,15 @@ data path and profile ids — useful reconnaissance for the filesystem-facing fi
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 33 fixed, 13 partial,
-12 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+All seven sweep groups are recorded. Totals across 106 rows: **41 met, 37 fixed, 12 partial,
+9 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
 F-21 (upload limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18
 (master-password policy). G6 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains
-secrets); rows 2.3.2 and 2.4.1 remain partial because the wider validation rules and
-registration/strength monitoring are follow-up work.
+secrets); G7 closed F-17 (unbounded IPC strings); G8 closed F-28 (atomic vault writes) and F-29
+(coded, generic error surface). Rows 2.3.2 and 2.4.1 remain partial because the wider validation
+rules and registration/strength monitoring are follow-up work.
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is

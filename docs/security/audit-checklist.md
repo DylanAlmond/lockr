@@ -33,13 +33,13 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `c9f3bb2` (G7 review-fix head; base `security/staged-remediation`) |
-| Date | 2026-12-06 |
+| Commit | `6bfd32c` app code (G8 head; base `security/staged-remediation`) |
+| Date | 2026-12-07 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
-| Automated checks | run and passing: `yarn test:compliance` (27 active static checks; 2 static and 3 Rust/renderer checks pending for G8–G11), `cargo test` (119 lib + 22 integration), `yarn test` (14 files, 63) |
-| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. G5's repeated-failure desktop run (`compliance-tests.md` §6) was not performed; the threshold/backoff is covered by Rust tests and the renderer path by a mocked-IPC UI test. G6's real-window reveal/blur/visibility run and OS-clipboard expiry/logout/close run (`secret-lifetime.md` §8.1–§8.5) were not performed; fake timers, jsdom events and a fake clipboard cover the predicates. G7's manual oversize invoke (`compliance-tests.md` §6) was not performed; the boundary, no-partial-write and representative renderer-form cases cover the automated half. Configuration rows below are static-only evidence |
-| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/7/1/0/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/0/1/5/0 — **total ✅ 41 · 🛠️ 35 · ⚠️ 13 · ❌ 10 · ➖ 6 · ⬜ 1 (106 rows)** |
+| Automated checks | run and passing: `yarn test:compliance` (27 active static checks; 2 static checks pending for G10-G11 and 1 Rust check pending for G9), `cargo test` (121 lib + 26 integration), `yarn test` (14 files, 63) |
+| Runtime checks | **not run:** `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 (dev load/HMR/invoke/CSP console, release load/font/icons, devtools, `Object.isFrozen`, `fetch` block, remote icon, opener rejection, double-click maximize). G3's manual tampered-vault/network-log check (§9.7) was also not run; the backend load-sanitisation test covers the stored-value half and the CSP static check covers the request half. G5's repeated-failure desktop run (`compliance-tests.md` §6) was not performed; the threshold/backoff is covered by Rust tests and the renderer path by a mocked-IPC UI test. G6's real-window reveal/blur/visibility run and OS-clipboard expiry/logout/close run (`secret-lifetime.md` §8.1–§8.5) were not performed; fake timers, jsdom events and a fake clipboard cover the predicates. G7's manual oversize invoke (`compliance-tests.md` §6) was not performed; the boundary, no-partial-write and representative renderer-form cases cover the automated half. G8's interrupted-save case is an automated injected failure after the synced temp file and before the rename; a real crash or power-loss run was not performed. Configuration rows below are static-only evidence |
+| Rows (✅/🛠️/⚠️/❌/➖) | g1 5/10/3/1/3 · g2 15/7/1/0/1 · g3 4/5/3/2/0 · g4 5/8/0/2/0 · g5 9/1/3/0/2 · g6 2/2/2/2/0 · g7 1/2/0/4/0 — **total ✅ 41 · 🛠️ 37 · ⚠️ 12 · ❌ 9 · ➖ 6 · ⬜ 1 (106 rows)** |
 
 ---
 
@@ -193,12 +193,12 @@ AS6).
 | ID | Requirement | Verification | Status | Notes |
 |---|---|---|---|---|
 | 16.1.1 | A log inventory covers events, format, storage, access, retention | `manual:document review (logging policy)` | ❌ | F-27 — there is no log sink and no policy |
-| 16.2.5 | Logging of sensitive data follows its protection level | `static:source-logs` | ✅ | Vacuously: no log sink, and no secret is written to stdout, stderr or the console (F-29 covers the identifier/path leaks that do occur) |
+| 16.2.5 | Logging of sensitive data follows its protection level | `static:source-logs` | ✅ | Vacuously: no log sink, and no secret is written to stdout, stderr or the console. F-29 removed the two identifier/path prints (`6bfd32c`), so the absence is now structural rather than incidental |
 | 16.3.1 | Authentication success and failure are logged | `rust:auth-logging` | ❌ | F-27 — neither is recorded |
 | 16.3.2 | Failed authorisation attempts are logged | `rust:auth-logging` | ❌ | F-27 — there is no authorisation check to fail |
 | 16.3.4 | Unexpected errors and control failures are logged | `rust:auth-logging` | ❌ | F-27 |
-| 16.5.1 | Generic error messages, no stack traces or secrets | `rust:error-messages` | ⚠️ | F-29 — raw `io::Error`/serde strings reach the UI and include filesystem paths |
-| 16.5.3 | Application fails closed on exceptions | `rust:atomic-write` + `manual:failure injection` | ❌ | F-28 — `std::fs::write` truncates in place; an interrupted save corrupts the vault |
+| 16.5.1 | Generic error messages, no stack traces or secrets | `rust:error-messages` | 🛠️ | F-29 fixed (`6bfd32c`, review follow-ups `5d0735b` and `d080a15`) — `VaultError` Display/Serialize is `<code>: <generic message>`; raw `io::Error`, serde line/column, UUID parser character/offset, paths and identifiers stay in `Debug`/`source()`. The bare `Not logged in` strings are coded. Pinned by `src-tauri/tests/compliance_error_messages.rs` and `commands::tests::rust_uuid_traversal_rejects_non_uuid_ids` |
+| 16.5.3 | Application fails closed on exceptions | `rust:atomic-write` + `manual:failure injection` | 🛠️ | F-28 fixed (`6bfd32c`, review follow-up `5d0735b`) — `save_vault` writes a sibling `<id>.vault.tmp`, `sync_all`s it, then renames over the live file. Tests cover both a temp-create failure and an injected failure after the sync: the live bytes are unchanged, the vault stays dirty, the temp is removed, and the original still decrypts. A real crash/power-loss run was not performed |
 
 ---
 
@@ -246,3 +246,6 @@ AS6).
 | 2026-12-06 | `8b399ee` | G7 review follow-up: bounded id arguments, rejected an oversize profile name before registration teardown, restored the character-count minimum, fixed the confirmation-input bound for long item names, removed expiry `maxlength` scope creep, and added icon/id boundary cases; totals unchanged |
 | 2026-12-06 | `177820e` | G7 test follow-up: consolidated the command-bounds matrix into the integration suite and pinned the pre-teardown oversize-registration rejection; totals unchanged |
 | 2026-12-06 | `c9f3bb2` | G7 test follow-up: split the command-bounds matrix by field class, bracketed the icon byte limit with a valid-shaped payload, and added `renderer:input-limits` for representative form controls; totals unchanged |
+| 2026-12-07 | `6bfd32c` | G8: F-28 and F-29 fixed; rows 16.5.1 and 16.5.3 marked fixed; `rust:atomic-write` and `rust:error-messages` active. Totals 41 met / 37 fixed / 12 partial / 9 deviated / 6 n/a / 1 unchecked |
+| 2026-12-07 | `5d0735b` | G8 review follow-up: single code/message match, test-only save hook, temp-create failure case, coded UUID-parser rejection and coded missing-credential paths, unused `thiserror` removed, temp file added to the glossary; totals unchanged |
+| 2026-12-07 | `d080a15` | G8 review follow-up: the UUID parser failure is a coded `invalid_id` with its character/offset detail retained in `Debug`/`source()`; totals unchanged |
