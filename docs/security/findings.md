@@ -752,12 +752,16 @@ stated remediation timeframe, so the next advisory will be found the same way th
 accident.
 
 **Evidence (post-fix):** `package.json` pins `vite` `^6.4.6` and the lockfile resolves 6.4.6;
-`yarn npm audit` reports no advisories; `static:deps-audit` runs that audit, asserts the compliance
-workflow runs `cargo audit --file src-tauri/Cargo.lock`, and requires the 7/30/90-day windows in
-`supply-chain.md`. CI installs `cargo-audit` and runs the Rust audit before the Rust tests. The
+`yarn npm audit` reports no direct-dependency advisories (the finding's dependency class);
+`static:deps-audit` runs that audit, asserts the compliance workflow runs `yarn audit:rust` (which
+invokes `cargo audit --file src-tauri/Cargo.lock`), and requires the 7/30/90-day windows in
+`supply-chain.md`. `yarn audit:all` is the full-graph review; its current dev/build-only transitive
+set is recorded in `supply-chain.md`. CI installs `cargo-audit` and runs the Rust audit before the
+Rust tests. The
 first Rust audit found seven vulnerabilities; the lockfile follow-up patched `cookie`, `ctutils`,
-`quick-xml`, `serde_json`, `url`, `tokio` and `pin-project-lite`, and the audit now exits 0 with the
-remaining warnings recorded in `supply-chain.md`. *Pre-fix evidence:* dependency audit against the
+`quick-xml`, `serde_json` and `url`, and also cleared the `tokio` unsound warning and the yanked
+`pin-project-lite`. The audit now exits 0 with the remaining warnings recorded in
+`supply-chain.md`. *Pre-fix evidence:* dependency audit against the
 committed lockfile reported five advisories against `vite` 6.4.3; `package.json` scripts contained
 no audit step.
 **Fix:** upgrade past the advisories, then add a fail-closed npm audit, a cargo audit in CI, and a
@@ -782,22 +786,24 @@ back in the bundle.
 **Evidence (post-fix):** `src/util/imageUpload.ts` now contains only the standard
 `processImageToBase64` pipeline and `selectImageFile`; `fetchBrandLogoAsBase64`,
 `processApiLogoToBase64`, `getBackgroundColor`, the commented call sites and the unused
-`manuallySetIcon` state are gone; `VITE_LOGO_API_TOKEN` is absent from the tree and `.env`.
-`static:bundle-secrets` scans `src/`, `.env` and the built bundle for the function name, the token
-variable and `logo.dev`, so a re-added path fails before it ships. *Pre-fix evidence:*
+`manuallySetIcon` state are gone; `VITE_LOGO_API_TOKEN` is absent from the tracked tree, and no
+`.env` entry remains. `static:bundle-secrets` scans `src/`, any local `.env` and the built bundle
+for the function name, the token variable and `logo.dev`, so a re-added path or token fails before
+it ships. *Pre-fix evidence:*
 `imageUpload.ts:263-310`; commented call sites at `AccountEdit.vue:130` and
 `NewAccountForm.vue:8`; bundle scan clean.
-**Fix:** delete the function, its helpers, the commented call sites and the `.env` entry.
+**Fix:** delete the function, its helpers and the commented call sites, and remove the token from
+any local `.env`.
 **Status:** fixed — `c0b3180`. Pinned by `static:bundle-secrets` (`scripts/compliance/bundle.mjs`),
 which now checks source and `.env` as well as `dist/`.
 
 ### Controls that held
 
-- `src/` and `dist/` contain no seed fixture, no source map, no token and no dev-only module; 0
-  hits for `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` or the
-  current `src/seed.ts` fixture password. The bundle check derives that fixture needle from
-  `MASTER_PASSWORD` in `src/seed.ts`; the historical `test12` value is no longer hard-coded in the
-  check.
+- `dist/` contains no seed fixture, no source map, no token and no dev-only module; 0 hits for
+  `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` or the current
+  `src/seed.ts` fixture password. `src/` has 0 hits for the Logo.dev function, the token variable
+  and the host. The bundle check derives that fixture needle from `MASTER_PASSWORD` in
+  `src/seed.ts`; the historical `test12` value is no longer hard-coded in the check.
 - The only external string literals in the bundle are `http://www.w3.org` (SVG namespace) and
   `https://vuejs.org` (Vue error text).
 - The lockfile resolves 388 packages with no git, URL, file or portal resolutions and no non-default

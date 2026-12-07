@@ -72,4 +72,4 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp docs/security/sbom.json lockr-sbom.cdx.json
-          gh release upload "lockr-v$(jq -r .version package.json)" lockr-sbom.cdx.json --clobber
+          gh release upload "lockr-v$(jq -r .version src-tauri/tauri.conf.json)" lockr-sbom.cdx.json --clobber

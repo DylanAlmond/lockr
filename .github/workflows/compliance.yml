@@ -60,7 +60,7 @@ jobs:
         uses: taiki-e/install-action@cargo-audit
 
       - name: Rust dependency audit
-        run: cargo audit --file src-tauri/Cargo.lock
+        run: yarn audit:rust
 
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

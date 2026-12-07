@@ -44,10 +44,24 @@ export const checks = [
         throw new Error(`dependency audit reported advisories${output ? `:\n${output}` : ''}`);
       }
 
+      const packageJson = readJson('package.json');
+      assert(
+        packageJson.scripts?.['audit'] === 'yarn npm audit',
+        'package.json does not expose the direct npm audit as `yarn audit`'
+      );
+      assert(
+        packageJson.scripts?.['audit:all'] === 'yarn npm audit --recursive --all',
+        'package.json does not expose the full-graph npm audit as `yarn audit:all`'
+      );
+      assert(
+        packageJson.scripts?.['audit:rust'] === 'cargo audit --file src-tauri/Cargo.lock',
+        'package.json does not expose the Rust audit as `yarn audit:rust`'
+      );
+
       const workflow = readText('.github/workflows/compliance.yml');
       assert(
-        /cargo audit/.test(workflow),
-        'the compliance workflow does not run cargo audit for the Rust lockfile'
+        /yarn audit:rust/.test(workflow),
+        'the compliance workflow does not run the Rust dependency audit'
       );
 
       const policy = readText(SUPPLY_CHAIN_DOC);
@@ -72,9 +86,14 @@ export const checks = [
         bom.metadata?.component?.name === 'lockr',
         'SBOM metadata.component does not name the lockr application'
       );
+      const tauriConfig = readJson('src-tauri/tauri.conf.json');
       assert(
-        Array.isArray(bom.components) && bom.components.length >= 300,
-        `SBOM has ${bom.components?.length ?? 0} component(s); expected at least 300`
+        bom.metadata?.component?.version === tauriConfig.version,
+        `SBOM version is ${bom.metadata?.component?.version}, not the Tauri app version ${tauriConfig.version}`
+      );
+      assert(
+        Array.isArray(bom.components) && bom.components.length >= 700,
+        `SBOM has ${bom.components?.length ?? 0} component(s); expected at least 700`
       );
 
       const purls = new Set();
@@ -116,6 +135,10 @@ export const checks = [
       assert(
         /gh release upload/.test(publishWorkflow),
         'the publish workflow does not attach the SBOM to the release'
+      );
+      assert(
+        publishWorkflow.includes('src-tauri/tauri.conf.json'),
+        'the publish workflow does not derive the release tag from the Tauri app version'
       );
 
       const policy = readText(SUPPLY_CHAIN_DOC);

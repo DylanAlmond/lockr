@@ -63,7 +63,7 @@ function componentFromYarnResolution(resolution, version) {
     return { name: npm[1], version };
   }
 
-  const patched = resolution.match(/^(.+?)@patch:.*?@npm%3A([^#&]+)/);
+  const patched = resolution.match(/^(.+?)@patch:.*?@npm%3A/);
   if (patched) {
     return { name: patched[1], version };
   }
@@ -163,6 +163,8 @@ function parseCargoLock(text) {
 }
 
 function stableSerial(purls) {
+  // SHA-1 is the UUID-v5 name hash, not a security primitive here: the serial
+  // only makes two runs over the same lockfiles produce the same document.
   const digest = createHash('sha1').update(purls.join('\n')).digest();
   digest[6] = (digest[6] & 0x0f) | 0x50;
   digest[8] = (digest[8] & 0x3f) | 0x80;
@@ -173,6 +175,8 @@ function stableSerial(purls) {
 
 function buildBom() {
   const packageJson = JSON.parse(read('package.json'));
+  const tauriConfig = JSON.parse(read('src-tauri/tauri.conf.json'));
+  const appVersion = tauriConfig.version ?? packageJson.version;
   const byPurl = new Map();
 
   for (const component of [
@@ -194,9 +198,10 @@ function buildBom() {
     metadata: {
       component: {
         type: 'application',
-        'bom-ref': `${packageJson.name}@${packageJson.version}`,
+        'bom-ref': `${packageJson.name}@${appVersion}`,
         name: packageJson.name,
-        version: packageJson.version
+        // The release artefact is the Tauri app, so its version is authoritative.
+        version: appVersion
       }
     },
     components

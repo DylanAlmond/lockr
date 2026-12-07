@@ -8,14 +8,23 @@ function distFiles() {
   return files;
 }
 
-function envToken() {
-  if (!exists('.env')) return null;
-  const line = readText('.env')
+function envToken(env) {
+  const line = env
     .split(/\r?\n/)
     .find((entry) => entry.startsWith('VITE_LOGO_API_TOKEN='));
   if (!line) return null;
   const value = line.slice('VITE_LOGO_API_TOKEN='.length).trim();
   return value.length > 8 ? value : null;
+}
+
+function assertAbsent(files, needles, scope) {
+  for (const [needle, label] of needles) {
+    const hits = files.filter((file) => file.text.includes(needle));
+    assert(
+      hits.length === 0,
+      `${label} is present in ${scope}: ${hits.map((file) => file.path).join(', ')}`
+    );
+  }
 }
 
 export const checks = [
@@ -55,38 +64,34 @@ export const checks = [
     owner: 'G10',
     run() {
       const files = distFiles();
-      const needles = [
+      const env = exists('.env') ? readText('.env') : '';
+      const token = envToken(env);
+
+      const bundleNeedles = [
         ['logo.dev', 'logo.dev'],
         ['VITE_LOGO_API_TOKEN', 'the token variable name'],
         ['Dev seed data', 'the dev seed fixture'],
         [readSeedMasterPassword(), 'the dev fixture password']
       ];
-
-      const token = envToken();
-      if (token) needles.push([token, 'the .env token value']);
-
-      for (const [needle, label] of needles) {
-        const hits = files.filter((file) => file.text.includes(needle));
-        assert(hits.length === 0, `${label} is present in: ${hits.map((file) => file.path).join(', ')}`);
-      }
+      if (token) bundleNeedles.push([token, 'the .env token value']);
+      assertAbsent(files, bundleNeedles, 'the bundle');
 
       // F-26: the dead Logo.dev path must be absent from source, not merely
       // tree-shaken out of the bundle.
-      const sourceFiles = walk('src', ['']);
-      for (const needle of ['fetchBrandLogoAsBase64', 'VITE_LOGO_API_TOKEN', 'logo.dev']) {
-        const hits = sourceFiles.filter((file) => file.text.includes(needle));
-        assert(
-          hits.length === 0,
-          `${needle} is still present in source: ${hits.map((file) => file.path).join(', ')}`
-        );
-      }
+      assertAbsent(
+        walk('src', ['']),
+        [
+          ['fetchBrandLogoAsBase64', 'fetchBrandLogoAsBase64'],
+          ['VITE_LOGO_API_TOKEN', 'VITE_LOGO_API_TOKEN'],
+          ['logo.dev', 'logo.dev']
+        ],
+        'source'
+      );
 
-      if (exists('.env')) {
-        assert(
-          !readText('.env').includes('VITE_LOGO_API_TOKEN'),
-          '.env still defines VITE_LOGO_API_TOKEN'
-        );
-      }
+      assert(
+        !env.includes('VITE_LOGO_API_TOKEN'),
+        '.env still defines VITE_LOGO_API_TOKEN'
+      );
     }
   }),
 

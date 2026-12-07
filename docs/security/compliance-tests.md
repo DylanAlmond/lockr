@@ -88,7 +88,7 @@ the first failure, printing the row id and the observed value.
 |---|---|
 | `static:bundle-sourcemaps` | Zero `*.map` files; zero `sourceMappingURL` |
 | `static:sourcemap-config` | `vite.config.ts` sets `build.sourcemap` to exactly `process.env.TAURI_ENV_DEBUG === 'true'` — no `!!`, `||` or other truthiness loophole |
-| `static:bundle-secrets` | The `.env` token value, `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts` all have zero hits in `dist/`, `src/` and `.env`. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
+| `static:bundle-secrets` | `dist/` has zero hits for the `.env` token value (when present), `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts`; `src/` has zero hits for `logo.dev`, `VITE_LOGO_API_TOKEN` and `fetchBrandLogoAsBase64`; any local `.env` has zero hits for `VITE_LOGO_API_TOKEN`. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
 | `static:bundle-dead-code` | No dev-only module name appears |
 | `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org}` |
 
@@ -96,8 +96,8 @@ the first failure, printing the row id and the observed value.
 
 | Id | Assertion |
 |---|---|
-| `static:deps-audit` | `yarn npm audit` reports zero advisories; the compliance workflow runs `cargo audit` against `src-tauri/Cargo.lock`; the supply-chain document states the 7/30/90-day remediation windows |
-| `static:deps-inventory` | `scripts/sbom.mjs` generates a CycloneDX 1.5 SBOM from `yarn.lock` and `src-tauri/Cargo.lock`; every component has a unique purl; the output is gitignored; CI generates and uploads it and the release attaches it |
+| `static:deps-audit` | `yarn npm audit` reports zero direct-dependency advisories; the compliance workflow runs `yarn audit:rust` (which invokes `cargo audit` against `src-tauri/Cargo.lock`); the supply-chain document states the 7/30/90-day remediation windows and the full-graph `yarn audit:all` review |
+| `static:deps-inventory` | `scripts/sbom.mjs` generates a CycloneDX 1.5 SBOM from `yarn.lock` and `src-tauri/Cargo.lock`; every component has a unique purl and the root version matches the Tauri app; the output is gitignored; CI generates and uploads it and the release attaches it under the Tauri version tag |
 | `static:deps-crypto` | Lockfile resolves `argon2` and `aes-gcm` |
 | `static:command-validation` | (static half) every `#[tauri::command]` argument is a concrete type, not `serde_json::Value` |
 

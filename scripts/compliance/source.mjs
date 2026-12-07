@@ -194,6 +194,8 @@ export const checks = [
       assert(guardCount === 1, `expected the upload pipeline to call ${guard}, found ${guardCount}`);
       assert(decodeCount === 1, `expected the upload pipeline to call ${decode}, found ${decodeCount}`);
 
+      // One upload pipeline today; the loop checks each decode site if another
+      // pipeline is added.
       let decodeIndex = upload.indexOf(decode);
       while (decodeIndex !== -1) {
         const guardIndex = upload.lastIndexOf(guard, decodeIndex);
