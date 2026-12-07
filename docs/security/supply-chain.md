@@ -52,8 +52,36 @@ set, not that count, is the inventory: adding or removing a dependency changes t
 | `yarn npm audit` (`yarn audit`) | The npm graph, all severities | `static:deps-audit` and CI |
 | `yarn audit:rust` (`cargo audit --file src-tauri/Cargo.lock`) | The Rust graph against the RustSec advisory database | The `Rust dependency audit` CI step |
 
-Both gates fail the build. There is no allowlist today; an advisory is either fixed by upgrading or
-recorded here with a reason, the affected package and a removal date.
+`yarn npm audit` fails on any advisory. `cargo audit` fails on vulnerabilities and reports
+`unmaintained`, `unsound` and `yanked` warnings without failing the step. There is no vulnerability
+allowlist today: a vulnerability is either fixed by upgrading or recorded here with a reason, the
+affected package and a removal date.
+
+The first `cargo audit` run at the G10 head found seven vulnerabilities and they were fixed in the
+same lockfile update:
+
+| Crate | Before | After | Advisory |
+|---|---|---|---|
+| `cookie` | 0.18.1 | 0.18.3 | RUSTSEC-2026-0594 |
+| `ctutils` | 0.4.2 | 0.4.9 | RUSTSEC-2026-0385 |
+| `quick-xml` | 0.39.4 | 0.42.0 (via `plist` 1.10.5) | RUSTSEC-2026-0194, RUSTSEC-2026-0195 |
+| `serde_json` | 1.0.150 | 1.0.157 | RUSTSEC-2026-0649, RUSTSEC-2026-0650 |
+| `url` | 2.5.8 | 2.5.9 | RUSTSEC-2026-0592 |
+| `tokio` | 1.52.3 | 1.54.1 | RUSTSEC-2026-0386 |
+| `pin-project-lite` | 0.2.17 | 0.2.19 | yanked |
+
+The remaining `cargo audit` warnings at that head are not vulnerabilities and do not fail the step:
+
+| Crate | Warning | Disposition |
+|---|---|---|
+| `chrono` 0.4.45 | unmaintained | Direct timestamp dependency; migration is tracked separately. No advisory applies. |
+| `proc-macro-error` 1.0.4 | unmaintained | Build-time transitive through Tauri. |
+| `unic-char-property`, `unic-char-range`, `unic-common`, `unic-ucd-ident`, `unic-ucd-version` 0.9.0 | unmaintained | Transitive through Tauri. |
+| `glib` 0.18.5 | unsound | Linux GTK transitive through Tauri; the affected iterator impls are not used by Lockr. |
+| `chacha20` 0.10.1 | yanked | Transitive; the locked version is retained until the dependent updates. |
+
+A warning moves to a vulnerability, or a new one appears, on the next audit run. The 7/30/90-day
+windows below apply to the vulnerability gate, not to a warning that has no advisory.
 
 ## 4. Remediation timeframe
 
