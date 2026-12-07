@@ -196,6 +196,7 @@ export interface MasterPasswordEvaluation {
   contextOk: boolean;
   score: number;
   minimumLength: number;
+  maximumLength: number;
   minimumScore: number;
   warning: string | null;
   suggestions: string[];

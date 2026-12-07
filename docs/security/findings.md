@@ -17,7 +17,8 @@ rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-
 
 **State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
 F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed
-F-15 and F-18; G6 has closed F-10 and F-11. The remaining groups' findings are pending their sweeps.
+F-15 and F-18; G6 has closed F-10 and F-11; G7 has closed F-17. The remaining groups' findings are
+pending their sweeps.
 
 ---
 
@@ -483,11 +484,18 @@ Rule broken: 2.2.1 (partial)
 
 Display names, tags, notes, URLs and secret values are accepted at unbounded length. The renderer
 does not send dangerous lengths today, but the backend is the trusted layer and does not bound what
-arrives.
+arrives. There is no caller-supplied item URL field in the current schema; icon values are the only
+URL-shaped input and G3 bounds them.
 
 **Evidence:** no length checks in `validation` paths of `vault_manager.rs`; `models.rs` uses `String`.
-**Fix:** per-field maximum lengths, rejected with a validation error.
-**Status:** open.
+**Fix:** `src-tauri/src/validation.rs` names per-field maxima and the manager applies them before any
+mutation; UUID arguments are length-checked before parsing; the limits table is
+`docs/security/input-limits.md`, and `src/util/limits.ts` mirrors the form-facing constants for
+renderer `maxlength` hints.
+**Status:** fixed - `82ce341`, review follow-up `8b399ee`. Pinned by `rust:command-bounds`
+(`src-tauri/tests/compliance_bounds.rs`), with no-partial-write cases in `vault_manager.rs` and
+`user_manager.rs`. The login verifier and the pre-auth password evaluator also reject an oversize
+candidate before Argon2/zxcvbn runs.
 
 ### Controls that held
 

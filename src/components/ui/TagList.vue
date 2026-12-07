@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { ref, nextTick } from 'vue';
 import { Tag, Plus, X } from '@lucide/vue';
+import { MAX_TAG_LENGTH, MAX_TAGS_PER_ITEM } from '../../util/limits.ts';
 
 interface Props {
   modelValue?: string[];
   editable?: boolean;
+  maxTags?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   modelValue: () => [],
-  editable: false
+  editable: false,
+  maxTags: MAX_TAGS_PER_ITEM
 });
 
 const emit = defineEmits<{
@@ -29,7 +32,11 @@ function startAdding() {
 
 function addTag() {
   const trimmed = newTag.value.trim();
-  if (trimmed && !props.modelValue.includes(trimmed)) {
+  if (
+    trimmed &&
+    props.modelValue.length < props.maxTags &&
+    !props.modelValue.includes(trimmed)
+  ) {
     emit('update:modelValue', [...props.modelValue, trimmed]);
   }
   newTag.value = '';
@@ -62,7 +69,7 @@ function removeTag(index: number) {
       <span>{{ tag }}</span>
     </li>
 
-    <li v-if="editable" class="add-tag-container">
+    <li v-if="editable && modelValue.length < maxTags" class="add-tag-container">
       <input
         v-if="isAdding"
         ref="inputRef"
@@ -70,6 +77,7 @@ function removeTag(index: number) {
         type="text"
         class="tag-input"
         placeholder="Tag name..."
+        :maxlength="MAX_TAG_LENGTH"
         @keyup.enter="addTag"
         @keyup.esc="cancelAdd"
         @blur="cancelAdd"

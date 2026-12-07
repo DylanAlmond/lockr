@@ -9,6 +9,11 @@ import {
 } from '../../util/secrets.ts';
 import { SecretInput, Vault } from '../../types/index.ts';
 import { cardSecretMask, cardNumberLast4 } from '../../util/secrets.ts';
+import {
+  MAX_CARD_BRAND_LENGTH,
+  MAX_CARDHOLDER_NAME_LENGTH,
+  MAX_SECRET_VALUE_LENGTH
+} from '../../util/limits.ts';
 import ItemField from './ItemField.vue';
 import Button from './Button.vue';
 import IconUpload from './IconUpload.vue';
@@ -170,6 +175,7 @@ onMounted(async () => {
             required
             input
             v-model="form.cardholder_name"
+            :maxlength="MAX_CARDHOLDER_NAME_LENGTH"
             placeholder="Name on card"
           />
 
@@ -179,6 +185,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.brand"
+            :maxlength="MAX_CARD_BRAND_LENGTH"
             placeholder="e.g. Visa"
           />
 
@@ -206,6 +213,7 @@ onMounted(async () => {
             label="card number"
             type="text"
             input
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('card_number')"
             placeholder="No Value"
             @update:model-value="(value) => (form.card_number = value)"
@@ -218,6 +226,7 @@ onMounted(async () => {
             label="security code"
             type="text"
             input
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('security_code')"
             placeholder="No Value"
             @update:model-value="(value) => (form.security_code = value)"
@@ -230,6 +239,7 @@ onMounted(async () => {
             label="pin"
             type="text"
             input
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('pin')"
             placeholder="No Value"
             @update:model-value="(value) => (form.pin = value)"

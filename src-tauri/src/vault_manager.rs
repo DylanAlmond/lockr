@@ -8,6 +8,7 @@ use crate::crypto::{
     decrypt_with_key, derive_master_key, encrypt_with_key, generate_salt, MasterKey, SALT_LEN,
 };
 use crate::icon::{icon_for_write, sanitize_icon};
+use crate::validation;
 use crate::{
     ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemSecrets,
     LegacyVault, NewItemData, SecretInput, SECRET_FIELD_PASSWORD, SafeItem, SafeVault, Vault,
@@ -151,6 +152,10 @@ impl VaultManager {
         master_password: &str,
         secret_key: &[u8],
     ) -> Result<Vault, VaultError> {
+        // F-17: reject an oversize name/colour before creating a file or
+        // deriving a key. No partial write can follow the rejection.
+        validation::vault(&name, &color)?;
+
         // Getting some weird issue in Win 10 where suddenly it wouldn't make the vaults dir on init
         if !self.vaults_dir.exists() {
             std::fs::create_dir_all(&self.vaults_dir)?;
@@ -371,6 +376,19 @@ impl VaultManager {
         name: Option<String>,
         color: Option<String>,
     ) -> Result<(), VaultError> {
+        // F-17: validate before the mutable borrow, which also marks the vault
+        // dirty. A rejected update must leave the vault clean and unchanged.
+        validation::optional_text(
+            name.as_deref(),
+            "Vault name",
+            validation::MAX_VAULT_NAME_LENGTH,
+        )?;
+        validation::optional_text(
+            color.as_deref(),
+            "Vault colour",
+            validation::MAX_COLOR_LENGTH,
+        )?;
+
         {
             let vault = self.get_vault_mut(vault_id)?;
             if let Some(n) = name {
@@ -447,6 +465,9 @@ impl VaultManager {
         data: NewItemData,
         secrets: Option<Vec<SecretInput>>,
     ) -> Result<SafeItem, VaultError> {
+        // F-17: bound the whole payload before the kind match or any mutation.
+        validation::item_create(display_name.as_deref(), &data, secrets.as_deref())?;
+
         let kind = match data {
             NewItemData::Account(mut account) => {
                 // Account email follows the shared text-field rule:
@@ -557,6 +578,15 @@ impl VaultManager {
         color: Option<String>,
         data: Option<NewItemData>,
     ) -> Result<SafeItem, VaultError> {
+        // F-17: validate every supplied field before mutating any of them.
+        // A rejected update must leave the item exactly as it was.
+        validation::item_update(
+            display_name.as_deref(),
+            tags.as_deref(),
+            color.as_deref(),
+            data.as_ref(),
+        )?;
+
         // Validate the icon before mutating any field: a rejected update must
         // leave the item exactly as it was.
         let icon_update = match icon {
@@ -692,6 +722,9 @@ impl VaultManager {
 
     /// Retrieves items of all kinds across one or all vaults, applying filters.
     pub fn get_all_items(&self, filter: ItemFilter) -> Result<Vec<SafeItem>, VaultError> {
+        // F-17: a filter is caller input too; bound it before scanning.
+        validation::filter(&filter)?;
+
         let mut results: Vec<SafeItem> = Vec::new();
 
         let vaults_to_scan: Vec<&Vault> = if let Some(id) = filter.vault_id {
@@ -756,6 +789,9 @@ impl VaultManager {
         item_id: ItemId,
         field_key: &str,
     ) -> Result<Option<String>, VaultError> {
+        // Bounds the key before it is echoed in an allowlist error.
+        validation::field_key(field_key)?;
+
         let vault = self.get_vault(vault_id)?;
 
         let item = vault
@@ -791,6 +827,12 @@ impl VaultManager {
         field_key: &str,
         value: Option<String>,
     ) -> Result<(), VaultError> {
+        // F-17: validate before the mutable borrow marks the vault dirty.
+        validation::field_key(field_key)?;
+        if let Some(value) = &value {
+            validation::secret_value(value)?;
+        }
+
         // Validate the item's kind and field key before touching the store
         let is_noop = {
             let vault = self.get_vault_mut(vault_id)?;
@@ -866,7 +908,11 @@ impl VaultManager {
             // Passwordless items surface as a failed lookup (the frontend
             // wrapper turns that into 'no strength'), matching the
             // pre-rename behaviour
-            Some(pw) => Ok(zxcvbn(&pw, &[])),
+            Some(pw) => {
+                // F-17: never run the meter over an unbounded stored value.
+                validation::secret_value(&pw)?;
+                Ok(zxcvbn(&pw, &[]))
+            }
             None => Err(VaultError::Validation("Item has no password".to_string())),
         }
     }
@@ -1229,6 +1275,139 @@ mod tests {
             unreachable!()
         };
         assert_eq!(view.icon, None);
+    }
+
+    // rust:command-bounds - an oversize payload is rejected before the manager
+    // mutates or dirties anything. Every case also proves no partial write.
+    #[test]
+    fn test_input_bounds_reject_before_any_write() {
+        use crate::validation;
+
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+
+        // A rejected create writes no vault and creates no file.
+        let before = manager.get_unlocked_vaults().len();
+        let rejected_vault = manager.create_vault(
+            "a".repeat(validation::MAX_VAULT_NAME_LENGTH + 1),
+            "#6240BF".to_string(),
+            MASTER_PW,
+            &KEY,
+        );
+        assert!(matches!(rejected_vault, Err(VaultError::Validation(_))));
+        assert_eq!(manager.get_unlocked_vaults().len(), before);
+
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        // Display name and kind payload are checked before the item is added.
+        let oversize_name = manager.add_item(
+            vault.id,
+            Some("a".repeat(validation::MAX_DISPLAY_NAME_LENGTH + 1)),
+            None,
+            crate::NewItemData::Note(crate::NoteData {
+                title: None,
+                body: "body".to_string(),
+            }),
+            None,
+        );
+        assert!(matches!(oversize_name, Err(VaultError::Validation(_))));
+
+        let oversize_body = manager.add_item(
+            vault.id,
+            None,
+            None,
+            crate::NewItemData::Note(crate::NoteData {
+                title: None,
+                body: "a".repeat(validation::MAX_NOTE_BODY_LENGTH + 1),
+            }),
+            None,
+        );
+        assert!(matches!(oversize_body, Err(VaultError::Validation(_))));
+        assert!(manager.get_vault(vault.id).unwrap().items.is_empty());
+
+        // Update metadata/tags: a rejected update leaves the stored item alone.
+        let note = manager
+            .add_item(
+                vault.id,
+                Some("Original".to_string()),
+                None,
+                crate::NewItemData::Note(crate::NoteData {
+                    title: None,
+                    body: "body".to_string(),
+                }),
+                None,
+            )
+            .unwrap();
+        let note_id = match &note {
+            SafeItem::Note(view) => view.id,
+            other => panic!("expected note view, got {other:?}"),
+        };
+
+        let oversize_tag = manager.update_item(
+            vault.id,
+            note_id,
+            Some("Changed".to_string()),
+            None,
+            None,
+            Some(vec!["a".repeat(validation::MAX_TAG_LENGTH + 1)]),
+            None,
+            None,
+        );
+        assert!(matches!(oversize_tag, Err(VaultError::Validation(_))));
+        let crate::SafeItem::Note(view) = manager.get_item_by_id(note_id).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(view.display_name.as_deref(), Some("Original"));
+        assert!(view.tags.is_empty());
+
+        // A rejected secret write leaves the stored value unchanged.
+        let account = manager
+            .add_item(
+                vault.id,
+                Some("Account".to_string()),
+                None,
+                crate::NewItemData::Account(crate::AccountData {
+                    username: "alice".to_string(),
+                    email: None,
+                }),
+                Some(vec![SecretInput::new("password", "original".to_string())]),
+            )
+            .unwrap();
+        let account_id = match &account {
+            SafeItem::Account(view) => view.id,
+            other => panic!("expected account view, got {other:?}"),
+        };
+        let rejected_secret = manager.update_item_secret(
+            vault.id,
+            account_id,
+            SECRET_FIELD_PASSWORD,
+            Some("a".repeat(validation::MAX_SECRET_VALUE_LENGTH + 1)),
+        );
+        assert!(matches!(rejected_secret, Err(VaultError::Validation(_))));
+        assert_eq!(
+            manager
+                .get_item_secret(vault.id, account_id, SECRET_FIELD_PASSWORD)
+                .unwrap()
+                .as_deref(),
+            Some("original")
+        );
+
+        // Vault metadata and the search filter are bounded too.
+        let rejected_rename = manager.update_vault(
+            vault.id,
+            Some("a".repeat(validation::MAX_VAULT_NAME_LENGTH + 1)),
+            None,
+        );
+        assert!(matches!(rejected_rename, Err(VaultError::Validation(_))));
+        assert_eq!(manager.get_vault(vault.id).unwrap().name, "Test");
+
+        let rejected_filter = manager.get_all_items(ItemFilter {
+            search_query: Some("a".repeat(validation::MAX_SEARCH_QUERY_LENGTH + 1)),
+            ..ItemFilter::default()
+        });
+        assert!(matches!(rejected_filter, Err(VaultError::Validation(_))));
     }
 
     #[test]

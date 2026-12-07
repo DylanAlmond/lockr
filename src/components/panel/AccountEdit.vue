@@ -13,6 +13,12 @@ import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import { ACCOUNT_PASSWORD_MASK, SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
 import { useVault } from '../../composables/useVault.ts';
 import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
+import {
+  MAX_ACCOUNT_USERNAME_LENGTH,
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_EMAIL_LENGTH,
+  MAX_SECRET_VALUE_LENGTH
+} from '../../util/limits.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -254,6 +260,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.display_name"
+          :maxlength="MAX_DISPLAY_NAME_LENGTH"
           placeholder="No Value"
         />
       </section>
@@ -265,6 +272,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.username"
+          :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
           placeholder="No Value"
         />
 
@@ -274,6 +282,7 @@ async function handleSave() {
           type="email"
           input
           v-model="form.email"
+          :maxlength="MAX_EMAIL_LENGTH"
           placeholder="No Value"
         />
 
@@ -283,6 +292,7 @@ async function handleSave() {
           :type="passwordFocused ? 'text' : 'password'"
           input
           v-model="passwordInput"
+          :maxlength="MAX_SECRET_VALUE_LENGTH"
           :placeholder="passwordPlaceholder"
           @focus="passwordFocused = true"
           @blur="passwordFocused = false"

@@ -13,6 +13,8 @@
 use serde::Serialize;
 use zxcvbn::{zxcvbn, Entropy};
 
+use crate::validation::{self, MAX_MASTER_PASSWORD_LENGTH, MAX_PROFILE_NAME_LENGTH};
+
 /// ASVS 6.2.1 requires at least 8 characters and recommends 15. Lockr uses
 /// 12: comfortably above the minimum, long enough to combine several words,
 /// and still practical for a desktop password manager.
@@ -52,6 +54,7 @@ pub struct MasterPasswordEvaluation {
     pub context_ok: bool,
     pub score: u8,
     pub minimum_length: usize,
+    pub maximum_length: usize,
     pub minimum_score: u8,
     pub warning: Option<String>,
     pub suggestions: Vec<String>,
@@ -68,11 +71,20 @@ pub struct MasterPasswordEvaluation {
 /// enforcement constants, and the context row is a concise summary of
 /// [`PRODUCT_CONTEXT`] (the full list still drives enforcement). Each row
 /// carries whether it is met so the UI can render a per-rule indicator.
-pub fn rules(length_ok: bool, strength_ok: bool, context_ok: bool) -> Vec<MasterPasswordRule> {
+pub fn rules(
+    length_ok: bool,
+    maximum_ok: bool,
+    strength_ok: bool,
+    context_ok: bool,
+) -> Vec<MasterPasswordRule> {
     vec![
         MasterPasswordRule {
             text: format!("At least {} characters", MIN_MASTER_PASSWORD_CHARS),
             met: length_ok,
+        },
+        MasterPasswordRule {
+            text: format!("At most {MAX_MASTER_PASSWORD_LENGTH} characters"),
+            met: maximum_ok,
         },
         MasterPasswordRule {
             text: format!(
@@ -91,8 +103,17 @@ pub fn rules(length_ok: bool, strength_ok: bool, context_ok: bool) -> Vec<Master
     ]
 }
 
-fn violation_message(length_ok: bool, strength_ok: bool, context_ok: bool) -> String {
-    if !length_ok {
+fn violation_message(
+    length_ok: bool,
+    maximum_ok: bool,
+    strength_ok: bool,
+    context_ok: bool,
+) -> String {
+    if !maximum_ok {
+        format!(
+            "Master password must be at most {MAX_MASTER_PASSWORD_LENGTH} characters long."
+        )
+    } else if !length_ok {
         format!(
             "Master password must be at least {} characters long.",
             MIN_MASTER_PASSWORD_CHARS
@@ -144,19 +165,39 @@ fn entropy_for(name: &str, password: &str) -> Entropy {
 /// call before authentication: it reads only the supplied strings and the
 /// static zxcvbn dictionaries.
 pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
-    let entropy = entropy_for(name, password);
-    let score = u8::from(entropy.score());
-
-    let feedback = entropy.feedback();
-    let warning = feedback.and_then(|f| f.warning()).map(|w| w.to_string());
-    let suggestions = feedback
-        .map(|f| f.suggestions().iter().map(|s| s.to_string()).collect())
-        .unwrap_or_default();
-
+    // The minimum is a character count, matching the rule text and the
+    // pre-G7 policy. Maxima are UTF-16 units, matching HTML `maxlength`.
     let length_ok = password.chars().count() >= MIN_MASTER_PASSWORD_CHARS;
-    let strength_ok = score >= MIN_MASTER_PASSWORD_SCORE;
-    let context_ok = is_context_free(name, password);
-    let acceptable = length_ok && strength_ok && context_ok;
+    let maximum_ok = validation::within_limit(password, MAX_MASTER_PASSWORD_LENGTH);
+
+    // Do not feed an oversize profile name into zxcvbn's user-input matching.
+    // Registration and update reject it; this clamp only protects the
+    // advisory pre-auth evaluator.
+    let context_name = if validation::within_limit(name, MAX_PROFILE_NAME_LENGTH) {
+        name
+    } else {
+        ""
+    };
+    // An oversize candidate is not scored or context-checked: a direct invoke
+    // can reach this path, so skip the unbounded work entirely.
+    let context_ok = maximum_ok && is_context_free(context_name, password);
+
+    let (score, warning, suggestions) = if maximum_ok {
+        let entropy = entropy_for(context_name, password);
+        let feedback = entropy.feedback();
+        (
+            u8::from(entropy.score()),
+            feedback.and_then(|f| f.warning()).map(|w| w.to_string()),
+            feedback
+                .map(|f| f.suggestions().iter().map(|s| s.to_string()).collect())
+                .unwrap_or_default(),
+        )
+    } else {
+        (0, None, Vec::new())
+    };
+
+    let strength_ok = maximum_ok && score >= MIN_MASTER_PASSWORD_SCORE;
+    let acceptable = length_ok && maximum_ok && strength_ok && context_ok;
 
     MasterPasswordEvaluation {
         acceptable,
@@ -165,14 +206,15 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
         context_ok,
         score,
         minimum_length: MIN_MASTER_PASSWORD_CHARS,
+        maximum_length: MAX_MASTER_PASSWORD_LENGTH,
         minimum_score: MIN_MASTER_PASSWORD_SCORE,
         warning,
         suggestions,
-        rules: rules(length_ok, strength_ok, context_ok),
+        rules: rules(length_ok, maximum_ok, strength_ok, context_ok),
         error_message: if acceptable {
             String::new()
         } else {
-            violation_message(length_ok, strength_ok, context_ok)
+            violation_message(length_ok, maximum_ok, strength_ok, context_ok)
         },
     }
 }
@@ -222,6 +264,46 @@ mod tests {
         }
     }
 
+    // rust:command-bounds - an oversize candidate is rejected before zxcvbn
+    // runs, and the maximum rule is reported separately from the minimum.
+    #[test]
+    fn rejects_a_password_above_the_maximum_length() {
+        let mut at_limit = "Marmalade-Quartz-Falcon-91".to_string();
+        at_limit.push_str(&"x".repeat(MAX_MASTER_PASSWORD_LENGTH - at_limit.len()));
+
+        let accepted_length = evaluate("Alice", &at_limit);
+        assert_eq!(
+            accepted_length.maximum_length,
+            MAX_MASTER_PASSWORD_LENGTH
+        );
+        assert!(accepted_length
+            .rules
+            .iter()
+            .any(|rule| rule.text.contains("At most") && rule.met));
+
+        let over = format!("{at_limit}x");
+        let rejected = evaluate("Alice", &over);
+        assert!(!rejected.acceptable);
+        assert!(rejected.error_message.contains("at most"));
+        assert!(!rejected
+            .rules
+            .iter()
+            .find(|rule| rule.text.contains("At most"))
+            .expect("maximum rule")
+            .met);
+        assert!(ensure_master_password("Alice", &over).is_err());
+    }
+
+    // rust:password-policy - the minimum stays a character count, so six
+    // emoji do not satisfy a 12-character rule even though they are 12 UTF-16
+    // units. Maxima remain UTF-16 units to match the renderer.
+    #[test]
+    fn minimum_length_counts_characters_not_utf16_units() {
+        let evaluation = evaluate("Alice", "😀😀😀😀😀😀");
+        assert!(!evaluation.length_ok);
+        assert!(!evaluation.acceptable);
+    }
+
     // rust:password-policy - a long, non-context passphrase is accepted.
     #[test]
     fn accepts_a_strong_passphrase() {
@@ -261,14 +343,17 @@ mod tests {
     #[test]
     fn rules_mark_each_row_and_use_strength_labels() {
         let strong = evaluate("Alice", "Marmalade-Quartz-Falcon-91");
-        assert_eq!(strong.rules.len(), 3);
+        assert_eq!(strong.rules.len(), 4);
         assert!(strong.rules.iter().all(|rule| rule.met));
         assert_eq!(
             strength_label(MIN_MASTER_PASSWORD_SCORE),
             "Good",
             "the policy floor label changed"
         );
-        assert!(strong.rules[1].text.contains("Good"));
+        assert!(strong
+            .rules
+            .iter()
+            .any(|rule| rule.text.contains("Good") && rule.met));
 
         let short = evaluate("Alice", "short");
         assert!(!short.rules[0].met);
@@ -312,7 +397,7 @@ mod tests {
     // constants and the product context, so the UI cannot drift from the core.
     #[test]
     fn rules_reflect_the_enforced_thresholds_and_context() {
-        let rules = rules(true, true, true);
+        let rules = rules(true, true, true, true);
         let text = rules
             .iter()
             .map(|rule| rule.text.as_str())
