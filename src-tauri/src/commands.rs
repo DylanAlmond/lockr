@@ -1,4 +1,3 @@
-use std::println;
 use std::sync::Mutex;
 
 use tauri::State;
@@ -259,9 +258,7 @@ fn get_user_impl(state: &ManagerState) -> Result<SafeUser, String> {
         .user_manager
         .active_user_id
         .as_ref()
-        .ok_or_else(|| "No user is active".to_string())?;
-
-    println!("id: {}", user_id);
+        .ok_or_else(|| VaultError::UserNotFound("No user is active".to_string()).to_string())?;
 
     Ok(SafeUser::from(
         &state
@@ -934,7 +931,7 @@ fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, 
     let vault_id = state
         .vault_manager
         .item_vault_id(id)
-        .ok_or_else(|| format!("Item not found: {id}"))?;
+        .ok_or_else(|| VaultError::ItemNotFound(id.to_string()).to_string())?;
 
     let owned = state
         .user_manager
@@ -942,7 +939,7 @@ fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, 
         .map_err(|e| e.to_string())?;
 
     if require_owned(&owned, vault_id).is_err() {
-        return Err(format!("Item not found: {id}"));
+        return Err(VaultError::ItemNotFound(id.to_string()).to_string());
     }
 
     state
@@ -1572,7 +1569,7 @@ mod tests {
 
         assert_eq!(
             fixture.state.require_session().unwrap_err(),
-            "session expired"
+            "session_expired: session expired"
         );
         assert!(fixture.state.master_password.is_none());
         assert!(fixture.state.secret_key.is_none());
@@ -1600,7 +1597,7 @@ mod tests {
 
         assert_eq!(
             fixture.state.require_session().unwrap_err(),
-            "session expired"
+            "session_expired: session expired"
         );
         assert!(fixture.state.user_manager.active_user_id.is_none());
 

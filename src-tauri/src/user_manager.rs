@@ -1,5 +1,5 @@
 use argon2::password_hash::rand_core::{OsRng, RngCore};
-use std::{path::PathBuf, println};
+use std::path::PathBuf;
 use uuid::Uuid;
 use zeroize::Zeroize;
 
@@ -59,8 +59,10 @@ impl UserManager {
                     user_data.icon = sanitize_icon(user_data.icon);
                     available_accounts.push(user_data);
                 }
-                Err(err) => {
-                    eprintln!("Failed to parse user profile {}: {}", path.display(), err);
+                Err(_) => {
+                    // An unreadable or corrupt profile is skipped so one bad
+                    // file cannot block the picker. The path and parser detail
+                    // are deliberately not printed; G9 owns a log sink (F-29).
                 }
             }
         }

@@ -1,8 +1,9 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 
 /**
- * The core serializes `VaultError::SessionExpired` to this exact message.
- * Keep it in sync with `src-tauri/src/error.rs`.
+ * The core serializes `VaultError::SessionExpired` as a coded error whose
+ * generic message is this phrase; matching is by substring so the code prefix
+ * does not matter. Keep it in sync with `src-tauri/src/error.rs`.
  */
 export const SESSION_EXPIRED_MESSAGE = 'session expired';
 

@@ -4,7 +4,5 @@
  * visible, not hidden.
  */
 export const pendingSuites = [
-  { id: 'rust:atomic-write', owner: 'G8', reason: 'after F-28' },
-  { id: 'rust:error-messages', owner: 'G8', reason: 'after F-29' },
   { id: 'rust:auth-logging', owner: 'G9', reason: 'after F-27' }
 ];
