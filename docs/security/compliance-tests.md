@@ -283,4 +283,6 @@ login success/failure, the fifth-failure lockout and a refused attempt during it
 changes no authentication outcome. `UserManager::get_users_with_failures` is the only manager
 change: it returns the corrupt-profile count so the command records the class without the manager
 owning a log sink. The security log carries ids and class names only; the desktop failed-login run
-is manual residue in §6 and was not performed. Policy: `docs/security/logging-policy.md`.
+is manual residue in §6 and was not performed. Policy: `docs/security/logging-policy.md`. The
+review follow-up moved the success line after session adoption and put the unexpected-class list on
+`VaultError`, pinned by `error::tests::unexpected_classes_cover_control_failures_only`.

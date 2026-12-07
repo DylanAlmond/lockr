@@ -43,6 +43,10 @@ The fifth-failure path writes both `login_failure` and `login_lockout`: the veri
 failed, and the lockout it caused is a separate fact. An attempt refused by an already-active lock
 writes `login_lockout` only, because the verifier never ran.
 
+`login_success` is written only after the session clock starts, so a login that fails after password
+verification - for example while re-reading the profile or building the unlocked-vault list -
+records the failure class instead of a false success.
+
 Registration is profile creation, not authentication: a successful registration does not write
 `login_success`, and a policy/bounds rejection is a client error, not an `error` class.
 
@@ -142,7 +146,8 @@ What this log does **not** claim:
 
 - `rust:auth-logging` (`src-tauri/tests/compliance_auth.rs`): every event writes exactly one line
   with the documented fields, the file rotates at the bound and retains one previous generation,
-  and an unwritable sink is swallowed.
+  and an unwritable sink is swallowed. `error::tests` pins that only control-failure classes are
+  audited.
 - In-module command tests in `src-tauri/src/commands.rs`: a successful and a failed login, the
   fifth-failure lockout and a refused attempt during it, a foreign-vault read and a foreign-item
   access, an injected I/O error class, a corrupt profile class, and a broken sink that changes no

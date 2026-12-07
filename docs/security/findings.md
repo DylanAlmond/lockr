@@ -820,22 +820,25 @@ rather than a decision: no logging policy said so, and a User had no way to see 
 their master password.
 
 **Evidence (post-fix):** `src-tauri/src/logging.rs` (the event type, the append writer, 1 MiB
-rotation and the fail-open `record`); `commands.rs` `login_user_impl` (success, verifier failure,
-lockout and unexpected verifier classes), `owned_vault`, `get_item_by_id_impl` and
-`get_all_items_impl` (denials with the active user and vault ids), `with_session` and
-`copy_item_secret_with` (unexpected classes before a generic message masks them),
-`register_user_impl` and `get_users_impl`; `user_manager.rs` `get_users_with_failures` (the
-corrupt-profile count); `lib.rs` construction. *Pre-fix evidence:* no `log`/`tracing` dependency
-and no sink; two ad-hoc prints (`commands.rs:84`, `user_manager.rs:59`).
+rotation and the fail-open `record`); `src-tauri/src/error.rs`
+(`is_unexpected`/`unexpected_code`, the one class list); `commands.rs` `login_user_impl` (success
+after session adoption, verifier failure, lockout and unexpected verifier classes), `owned_vault`,
+`get_item_by_id_impl` and `get_all_items_impl` (denials with the active user and vault ids),
+`with_session`/`recording_errors` and `copy_item_secret_with` (unexpected classes before a generic
+message masks them), `register_user_impl` and `get_users_impl`; `user_manager.rs`
+`get_users_with_failures` (the corrupt-profile count); `lib.rs` construction. *Pre-fix evidence:*
+no `log`/`tracing` dependency and no sink; two ad-hoc prints (`commands.rs:84`,
+`user_manager.rs:59`).
 **Fix:** `auth.log` in the app data directory records `login_success`, `login_failure`,
 `login_lockout`, `denied user=… vault=…` and `error class=…`, one RFC 3339-stamped line each,
 ids and classes only. The event type has no field that can carry free text, a payload or a secret
-value. Rotation at 1 MiB keeps `auth.log` and `auth.log.1`; the file is mode 0600 on Unix and
-inherits the per-user app data ACL on Windows. Writing is fail-open, so an unwritable or full disk
-never changes an authentication or authorisation decision; the decisions themselves remain
-fail-closed. Location, format, retention, access and the explicit non-claims - no tamper evidence,
-no off-host copy, a pointer to the local wall clock - are in `logging-policy.md`.
-**Status:** fixed — `184181e`. Pinned by `rust:auth-logging`
+value. A success is written only after the session clock starts, so a post-verification failure
+cannot leave a false success line. Rotation at 1 MiB keeps `auth.log` and `auth.log.1`; the file is
+mode 0600 on Unix and inherits the per-user app data ACL on Windows. Writing is fail-open, so an
+unwritable or full disk never changes an authentication or authorisation decision; the decisions
+themselves remain fail-closed. Location, format, retention, access and the explicit non-claims - no
+tamper evidence, no off-host copy, a pointer to the local wall clock - are in `logging-policy.md`.
+**Status:** fixed — `184181e`, review follow-up `eb6f4ba`. Pinned by `rust:auth-logging`
 (`src-tauri/tests/compliance_auth.rs`: one line per event with the documented ids/classes,
 rotation to `auth.log.1` at the bound with one retained generation, and an unwritable sink that is
 swallowed) plus in-module `commands::tests::{rust_auth_logging_records_login_success_and_failure,
@@ -843,8 +846,9 @@ rust_auth_logging_records_a_lockout, rust_auth_logging_records_authorization_den
 rust_auth_logging_records_unexpected_error_classes,
 rust_auth_logging_records_a_corrupt_profile_class,
 rust_auth_logging_failure_does_not_block_authentication}`, which read the file and assert the
-command path. **Manual residue:** the desktop failed-login run (`logging-policy.md` §8) was not
-performed; the command-body tests cover the same path against a real file but not the IPC hop.
+command path, and `error::tests::unexpected_classes_cover_control_failures_only`. **Manual residue:**
+the desktop failed-login run (`logging-policy.md` §8) was not performed; the command-body tests
+cover the same path against a real file but not the IPC hop.
 
 ### F-29 — Error strings and debug prints leak paths and identifiers · P3
 
