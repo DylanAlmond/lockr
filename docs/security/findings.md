@@ -15,9 +15,9 @@ Severity follows the map's scheme, not CVSS:
 Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), adversary (`ADV#`),
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
-**State: partial.** Group 1 is complete: G2 has closed F-01–F-04, F-06 and F-07; G1 has closed
-F-12, F-14 and F-30; G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed
-F-15 and F-18; G6 has closed F-10 and F-11; G7 has closed F-17; G8 has closed F-28 and F-29. The
+**State: partial.** G2 has closed F-01–F-04, F-06 and F-07; G1 has closed F-12, F-14 and F-30;
+G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed F-15 and F-18; G6 has
+closed F-10 and F-11; G7 has closed F-17; G8 has closed F-28 and F-29; G9 has closed F-27. The
 remaining groups' findings are pending their sweeps.
 
 ---
@@ -444,7 +444,8 @@ but already has the vault file and can attack it offline, so the control defends
 rather than a determined local DoS. The renderer shows one pre-submit countdown template that drives
 both the label and button, derives its text from the ticking remaining seconds, and clears the
 failure when the route returns to the user list.
-Authentication logging is deliberately not part of this fix; G9 owns it.
+Authentication logging is owned by G9 (F-27) and does not participate in the throttle
+decision.
 **Status:** fixed - `cb5cec2`, review follow-ups `0417228`, `7d75c15` and `61709d4`. Pinned by `rust:login-rate-limit`
 (`login_throttle::tests::{five_failures_lock_then_expire,
 one_failure_after_a_served_lockout_does_not_immediately_relock,
@@ -813,15 +814,37 @@ A1–A5  ← E1  ADV1
 Rule broken: 16.1.1, 16.3.1, 16.3.2, 16.3.4
 ```
 
-There is no log sink. Successful and failed logins, authorisation denials (there is no authorisation
-check to deny, F-12) and unexpected errors are all unrecorded. For a local-first app this is a
-defensible choice, but it is currently an omission rather than a decision — there is no logging
-policy saying so, and no way for a User to see that someone tried their master password.
+There was no log sink. Successful and failed logins, authorisation denials and unexpected errors
+were all unrecorded. For a local-first app this is a defensible choice, but it was an omission
+rather than a decision: no logging policy said so, and a User had no way to see that someone tried
+their master password.
 
-**Evidence:** no `log`/`tracing` dependency; only two ad-hoc prints (`commands.rs:84`,
-`user_manager.rs:59`).
-**Fix:** a minimal local audit log, or a written decision that logging is deliberately absent plus
-the consequence. **Status:** open.
+**Evidence (post-fix):** `src-tauri/src/logging.rs` (the event type, the append writer, 1 MiB
+rotation and the fail-open `record`); `commands.rs` `login_user_impl` (success, verifier failure,
+lockout and unexpected verifier classes), `owned_vault`, `get_item_by_id_impl` and
+`get_all_items_impl` (denials with the active user and vault ids), `with_session` and
+`copy_item_secret_with` (unexpected classes before a generic message masks them),
+`register_user_impl` and `get_users_impl`; `user_manager.rs` `get_users_with_failures` (the
+corrupt-profile count); `lib.rs` construction. *Pre-fix evidence:* no `log`/`tracing` dependency
+and no sink; two ad-hoc prints (`commands.rs:84`, `user_manager.rs:59`).
+**Fix:** `auth.log` in the app data directory records `login_success`, `login_failure`,
+`login_lockout`, `denied user=… vault=…` and `error class=…`, one RFC 3339-stamped line each,
+ids and classes only. The event type has no field that can carry free text, a payload or a secret
+value. Rotation at 1 MiB keeps `auth.log` and `auth.log.1`; the file is mode 0600 on Unix and
+inherits the per-user app data ACL on Windows. Writing is fail-open, so an unwritable or full disk
+never changes an authentication or authorisation decision; the decisions themselves remain
+fail-closed. Location, format, retention, access and the explicit non-claims - no tamper evidence,
+no off-host copy, a pointer to the local wall clock - are in `logging-policy.md`.
+**Status:** fixed — `184181e`. Pinned by `rust:auth-logging`
+(`src-tauri/tests/compliance_auth.rs`: one line per event with the documented ids/classes,
+rotation to `auth.log.1` at the bound with one retained generation, and an unwritable sink that is
+swallowed) plus in-module `commands::tests::{rust_auth_logging_records_login_success_and_failure,
+rust_auth_logging_records_a_lockout, rust_auth_logging_records_authorization_denials,
+rust_auth_logging_records_unexpected_error_classes,
+rust_auth_logging_records_a_corrupt_profile_class,
+rust_auth_logging_failure_does_not_block_authentication}`, which read the file and assert the
+command path. **Manual residue:** the desktop failed-login run (`logging-policy.md` §8) was not
+performed; the command-body tests cover the same path against a real file but not the IPC hop.
 
 ### F-29 — Error strings and debug prints leak paths and identifiers · P3
 
@@ -856,7 +879,8 @@ pins the UUID parser boundary, and the session-expiry wire string keeps the rend
 
 ### Controls that held
 
-- No secret is logged: there is no log sink, and the two prints carry an id and a path, not a value.
+- No secret is logged: the security log records ids and class names only, and the renderer's
+  `console.*` call sites stay on the `static:source-logs` allowlist.
 - `logout` zeroizes the cached password and key, and `delete_user` does the same before removing the
   profile.
 - The migration path does take a backup before rewriting (`vault_manager.rs:248`).
@@ -865,15 +889,15 @@ pins the UUID parser boundary, and the session-expiry wire string keeps the rend
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **41 met, 37 fixed, 12 partial,
-9 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
+All seven sweep groups are recorded. Totals across 106 rows: **45 met, 37 fixed, 12 partial,
+5 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
 (F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
 F-21 (upload limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18
 (master-password policy). G6 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains
 secrets); G7 closed F-17 (unbounded IPC strings); G8 closed F-28 (atomic vault writes) and F-29
-(coded, generic error surface). Rows 2.3.2 and 2.4.1 remain partial because the wider validation
-rules and registration/strength monitoring are follow-up work.
+(coded, generic error surface); G9 closed F-27 (the local security log). Rows 2.3.2 and 2.4.1 remain
+partial because the wider validation rules and registration/strength monitoring are follow-up work.
 
 Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is
