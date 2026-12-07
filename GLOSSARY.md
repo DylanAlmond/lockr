@@ -39,6 +39,10 @@ The version stamp on a vault's on-disk format (`schema_version`). It tells the a
 
 The copy of a vault's encrypted file written immediately before a schema migration persists. Named `<vault_id>.vault.OLD`, sitting beside the vault file. It is the rollback path for a migration: the app itself never reads, rewrites, or deletes it — restoring it manually rolls the vault back.
 
+## Vault Temp File
+
+The transient sibling a save writes before the live vault is replaced: `<vault_id>.vault.tmp`. The save writes and flushes the temp file, then renames it over the live file, so a crash or full disk before the rename leaves the previous vault intact. A failed save removes it best-effort; an orphan left by a hard kill is overwritten by the next save. It is never read as a vault and is not a recovery path.
+
 ## Vault Tombstone
 
 The file a deleted vault is renamed to: `<vault_id>.vault.deleted`, beside the live vault file. Deletion never unlinks the encrypted file; the tombstone is the recovery path. The app never lists or reads tombstones and never overwrites an existing one. See ADR-0002.

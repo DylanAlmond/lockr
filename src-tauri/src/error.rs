@@ -33,40 +33,41 @@ pub enum VaultError {
 }
 
 impl VaultError {
-    /// Stable, machine-readable code for the renderer.
-    pub fn code(&self) -> &'static str {
+    /// Stable code and UI-safe message for one variant. Keeping them in one
+    /// match means a new variant cannot acquire a code without a message (or
+    /// vice versa).
+    fn parts(&self) -> (&'static str, &str) {
         match self {
-            VaultError::NotFound(_) => "vault_not_found",
-            VaultError::ItemNotFound(_) => "item_not_found",
-            VaultError::UserNotFound(_) => "user_not_found",
-            VaultError::AuthenticationFailed => "authentication_failed",
-            VaultError::VaultLocked => "vault_locked",
-            VaultError::SessionExpired => "session_expired",
-            VaultError::Encryption(_) => "encryption_failed",
-            VaultError::Decryption(_) => "decryption_failed",
-            VaultError::Io(_) => "io_error",
-            VaultError::Serialization(_) => "serialization_error",
-            VaultError::Validation(_) => "validation_error",
+            VaultError::NotFound(_) => ("vault_not_found", "Vault not found"),
+            VaultError::ItemNotFound(_) => ("item_not_found", "Item not found"),
+            VaultError::UserNotFound(_) => ("user_not_found", "User not found"),
+            VaultError::AuthenticationFailed => {
+                ("authentication_failed", "Wrong master password")
+            }
+            VaultError::VaultLocked => ("vault_locked", "Vault is locked"),
+            VaultError::SessionExpired => ("session_expired", "session expired"),
+            VaultError::Encryption(_) => ("encryption_failed", "Could not encrypt data"),
+            VaultError::Decryption(_) => ("decryption_failed", "Could not decrypt data"),
+            VaultError::Io(_) => ("io_error", "A filesystem error occurred"),
+            VaultError::Serialization(_) => {
+                ("serialization_error", "Stored data could not be read")
+            }
+            // Validation text is written for the User. It may name a field key
+            // but never a secret value; the caller-supplied value is bounded
+            // before any message is built (G7).
+            VaultError::Validation(message) => ("validation_error", message.as_str()),
         }
     }
 
+    /// Stable, machine-readable code for the renderer.
+    pub fn code(&self) -> &'static str {
+        self.parts().0
+    }
+
     /// The UI-safe message. Variant detail is deliberately not interpolated;
-    /// validation text is the one exception because it is written for the User
-    /// and names a field, never a value.
+    /// validation text is the one exception because it is written for the User.
     pub fn message(&self) -> &str {
-        match self {
-            VaultError::NotFound(_) => "Vault not found",
-            VaultError::ItemNotFound(_) => "Item not found",
-            VaultError::UserNotFound(_) => "User not found",
-            VaultError::AuthenticationFailed => "Wrong master password",
-            VaultError::VaultLocked => "Vault is locked",
-            VaultError::SessionExpired => "session expired",
-            VaultError::Encryption(_) => "Could not encrypt data",
-            VaultError::Decryption(_) => "Could not decrypt data",
-            VaultError::Io(_) => "A filesystem error occurred",
-            VaultError::Serialization(_) => "Stored data could not be read",
-            VaultError::Validation(message) => message,
-        }
+        self.parts().1
     }
 }
 
