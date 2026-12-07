@@ -115,7 +115,7 @@ control.
 | `rust:profile-switch-lock` | `login_user` / `register_user` for a second User | prior vaults locked, cached password/key cleared, only the new User's vaults unlocked |
 | `rust:session-termination` | `get_item_secret` after the real logout, idle expiry, absolute expiry and the background monitor | rejected with `session expired`; the monitor tears down without a command; an expired session cannot be refreshed; a backwards wall clock cannot extend it |
 | `rust:uuid-traversal` | ids like `../x`, `..%2f`, non-UUID | rejected before any path use |
-| `rust:atomic-write` | save interrupted between write and rename | original file intact (after F-28) |
+| `rust:atomic-write` | save interrupted after the synced temp file and before the rename | the live file is byte-identical, the vault stays dirty, the temp is removed, and the original still decrypts unchanged (F-28) |
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
 | `rust:crypto-attrs` | Argon2 params and AEAD mode | Argon2id, m=64 MiB, t=3, p=4; AES-256-GCM |
 | `rust:format-version` | a saved vault | carries `schema_version` |
@@ -124,7 +124,7 @@ control.
 | `rust:no-rotation` | `User` shape | no expiry field |
 | `rust:login-rate-limit` | repeated failures against any profile | five failures within a 15-minute window lock every profile for 5 minutes; a served lockout resets the count so one later typo does not re-lock, while five fresh failures do at the next level; a quiet period resets the count; the escalation level decays after 24 h; a failure against one profile locks the others too; a legacy per-User state file is merged into the single entry; the lockout persists across a fresh manager instance; the deadline unlocks; the cap is bounded; a locked installation's verifier is never called (F-15) |
 | `rust:auth-logging` | success, failure, denial | one record each (after F-27) |
-| `rust:error-messages` | serialized `VaultError::Io` | contains no filesystem path (after F-29) |
+| `rust:error-messages` | Display/Serialize of every `VaultError`, including `Io` and serde | a `<code>: <generic message>` string with no filesystem path, OS text, serde line/column or identifier; the detail remains in `Debug` and `source()` (F-29) |
 | `rust:update-allowlist` | `update_item` with an id/timestamp argument | not accepted |
 | `rust:command-bounds` | strings and ids at and beyond the per-field maximum | every text field class accepts the limit and rejects one UTF-16 unit over it; UUID arguments are bounded before parsing; the existing icon byte limit is bracketed by a valid-shaped value under and over it (G3 owns the format/decode rules); the renderer `src/util/limits.ts` constants match `validation.rs` (F-17) |
 | `rust:icon-scheme` | stored icon values | only decodable PNG/WebP data URLs or app-relative paths accepted; schemes, remote hosts, protocol-relative URLs, UNC paths, malformed base64 and non-image payloads rejected |
@@ -194,7 +194,7 @@ run, so the gap is visible rather than silently skipped.
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
 | Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:command-validation` | `static:command-scope` (G11); `static:deps-audit` (G10) |
-| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds` | `rust:atomic-write`, `rust:error-messages` (G8); `rust:auth-logging` (G9) |
+| Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds`, `rust:atomic-write`, `rust:error-messages` | `rust:auth-logging` (G9) |
 | Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle`, `renderer:input-limits` | — |
 
 G2 enabled its six static checks and added `static:sourcemap-config` and
@@ -209,6 +209,14 @@ gap. `rust:crypto-attrs` is a source pin of the audited parameters, not cryptana
 G7 enabled `rust:command-bounds`: `src-tauri/tests/compliance_bounds.rs` checks every field class at
 its maximum and one UTF-16 unit over it, compares `src/util/limits.ts` against `validation.rs`, and
 the manager-level tests prove an oversize payload is rejected before any write.
+G8 enabled `rust:atomic-write` and `rust:error-messages`.  `rust:error-messages` lives in
+`src-tauri/tests/compliance_error_messages.rs` and pins the coded, generic Display/Serialize for the
+IO, serde and identifier variants while proving `Debug`/`source()` retain the detail.
+`rust:atomic-write` lives in-module in `src-tauri/src/vault_manager.rs` because `save_vault` is
+private and needs manager state: a test hook injects a failure after the synced temp file and before
+the rename, then asserts the live file is unchanged, the vault stays dirty, the temp is removed, and
+the original still decrypts. The hook covers the dangerous window; a real crash or power-loss run was
+not performed.
 
 G1's command-body checks (`rust:ownership`, `rust:uuid-traversal`, the F-14 tombstone tests) are
 in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: the

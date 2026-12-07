@@ -57,13 +57,14 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 41 met, 35 fixed, 13 partial, 10 deviated, 6 not applicable, 1
+Across **106 checklist rows**: 41 met, 37 fixed, 12 partial, 9 deviated, 6 not applicable, 1
 unobservable (installer signing, which needs a signed release artefact). G2 has closed the six
 Group 1 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 has closed F-09 (stored icon
 values) and F-21 (upload limits). G4 has closed F-13 (profile switch), F-19 (session timeouts) and
 F-20 (auth policy). G5 has closed F-15 (login throttling) and F-18 (master-password policy). G6 has
 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains secrets). G7 has closed F-17
-(unbounded strings crossing IPC).
+(unbounded strings crossing IPC). G8 has closed F-28 (non-atomic vault writes) and F-29 (raw error
+detail over IPC).
 
 The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
 CVSS:
@@ -72,8 +73,8 @@ CVSS:
 |---|---|---|
 | **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (fixed in G1) |
 | **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09 (fixed in G3), F-12 (fixed in G1), F-30 (fixed in G1) |
-| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10 (fixed in G6), F-11 (fixed in G6), F-13 (fixed in G4), F-15 (fixed in G5), F-18 (fixed in G5), F-19 (fixed in G4), F-28 |
-| **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17 (fixed in G7), F-20–F-27 (F-20 fixed in G4, F-21 fixed in G3), F-29 |
+| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10 (fixed in G6), F-11 (fixed in G6), F-13 (fixed in G4), F-15 (fixed in G5), F-18 (fixed in G5), F-19 (fixed in G4), F-28 (fixed in G8) |
+| **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17 (fixed in G7), F-20–F-27 (F-20 fixed in G4, F-21 fixed in G3), F-29 (fixed in G8) |
 
 The four that mattered most at audit close:
 
@@ -123,6 +124,14 @@ still holds the copied value, and logout clears a still-matching value immediate
 still cannot zeroize a JavaScript string; this bounds reachability, not memory residency (R-S7). See
 `secret-lifetime.md`. The real-window and OS-clipboard manual steps in that document were **not** run
 in this environment; the predicates are covered by fake-timer and fake-clipboard tests.
+
+**Durability and error surface:** a vault save now writes a sibling temp file, flushes it and renames
+it over the live file, so a crash, power loss or full disk before the rename leaves the previous vault
+intact. The test suite injects a failure in that window and proves the original still decrypts. Errors
+crossing IPC carry a stable code and a generic message; raw filesystem paths, serde line/column detail
+and identifiers stay in Rust `Debug` and the error source chain. The ad-hoc prints are gone. The
+failure-injection test automates the save window; a real crash/power-loss run was not performed. See
+`findings.md` F-28/F-29.
 
 Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
 
@@ -183,3 +192,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-06 | `8b399ee` | G7 review follow-up: bounded id arguments, pre-teardown profile-name rejection, character-count minimum preserved, confirmation/expiry input fixes, icon/id boundary tests; totals unchanged |
 | 2026-12-06 | `177820e` | G7 test follow-up: command-bounds matrix consolidated into the integration suite and the pre-teardown oversize-registration rejection pinned; totals unchanged |
 | 2026-12-06 | `c9f3bb2` | G7 test follow-up: matrix split by field class, icon byte limit bracketed by a valid-shaped payload, and `renderer:input-limits` added for representative form controls; totals unchanged |
+| 2026-12-07 | `6bfd32c` | G8: F-28 and F-29 fixed; atomic temp+fsync+rename save with an injected pre-rename failure, coded generic Display/Serialize with detail retained in `Debug`, ad-hoc prints removed; totals 41 met, 37 fixed, 12 partial, 9 deviated, 6 n/a, 1 unobservable |
