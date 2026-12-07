@@ -115,7 +115,7 @@ control.
 | `rust:profile-switch-lock` | `login_user` / `register_user` for a second User | prior vaults locked, cached password/key cleared, only the new User's vaults unlocked |
 | `rust:session-termination` | `get_item_secret` after the real logout, idle expiry, absolute expiry and the background monitor | rejected with `session expired`; the monitor tears down without a command; an expired session cannot be refreshed; a backwards wall clock cannot extend it |
 | `rust:uuid-traversal` | ids like `../x`, `..%2f`, non-UUID | rejected before any path use |
-| `rust:atomic-write` | save interrupted after the synced temp file and before the rename | the live file is byte-identical, the vault stays dirty, the temp is removed, and the original still decrypts unchanged (F-28) |
+| `rust:atomic-write` | save interrupted before the temp can be written, or after it is synced and before the rename | the live file is byte-identical, the vault stays dirty, the temp is removed, and the original still decrypts unchanged (F-28) |
 | `rust:serde-targets` | malformed vault JSON | rejected with a typed error |
 | `rust:crypto-attrs` | Argon2 params and AEAD mode | Argon2id, m=64 MiB, t=3, p=4; AES-256-GCM |
 | `rust:format-version` | a saved vault | carries `schema_version` |
@@ -213,10 +213,12 @@ G8 enabled `rust:atomic-write` and `rust:error-messages`.  `rust:error-messages`
 `src-tauri/tests/compliance_error_messages.rs` and pins the coded, generic Display/Serialize for the
 IO, serde and identifier variants while proving `Debug`/`source()` retain the detail.
 `rust:atomic-write` lives in-module in `src-tauri/src/vault_manager.rs` because `save_vault` is
-private and needs manager state: a test hook injects a failure after the synced temp file and before
-the rename, then asserts the live file is unchanged, the vault stays dirty, the temp is removed, and
-the original still decrypts. The hook covers the dangerous window; a real crash or power-loss run was
-not performed.
+private and needs manager state: one test makes the temp path unusable so creation fails, and one
+injects a failure after the synced temp file and before the rename. Both assert the live file is
+unchanged, the vault stays dirty, the temp is removed, and the original still decrypts. The two stages
+cover the write window and the pre-rename window; a real crash or power-loss run was not performed.
+The review follow-up added the temp-create case and mapped the UUID parser's character/offset detail
+to a generic validation error.
 
 G1's command-body checks (`rust:ownership`, `rust:uuid-traversal`, the F-14 tombstone tests) are
 in-module in `src-tauri/src/commands.rs` and `src-tauri/src/vault_manager.rs`: the

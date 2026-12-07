@@ -129,9 +129,9 @@ in this environment; the predicates are covered by fake-timer and fake-clipboard
 it over the live file, so a crash, power loss or full disk before the rename leaves the previous vault
 intact. The test suite injects a failure in that window and proves the original still decrypts. Errors
 crossing IPC carry a stable code and a generic message; raw filesystem paths, serde line/column detail
-and identifiers stay in Rust `Debug` and the error source chain. The ad-hoc prints are gone. The
-failure-injection test automates the save window; a real crash/power-loss run was not performed. See
-`findings.md` F-28/F-29.
+and object identifiers (vault, item and user ids) stay in Rust `Debug` and the error source chain. The
+ad-hoc prints are gone. The failure-injection test automates the save window; a real crash/power-loss
+run was not performed. See `findings.md` F-28/F-29.
 
 Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
 
@@ -193,3 +193,4 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-06 | `177820e` | G7 test follow-up: command-bounds matrix consolidated into the integration suite and the pre-teardown oversize-registration rejection pinned; totals unchanged |
 | 2026-12-06 | `c9f3bb2` | G7 test follow-up: matrix split by field class, icon byte limit bracketed by a valid-shaped payload, and `renderer:input-limits` added for representative form controls; totals unchanged |
 | 2026-12-07 | `6bfd32c` | G8: F-28 and F-29 fixed; atomic temp+fsync+rename save with an injected pre-rename failure, coded generic Display/Serialize with detail retained in `Debug`, ad-hoc prints removed; totals 41 met, 37 fixed, 12 partial, 9 deviated, 6 n/a, 1 unobservable |
+| 2026-12-07 | `5d0735b` | G8 review follow-up: one code/message match, test-only save hook, second temp-create failure test, coded UUID-parser and missing-credential errors, unused `thiserror` removed, temp file documented; totals unchanged |
