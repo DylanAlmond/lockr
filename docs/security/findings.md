@@ -176,7 +176,7 @@ inventory of permitted destinations, so the claim cannot be checked against a do
 bundle's only external host literals are `www.w3.org` (SVG namespace) and `vuejs.org` (Vue error
 text); neither is a request. *Pre-fix evidence:* `README.md:23`; bundle host scan
 (`research/bundle-and-dependencies.md` §1).
-**Fix:** add the egress allowlist to the security-level document. **Status:** fixed — G12. Pinned by
+**Fix:** add the egress allowlist to the security-level document. **Status:** fixed — `6f9917a`. Pinned by
 `static:csp`, `static:csp-dev`, `static:bundle-external-hosts`, `static:source-url-attrs`,
 `static:source-navigation` and `static:capabilities-opener`; the document itself is a
 `manual:document review` row (13.1.1).
@@ -505,7 +505,7 @@ F-14 were not obvious.
 `src-tauri/src/validation.rs`; `src-tauri/src/models.rs` (`allowed_secret_keys`). *Pre-fix
 evidence:* no validation or authorisation document in `docs/`.
 **Fix:** command→caller matrix and per-command validation rules, including the ACL and the G7 limits.
-**Status:** fixed — G12. Pinned by `manual:document review (command matrix)` plus the code checks
+**Status:** fixed — `6f9917a`. Pinned by `manual:document review (command matrix)` plus the code checks
 `rust:ownership`, `static:command-validation`, `rust:command-bounds` and `static:command-scope`.
 
 ### F-17 — No length bounds on strings crossing IPC · P3
@@ -709,7 +709,7 @@ parameters, storage, file formats, envelope choice and the no-algorithm-identifi
 `src-tauri/src/crypto.rs:43-57,95`; `vault_manager.rs` save/load; `user_manager.rs` register/login;
 `ADR-0001`. *Pre-fix evidence:* primitives existed only in `crypto.rs`; ADR-0001 covered versioning,
 not an inventory.
-**Fix:** a crypto inventory, including the envelope choice. **Status:** fixed — G12. Pinned by
+**Fix:** a crypto inventory, including the envelope choice. **Status:** fixed — `6f9917a`. Pinned by
 `rust:crypto-attrs` (`src-tauri/tests/compliance_crypto.rs`), `rust:format-version`,
 `static:deps-crypto`, `crypto::tests::test_fresh_nonce_each_encryption` and the document review
 (11.1.2/11.2.2 are `manual:document review (crypto inventory)` rows).
@@ -731,7 +731,7 @@ IPC exposure, masking/display, logging, retention on lock/teardown and integrity
 `threat-model.md` §2 (asset classification); `secret-lifetime.md` §1; `logging-policy.md`.
 *Pre-fix evidence:* tiers were classified, but handling rules were spread across documents and
 incomplete.
-**Fix:** a per-tier protection table alongside the asset classification. **Status:** fixed — G12.
+**Fix:** a per-tier protection table alongside the asset classification. **Status:** fixed — `6f9917a`.
 Pinned by `manual:document review (threat-model.md §2.1)` plus `rust:secret-surface`,
 `rust:auth-logging` and `renderer:never-hold`.
 
