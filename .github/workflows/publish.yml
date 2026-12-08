@@ -31,6 +31,11 @@ jobs:
         with:
           node-version: lts/*
 
+      - name: Corepack
+        run: |
+          corepack enable
+          corepack prepare yarn@4.18.1 --activate
+
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -55,6 +60,7 @@ jobs:
           releaseBody: "See the assets to download this version and install."
           releaseDraft: true
           prerelease: false
+          tauriScript: corepack yarn tauri
           args: ${{ matrix.args }}
 
       - name: Generate SBOM
