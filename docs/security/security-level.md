@@ -232,8 +232,8 @@ vault. There is no second factor to stop it.
   removal are pinned by static config/source checks and were exercised on a desktop build on
   2026-12-08: dev load/HMR/`invoke`/CSP-clean console, release load/font/icons, devtools absence,
   `Object.isFrozen`, `fetch` blocking, remote icon blocking, opener rejection and drag-region
-  double-click maximize. The response headers (T-16) were not observed on a running webview, so that
-  narrow point remains unverified.
+  double-click maximize, plus the four response headers on the custom-protocol document. T-16 is
+  runtime checked.
 - **Manual runtime runs passed.** The real desktop login-throttle, idle/absolute expiry,
   reveal/blur, OS-clipboard, oversize-invoke, failed-login logging, crash/power-loss,
   release-devtools and installer-payload checks in `compliance-tests.md` §6 were run on 2026-12-08
@@ -282,5 +282,5 @@ does not lead to a row, the claim is wrong and should be removed. The supporting
 | 2026-12-08 | `586fdea` | G11: F-05 fixed; `COMMANDS` feeds `AppManifest::commands`, the capability grants the matching 35 `allow-*` permissions and `static:command-scope` pins all three lists; T-05 fixed; totals 35 met, 51 fixed, 9 partial, 4 deviated, 6 n/a, 1 unobservable |
 | 2026-12-08 | `15ccb22` | G11 review follow-up: handler parsing strips comments, the core-permission check reuses the parity helper, comments say bare `allow-*`, the maintenance rule includes the matrix, and runtime enforcement is labelled a framework citation; no status change |
 | 2026-12-08 | `6f9917a` | G12: F-08, F-16, F-22 and F-23 fixed; egress allowlist (§4.1), `command-matrix.md`, `crypto-inventory.md` and `threat-model.md` §2.1 written; every finding now fixed; totals 35 met, 58 fixed, 4 partial, 3 deviated, 6 n/a, 0 unchecked. Documentation-only change; code head remains `15ccb22` |
-| 2026-12-08 | manual | G12 manual verification by the driving dev: baseline §9.1–§9.3/§9.5–§9.9, denied invoke, reveal/clipboard, oversize invoke, login throttle, session expiry, crash/power-loss save, devtools and installer payload all passed; T-15 code signing remains deviated; totals 38 met, 58 fixed, 1 partial, 3 deviated, 6 n/a, 0 unchecked | |
+| 2026-12-08 | manual | G12 manual verification by the driving dev: baseline §9.1–§9.3/§9.5–§9.9, denied invoke, reveal/clipboard, oversize invoke, login throttle, session expiry, crash/power-loss save, devtools, installer payload and the custom-protocol response headers (T-16) all passed; T-15 code signing remains deviated; totals 38 met, 58 fixed, 1 partial, 3 deviated, 6 n/a, 0 unchecked | |
 | 2026-12-08 | `572fd8b` | Release version bumped to 1.3.0; the assessed tree is unchanged after `15ccb22` and the 1.3.0 version bump. G12 close-out remains docs-only |
