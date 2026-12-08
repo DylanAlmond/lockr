@@ -5,9 +5,10 @@ guards inside the command body. It is not the final validation matrix: G12 expan
 column into per-field rules from `input-limits.md` and the command bodies.
 
 The allowlist lives in `src-tauri/build.rs` (`COMMANDS`) and is granted to the `default` capability
-for the `main` window as `allow-*` permissions. Tauri denies any application command that is not in
-the capability once the app manifest is present. `static:command-scope` asserts that `COMMANDS`,
-`generate_handler!` and `capabilities/default.json` agree.
+for the `main` window as `allow-*` permissions. Tauri 2.11's ACL runtime is the enforcement point
+once the app manifest is present (framework citation; the manual denied invoke was not performed,
+see `compliance-tests.md` §6). `static:command-scope` asserts that `COMMANDS`, `generate_handler!`
+and `capabilities/default.json` agree.
 
 ## Pre-login commands
 
@@ -67,11 +68,12 @@ authentication commands own their throttle and teardown rules.
 
 ## Maintenance rule
 
-Adding, removing or renaming a command is a three-file change:
+Adding, removing or renaming a command is a four-file change:
 
 1. `src-tauri/src/lib.rs` — `generate_handler!`.
 2. `src-tauri/build.rs` — `COMMANDS`.
 3. `src-tauri/capabilities/default.json` — the matching `allow-*` entry.
+4. `docs/security/command-matrix.md` — the command row and its guards.
 
-Then run `yarn test:compliance`. `static:command-scope` fails if the three lists disagree, so a
-forgotten entry is a red build rather than a silent all-to-all surface.
+Then run `yarn test:compliance`. `static:command-scope` fails if the three code lists disagree, so
+a forgotten entry is a red compliance run rather than a silent all-to-all surface.

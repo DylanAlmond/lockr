@@ -14,7 +14,12 @@ const EXPECTED_PERMISSIONS = new Set([
 function commandsFromHandler(lib) {
   const block = lib.match(/generate_handler!\s*\[([\s\S]*?)\]/);
   assert(block, 'lib.rs has no generate_handler! block');
-  return [...block[1].matchAll(/commands::([A-Za-z0-9_]+)/g)].map((match) => match[1]);
+
+  return block[1]
+    .split(',')
+    .map((entry) => entry.replace(/\/\/.*$/gm, '').trim())
+    .filter(Boolean)
+    .map((entry) => entry.split('::').pop().trim());
 }
 
 function commandsFromBuild(build) {
@@ -32,11 +37,15 @@ function commandsFromCapability(capability) {
   );
 }
 
+function assertUnique(label, values) {
+  assert(new Set(values).size === values.length, `${label} lists a duplicate`);
+}
+
 function assertParity(label, actual, expected) {
   const actualSet = new Set(actual);
   const expectedSet = new Set(expected);
-  const missing = [...expectedSet].filter((command) => !actualSet.has(command));
-  const extra = [...actualSet].filter((command) => !expectedSet.has(command));
+  const missing = [...expectedSet].filter((value) => !actualSet.has(value));
+  const extra = [...actualSet].filter((value) => !expectedSet.has(value));
 
   assert(
     missing.length === 0 && extra.length === 0,
@@ -52,21 +61,12 @@ export const checks = [
     run() {
       const capability = readJson('src-tauri/capabilities/default.json');
       const permissions = capability.permissions ?? [];
-      assert(
-        new Set(permissions).size === permissions.length,
-        'capability lists a duplicate permission'
-      );
+      assertUnique('the capability', permissions);
 
-      const actual = new Set(
-        permissions.filter((permission) => permission.startsWith('core:'))
+      const corePermissions = permissions.filter((permission) =>
+        permission.startsWith('core:')
       );
-      const missing = [...EXPECTED_PERMISSIONS].filter((permission) => !actual.has(permission));
-      const extra = [...actual].filter((permission) => !EXPECTED_PERMISSIONS.has(permission));
-
-      assert(
-        missing.length === 0 && extra.length === 0,
-        `core capability set differs; missing=[${missing.join(', ')}] extra=[${extra.join(', ')}]`
-      );
+      assertParity('core capability set', corePermissions, EXPECTED_PERMISSIONS);
 
       const malformed = permissions.filter(
         (permission) =>
@@ -136,18 +136,9 @@ export const checks = [
       const capabilityCommands = commandsFromCapability(capability);
 
       assert(buildCommands.length > 0, 'the build command allowlist is empty');
-      assert(
-        new Set(buildCommands).size === buildCommands.length,
-        'build.rs lists a duplicate command'
-      );
-      assert(
-        new Set(handlerCommands).size === handlerCommands.length,
-        'generate_handler! lists a duplicate command'
-      );
-      assert(
-        new Set(capabilityCommands).size === capabilityCommands.length,
-        'the capability lists a duplicate app command permission'
-      );
+      assertUnique('build.rs COMMANDS', buildCommands);
+      assertUnique('generate_handler!', handlerCommands);
+      assertUnique('the capability app command set', capabilityCommands);
 
       assertParity('build.rs COMMANDS vs generate_handler!', buildCommands, handlerCommands);
       assertParity('capability allow-* vs COMMANDS', capabilityCommands, buildCommands);

@@ -34,7 +34,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | Field | Value |
 |---|---|
 | Commit | `586fdea` app code (G11 head; base `security/staged-remediation`) |
-| Date | 2026-12-07 |
+| Date | 2026-12-08 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
 | Automated checks | run and passing: `yarn test:compliance` (30 active static checks; no static check pending), `cargo test` (128 lib + 29 integration), `yarn test` (14 files, 63), `cargo audit` (0 vulnerabilities, 9 warnings) |

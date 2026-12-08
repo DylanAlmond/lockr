@@ -1,10 +1,11 @@
 /// The application command allowlist (F-05).
 ///
-/// Tauri 2.11 enforces the ACL for application commands once this manifest is
-/// present: a command that is not granted by a capability's `app:allow-*`
-/// permission is denied before it reaches the handler. Keep this list in sync
-/// with `generate_handler!` in `src/lib.rs`; `static:command-scope` fails the
-/// build if the two disagree.
+/// Tauri 2.11's ACL runtime is the enforcement point once this manifest is
+/// present: a command not granted by a capability's `allow-*` permission is
+/// denied before it reaches the handler (framework citation; the manual denied
+/// invoke was not performed). Keep this list in sync with `generate_handler!`
+/// in `src/lib.rs`; `static:command-scope` fails `yarn test:compliance` if the
+/// lists disagree.
 const COMMANDS: &[&str] = &[
     // User
     "get_users",
