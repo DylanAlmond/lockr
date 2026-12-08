@@ -63,6 +63,24 @@ The answer to "what ships": the two committed lockfiles plus the generated **SBO
 
 The maximum time between an advisory being published or first reported by CI and the affected component being patched, upgraded or removed. Critical and high: 7 days; moderate: 30 days; low: 90 days. A direct-dependency advisory fails `yarn npm audit`; a RustSec vulnerability fails `cargo audit`. Warnings without an advisory are reviewed but do not fail the gate. See `docs/security/supply-chain.md` §4.
 
+## Capability
+
+A Tauri ACL file that grants permissions to a window or webview. Lockr has one `default`
+capability for the `main` window; it holds eight core permissions (event, app version and six
+window permissions) plus the `allow-*` entries for the application commands. Permissions with the
+`core:` prefix come from Tauri; a bare `allow-*` entry is an application command permission. See
+`src-tauri/capabilities/default.json`.
+
+## Command Allowlist
+
+The application command set declared in `const COMMANDS` in `src-tauri/build.rs` and passed to
+`AppManifest::commands`. Each entry generates an `allow-<kebab-case-command>` permission, which the
+`default` capability grants. Tauri 2.11's ACL runtime is the enforcement point once the manifest
+exists; the manual denied invoke was not performed, so this is a framework citation rather than an
+observed run (`compliance-tests.md` §6). The list must match `generate_handler!` and the capability
+exactly; `static:command-scope` fails otherwise. The G12 matrix seed is
+`docs/security/command-matrix.md`.
+
 ## Safe View Pattern
 
 The rule that secrets never leave the backend except through an explicit per-field fetch:
