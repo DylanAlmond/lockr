@@ -78,7 +78,7 @@ The application command set declared in `const COMMANDS` in `src-tauri/build.rs`
 `default` capability grants. Tauri 2.11's ACL runtime is the enforcement point once the manifest
 exists; the manual denied invoke was not performed, so this is a framework citation rather than an
 observed run (`compliance-tests.md` §6). The list must match `generate_handler!` and the capability
-exactly; `static:command-scope` fails otherwise. The G12 matrix seed is
+exactly; `static:command-scope` fails otherwise. The command→caller matrix is
 `docs/security/command-matrix.md`.
 
 ## Safe View Pattern

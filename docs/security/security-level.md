@@ -182,6 +182,10 @@ No other destination is permitted. In particular the shipped app has:
   `safeIconUrl`, and there is no `:href`, form action or `window.open`;
 - no source map, fixture or token in the bundle.
 
+**Absence search (E0):** `rg -n 'fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon' src/` →
+0 hits; `rg -n 'window\.open|:href|:action|formaction' src/` → 0 hits, the second also pinned by
+`static:source-navigation`.
+
 The bundle's only external host **literals** are `www.w3.org` (the SVG namespace on bundled assets)
 and `vuejs.org` (Vue error text). Neither is fetched; `static:bundle-external-hosts` allowlists the
 strings, not a request.
@@ -193,7 +197,7 @@ link or `opener` call invalidates this table and the threat model's §10 list.
 
 Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
 
-### 6.3.3 in plain words
+### 4.2 Single factor (6.3.3) in plain words
 
 Lockr's only factor is the master password. The 32-byte secret key is stored encrypted under that
 password, so it adds work to an offline attack but is not independent possession. OS login does not
@@ -236,8 +240,9 @@ vault. There is no second factor to stop it.
 Each claim cites a checklist row; each row names its evidence, automated where possible. The
 checklist is re-runnable: run it against a commit and the diff shows what changed. If a claim here
 does not lead to a row, the claim is wrong and should be removed. The supporting inventories are
-`command-matrix.md` (§4 command/ACL rules), `crypto-inventory.md` (§4 crypto claim), `threat-model.md`
-§2.1 (tier requirements), `input-limits.md` (field maxima) and §4.1 above (egress).
+`command-matrix.md` (§2 enforcement layers, §2.1 ACL, §4–§5 commands), `crypto-inventory.md`
+(§4 crypto claim), `threat-model.md` §2.1 (tier requirements), `input-limits.md` (field maxima) and
+§4.1 above (egress).
 
 ## 7. Change log
 

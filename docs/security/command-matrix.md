@@ -158,4 +158,5 @@ Adding, removing or renaming a command is a four-file change:
 Then run `yarn test:compliance`. `static:command-scope` fails if the three code lists disagree, so a
 forgotten entry is a red compliance run rather than a silent all-to-all surface. A new command that
 takes a string or an id must also add its bound to `validation.rs`, `input-limits.md` and, for a
-form, `src/util/limits.ts`.
+form, `src/util/limits.ts`. A bound change also updates §6 here, because the matrix reproduces the
+authoritative table to stay self-contained.

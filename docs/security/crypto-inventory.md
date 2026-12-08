@@ -107,7 +107,7 @@ Consequences, stated rather than hidden:
   vault. Lockr 1.2.0 has no password-change command; if one is added it must do both atomically.
 - **A stolen profile plus a stolen vault is enough for an offline attack** once the master password
   is guessed. The secret key raises the work but is not an independent second factor (6.3.3
-  deviation, `security-level.md` §4.1).
+  deviation, `security-level.md` §4.2).
 - **Nonce reuse is avoided by randomness, not a counter.** Each save draws a fresh 96-bit nonce from
   `OsRng`; the same salt is reused with a new nonce. This is the standard random-nonce construction
   for AES-GCM within the 2^32-message safety margin; the vault is written rarely.

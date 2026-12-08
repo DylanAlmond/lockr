@@ -171,8 +171,9 @@ inventory of permitted destinations, so the claim cannot be checked against a do
 
 **Evidence (post-fix):** `docs/security/security-level.md` §4.1 (the egress allowlist);
 `src-tauri/tauri.conf.json` (`connect-src "ipc: http://ipc.localhost"`, `img-src 'self' data:`,
-`font-src 'self'`, and a dev-only loopback HMR policy); zero `fetch(`/`XMLHttpRequest`/`WebSocket`/
-`EventSource`/`sendBeacon` in `src/`; no `http`, `shell`, `fs` or `opener` plugin or capability. The
+`font-src 'self'`, and a dev-only loopback HMR policy); absence search (E0)
+`rg -n 'fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon' src/` → 0 hits; no `http`, `shell`,
+`fs` or `opener` plugin or capability. The
 bundle's only external host literals are `www.w3.org` (SVG namespace) and `vuejs.org` (Vue error
 text); neither is a request. *Pre-fix evidence:* `README.md:23`; bundle host scan
 (`research/bundle-and-dependencies.md` §1).
@@ -649,7 +650,7 @@ semantics, and F-15/F-18 own the code that closes those gaps.
 - **6.2.12 (breached-password check)** — a breach lookup needs a network call, which contradicts the
   local-first premise. Recorded in `security-level.md` §4 as a standing deviation.
 - **6.3.3 (MFA)** — the only factor is the master password; the secret key is encrypted under it and
-  is not independent possession. Recorded in `security-level.md` §4.1.
+  is not independent possession. Recorded in `security-level.md` §4.2.
 
 ### Controls that held
 
