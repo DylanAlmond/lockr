@@ -10,6 +10,11 @@ once the app manifest is present (framework citation; the manual denied invoke w
 see `compliance-tests.md` §6). `static:command-scope` asserts that `COMMANDS`, `generate_handler!`
 and `capabilities/default.json` agree.
 
+**Scope:** Lockr has one `main` window, so that window is granted all 35 commands. The allowlist
+does not reduce the current renderer's reach; it makes the surface explicit and fail-closed for a
+command added without a grant. Narrower per-window surfaces would need new windows or
+capabilities, which are out of scope for G11.
+
 ## Pre-login commands
 
 These are reachable before a User logs in. They return safe views or static policy, and the

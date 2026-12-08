@@ -118,9 +118,13 @@ Tauri 2.11's ACL runtime is the enforcement point once the manifest exists (fram
 **not performed**. *Pre-fix evidence:* `src-tauri/build.rs`; `src-tauri/src/lib.rs:45-80`.
 **Fix:** adopt `AppManifest::commands`, grant each generated permission in the `main` capability,
 and pin the three lists with the static check.
-**Status:** fixed — `586fdea`. Pinned by `static:command-scope`. The manual denied invoke is
-recorded as manual residue in `compliance-tests.md` §6; the parity check and Tauri's ACL authority
-are the automated evidence.
+**Scope of the fix:** Lockr has one `main` window, so that window is granted all 35 commands. The
+allowlist does not reduce today's renderer-to-command blast radius; it makes the surface explicit
+and fail-closed for a command added without a grant. Splitting the renderer into narrower
+windows/capabilities is out of scope for this group.
+**Status:** fixed — `586fdea`, review follow-up `15ccb22`. Pinned by `static:command-scope`. The
+manual denied invoke is recorded as manual residue in `compliance-tests.md` §6; the parity check
+and Tauri's ACL authority are the automated evidence.
 
 ### F-06 — No security headers on protocol responses · P3
 
