@@ -61,3 +61,15 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Generate SBOM
+        if: matrix.platform == 'ubuntu-22.04'
+        run: yarn sbom
+
+      - name: Attach SBOM to the release
+        if: matrix.platform == 'ubuntu-22.04'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp docs/security/sbom.json lockr-sbom.cdx.json
+          gh release upload "lockr-v$(jq -r .version src-tauri/tauri.conf.json)" lockr-sbom.cdx.json --clobber

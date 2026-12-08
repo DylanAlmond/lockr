@@ -1,4 +1,8 @@
-use std::{collections::HashMap, fs::read_dir, path::PathBuf};
+use std::{
+    collections::HashMap,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 use chrono::Utc;
 use uuid::Uuid;
@@ -7,6 +11,8 @@ use zxcvbn::{zxcvbn, Entropy};
 use crate::crypto::{
     decrypt_with_key, derive_master_key, encrypt_with_key, generate_salt, MasterKey, SALT_LEN,
 };
+use crate::icon::{icon_for_write, sanitize_icon};
+use crate::validation;
 use crate::{
     ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemSecrets,
     LegacyVault, NewItemData, SecretInput, SECRET_FIELD_PASSWORD, SafeItem, SafeVault, Vault,
@@ -16,6 +22,25 @@ use crate::{
 /// Normalizes an optional text field: empty strings mean "not set".
 fn normalize(value: Option<String>) -> Option<String> {
     value.filter(|s| !s.is_empty())
+}
+
+/// Drops every unsafe item icon from a vault loaded from disk. Returns whether
+/// anything changed. A changed vault is marked dirty so an autosave/flush path
+/// may persist the cleaned value; a plain lock drops it, and the next unlock
+/// re-derives the same sanitised state from the stored file.
+fn sanitize_vault_icons(vault: &mut Vault) -> bool {
+    let mut changed = false;
+
+    for item in &mut vault.items {
+        let original = item.icon.take();
+        let sanitized = sanitize_icon(original.clone());
+        if sanitized != original {
+            changed = true;
+        }
+        item.icon = sanitized;
+    }
+
+    changed
 }
 
 /// An unlocked vault held in RAM, along with its cached encryption key,
@@ -68,10 +93,21 @@ impl VaultManager {
         self.vaults_dir.join(format!("{}.vault", vault_id))
     }
 
+    /// Sibling temp file used for an atomic replace of the vault file.
+    fn vault_temp_path(&self, vault_id: VaultId) -> PathBuf {
+        self.vaults_dir.join(format!("{}.vault.tmp", vault_id))
+    }
+
     /// Get path to the backup a vault migration writes. Backups are only
     /// ever written at migration time, never on plain unlocks.
     fn vault_backup_path(&self, vault_id: VaultId) -> PathBuf {
         self.vaults_dir.join(format!("{}.vault.OLD", vault_id))
+    }
+
+    /// Get path to a deleted vault's tombstone. Deletion renames the encrypted
+    /// file here; the app never unlinks it (ADR-0002).
+    fn vault_tombstone_path(&self, vault_id: VaultId) -> PathBuf {
+        self.vaults_dir.join(format!("{}.vault.deleted", vault_id))
     }
 
     /// Check if a SPECIFIC vault is unlocked
@@ -98,38 +134,22 @@ impl VaultManager {
         Ok(&mut uv.vault)
     }
 
-    /// Returns a list of existing vault IDs (filenames) without unlocking them
-    pub fn list_vault_ids(&self) -> Result<Vec<String>, VaultError> {
-        let mut ids = Vec::new();
-
-        if !self.vaults_dir.exists() {
-            return Ok(ids);
-        }
-
-        for entry in read_dir(&self.vaults_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-
-            if let Some(extension) = path.extension() {
-                if extension == "vault" {
-                    if let Some(stem) = path.file_stem() {
-                        if let Some(id_str) = stem.to_str() {
-                            ids.push(id_str.to_string());
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(ids)
-    }
-
     /// Returns a list of all currently unlocked vaults
     pub fn get_unlocked_vaults(&self) -> Vec<SafeVault> {
         self.unlocked_vaults
             .values()
             .map(|uv| uv.vault.into_safe())
             .collect()
+    }
+
+    /// The vault currently holding `item_id`, if it is in RAM. The command
+    /// layer uses this to resolve an item's vault before proving ownership;
+    /// it does not itself authorise anything.
+    pub fn item_vault_id(&self, item_id: ItemId) -> Option<VaultId> {
+        self.unlocked_vaults
+            .iter()
+            .find(|(_, uv)| uv.vault.items.iter().any(|item| item.id == item_id))
+            .map(|(vault_id, _)| *vault_id)
     }
 
     /// Create a new vault, derive master key (Argon2id — expensive),
@@ -141,6 +161,10 @@ impl VaultManager {
         master_password: &str,
         secret_key: &[u8],
     ) -> Result<Vault, VaultError> {
+        // F-17: reject an oversize name/colour before creating a file or
+        // deriving a key. No partial write can follow the rejection.
+        validation::vault(&name, &color)?;
+
         // Getting some weird issue in Win 10 where suddenly it wouldn't make the vaults dir on init
         if !self.vaults_dir.exists() {
             std::fs::create_dir_all(&self.vaults_dir)?;
@@ -220,7 +244,7 @@ impl VaultManager {
 
         // Parse — new format first, legacy accounts-only fallback for
         // anything written before schema versioning.
-        let (vault, migrated) = match serde_json::from_slice::<Vault>(&json_bytes) {
+        let (mut vault, migrated) = match serde_json::from_slice::<Vault>(&json_bytes) {
             Ok(mut vault) => {
                 // Versioned shape, but an outdated stamp (or no stamp at
                 // all): re-stamp so the save brings it to the current format.
@@ -240,6 +264,14 @@ impl VaultManager {
             }
         };
 
+        // F-09: a tampered, imported or restored vault must not carry a
+        // remote icon URL into the renderer. Drop unsafe values on load and
+        // mark the vault dirty so an autosave/flush path may persist the
+        // cleaned value; a plain lock drops it and the next unlock re-derives
+        // the sanitised state. This is not a schema migration, so it must not
+        // overwrite the migration backup.
+        let icons_sanitized = sanitize_vault_icons(&mut vault);
+
         if migrated {
             // Back up the unmodified encrypted file before any save can
             // persist the transformed format. The on-disk file itself is
@@ -254,7 +286,7 @@ impl VaultManager {
                 vault: vault.clone(),
                 master_key,
                 salt,
-                dirty: migrated,
+                dirty: migrated || icons_sanitized,
             },
         );
 
@@ -273,6 +305,25 @@ impl VaultManager {
     /// Save a specific vault to disk using its cached master key.
     /// This is FAST. no Argon2id, just AES-GCM + disk write.
     fn save_vault(&mut self, vault_id: VaultId) -> Result<(), VaultError> {
+        self.save_vault_inner(vault_id, || Ok(()))
+    }
+
+    /// Test-only entry point for `rust:atomic-write`: it exposes the failure
+    /// seam that runs after the temp file is synced and before the rename.
+    #[cfg(test)]
+    fn save_vault_with(
+        &mut self,
+        vault_id: VaultId,
+        before_rename: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<(), VaultError> {
+        self.save_vault_inner(vault_id, before_rename)
+    }
+
+    fn save_vault_inner(
+        &mut self,
+        vault_id: VaultId,
+        before_rename: impl FnOnce() -> std::io::Result<()>,
+    ) -> Result<(), VaultError> {
         // Borrow immutably to read data needed for encryption
         let (_, encrypted) = {
             let uv = self
@@ -289,7 +340,8 @@ impl VaultManager {
         // Immutable borrow ends here — NLL allows mutable borrow below
 
         let path = self.vault_path(vault_id);
-        std::fs::write(path, encrypted)?;
+        let temp = self.vault_temp_path(vault_id);
+        replace_file_atomically(&path, &temp, encrypted.as_bytes(), before_rename)?;
 
         // Clear dirty flag
         if let Some(uv) = self.unlocked_vaults.get_mut(&vault_id) {
@@ -323,8 +375,15 @@ impl VaultManager {
             .map(|(id, _)| *id)
             .collect();
 
-        for id in dirty_ids {
-            self.save_vault(id)?;
+        self.flush_vaults(&dirty_ids)
+    }
+
+    /// Flush the supplied vaults if they are dirty. The caller supplies the
+    /// ids (the command layer passes the active User's ACL); a locked or
+    /// missing id is simply not dirty.
+    pub fn flush_vaults(&mut self, vault_ids: &[VaultId]) -> Result<(), VaultError> {
+        for id in vault_ids {
+            self.flush_vault(*id)?;
         }
 
         Ok(())
@@ -346,6 +405,19 @@ impl VaultManager {
         name: Option<String>,
         color: Option<String>,
     ) -> Result<(), VaultError> {
+        // F-17: validate before the mutable borrow, which also marks the vault
+        // dirty. A rejected update must leave the vault clean and unchanged.
+        validation::optional_text(
+            name.as_deref(),
+            "Vault name",
+            validation::MAX_VAULT_NAME_LENGTH,
+        )?;
+        validation::optional_text(
+            color.as_deref(),
+            "Vault colour",
+            validation::MAX_COLOR_LENGTH,
+        )?;
+
         {
             let vault = self.get_vault_mut(vault_id)?;
             if let Some(n) = name {
@@ -360,15 +432,36 @@ impl VaultManager {
         Ok(())
     }
 
-    /// Delete a given vault file and remove from RAM.
+    /// Move a vault's encrypted file to its tombstone (`<id>.vault.deleted`)
+    /// and drop it from RAM. Never unlinks: the file is the only copy and the
+    /// tombstone is the recovery path.
+    ///
+    /// - If the live file is already gone and a tombstone exists, the move has
+    ///   already happened; return Ok so a retried deletion can finish recording
+    ///   the ACL removal.
+    /// - If a tombstone already exists *and* a live file also exists, refuse:
+    ///   overwriting the tombstone would destroy the previously deleted copy.
     pub fn delete_vault(&mut self, vault_id: VaultId) -> Result<(), VaultError> {
-        if self.is_vault_unlocked(vault_id) {
-            self.lock_vault(Some(vault_id));
+        let path = self.vault_path(vault_id);
+        let tombstone = self.vault_tombstone_path(vault_id);
+
+        if !path.exists() {
+            if tombstone.exists() {
+                return Ok(());
+            }
+            return Err(VaultError::NotFound(vault_id.to_string()));
         }
 
-        let path = self.vault_path(vault_id);
+        if tombstone.exists() {
+            return Err(VaultError::Validation(
+                "A deleted copy of this vault already exists".to_string(),
+            ));
+        }
 
-        std::fs::remove_file(path).map_err(VaultError::Io)?;
+        // Drop the cached key before the file leaves the live name.
+        self.lock_vault(Some(vault_id));
+
+        std::fs::rename(&path, &tombstone).map_err(VaultError::Io)?;
 
         Ok(())
     }
@@ -401,6 +494,9 @@ impl VaultManager {
         data: NewItemData,
         secrets: Option<Vec<SecretInput>>,
     ) -> Result<SafeItem, VaultError> {
+        // F-17: bound the whole payload before the kind match or any mutation.
+        validation::item_create(display_name.as_deref(), &data, secrets.as_deref())?;
+
         let kind = match data {
             NewItemData::Account(mut account) => {
                 // Account email follows the shared text-field rule:
@@ -453,6 +549,10 @@ impl VaultManager {
         };
 
         let now = Utc::now();
+
+        // F-09: validate on write as well as on load.
+        let icon = icon_for_write(icon)?;
+
         let item = VaultItem {
             id: Uuid::new_v4(),
             vault_id,
@@ -507,6 +607,22 @@ impl VaultManager {
         color: Option<String>,
         data: Option<NewItemData>,
     ) -> Result<SafeItem, VaultError> {
+        // F-17: validate every supplied field before mutating any of them.
+        // A rejected update must leave the item exactly as it was.
+        validation::item_update(
+            display_name.as_deref(),
+            tags.as_deref(),
+            color.as_deref(),
+            data.as_ref(),
+        )?;
+
+        // Validate the icon before mutating any field: a rejected update must
+        // leave the item exactly as it was.
+        let icon_update = match icon {
+            Some(value) => Some(icon_for_write(Some(value))?),
+            None => None,
+        };
+
         {
             let vault = self.get_vault_mut(vault_id)?;
 
@@ -528,8 +644,8 @@ impl VaultManager {
             if let Some(name) = display_name {
                 item.display_name = normalize(Some(name));
             }
-            if let Some(icon) = icon {
-                item.icon = normalize(Some(icon));
+            if let Some(icon) = icon_update {
+                item.icon = icon;
             }
 
             if let Some(data) = data {
@@ -635,6 +751,9 @@ impl VaultManager {
 
     /// Retrieves items of all kinds across one or all vaults, applying filters.
     pub fn get_all_items(&self, filter: ItemFilter) -> Result<Vec<SafeItem>, VaultError> {
+        // F-17: a filter is caller input too; bound it before scanning.
+        validation::filter(&filter)?;
+
         let mut results: Vec<SafeItem> = Vec::new();
 
         let vaults_to_scan: Vec<&Vault> = if let Some(id) = filter.vault_id {
@@ -699,6 +818,9 @@ impl VaultManager {
         item_id: ItemId,
         field_key: &str,
     ) -> Result<Option<String>, VaultError> {
+        // Bounds the key before it is echoed in an allowlist error.
+        validation::field_key(field_key)?;
+
         let vault = self.get_vault(vault_id)?;
 
         let item = vault
@@ -734,6 +856,12 @@ impl VaultManager {
         field_key: &str,
         value: Option<String>,
     ) -> Result<(), VaultError> {
+        // F-17: validate before the mutable borrow marks the vault dirty.
+        validation::field_key(field_key)?;
+        if let Some(value) = &value {
+            validation::secret_value(value)?;
+        }
+
         // Validate the item's kind and field key before touching the store
         let is_noop = {
             let vault = self.get_vault_mut(vault_id)?;
@@ -809,7 +937,11 @@ impl VaultManager {
             // Passwordless items surface as a failed lookup (the frontend
             // wrapper turns that into 'no strength'), matching the
             // pre-rename behaviour
-            Some(pw) => Ok(zxcvbn(&pw, &[])),
+            Some(pw) => {
+                // F-17: never run the meter over an unbounded stored value.
+                validation::secret_value(&pw)?;
+                Ok(zxcvbn(&pw, &[]))
+            }
             None => Err(VaultError::Validation("Item has no password".to_string())),
         }
     }
@@ -822,6 +954,39 @@ impl VaultManager {
         }
         Ok(())
     }
+}
+
+/// Replace `path` with `bytes` through a sibling temp file: create, write all
+/// bytes, fsync, then rename over the target. A failure before the rename
+/// leaves the previous file intact; the temp file is removed best-effort.
+///
+/// `std::fs::write` truncates the target before writing, so a crash or full
+/// disk in that window corrupts the only copy of the vault. The rename is the
+/// commit point: until it succeeds, `path` is untouched (F-28 / 16.5.3).
+fn replace_file_atomically(
+    path: &Path,
+    temp: &Path,
+    bytes: &[u8],
+    before_rename: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let result = (|| {
+        let mut file = std::fs::File::create(temp)?;
+        file.write_all(bytes)?;
+        // Make the bytes durable before the name switch. Otherwise a crash can
+        // persist the rename while the temp contents are still in flight.
+        file.sync_all()?;
+        drop(file);
+
+        before_rename()?;
+
+        std::fs::rename(temp, path)
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+
+    result
 }
 
 #[cfg(test)]
@@ -842,6 +1007,7 @@ mod tests {
 
     const MASTER_PW: &str = "SuperSecret123";
     const KEY: [u8; 32] = [0u8; 32];
+    const PNG_ICON: &str = "data:image/png;base64,iVBORw0KGgo=";
 
     // ============ Legacy (v1) vault file fixtures ============
 
@@ -867,7 +1033,7 @@ mod tests {
                 email: Some("legacy@example.com".to_string()),
                 favourite: true,
                 tags: vec!["legacy".to_string()],
-                icon: Some("github".to_string()),
+                icon: Some(PNG_ICON.to_string()),
                 color: "#6240BF".to_string(),
                 created_at: fixture_time(1_700_000_000),
                 updated_at: fixture_time(1_701_000_000),
@@ -1086,6 +1252,319 @@ mod tests {
         // A fresh vault must contain no items and should not need migration
         assert_eq!(unlocked.items.len(), 0);
         assert_eq!(unlocked.secrets.len(), 0);
+    }
+
+    #[test]
+    fn test_icon_validation_on_write() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let note = |body: &str| {
+            crate::NewItemData::Note(crate::NoteData {
+                title: Some("Icon".to_string()),
+                body: body.to_string(),
+            })
+        };
+
+        // A remote value is rejected before anything is stored.
+        let remote = manager.add_item(
+            vault.id,
+            Some("Remote".to_string()),
+            Some("https://attacker.example/x.png".to_string()),
+            note("remote"),
+            None,
+        );
+        assert!(matches!(remote, Err(VaultError::Validation(_))));
+        assert!(manager.get_vault(vault.id).unwrap().items.is_empty());
+
+        // A valid data URL is accepted and visible in the safe view.
+        let valid = manager
+            .add_item(
+                vault.id,
+                Some("Valid".to_string()),
+                Some(PNG_ICON.to_string()),
+                note("valid"),
+                None,
+            )
+            .unwrap();
+        let valid_id = match &valid {
+            SafeItem::Note(view) => view.id,
+            other => panic!("expected note view, got {other:?}"),
+        };
+        let crate::SafeItem::Note(view) = &valid else {
+            unreachable!()
+        };
+        assert_eq!(view.icon.as_deref(), Some(PNG_ICON));
+
+        // Updates are validated too, before any field is mutated.
+        let rejected = manager.update_item(
+            vault.id,
+            valid_id,
+            Some("Should not stick".to_string()),
+            Some("javascript:alert(1)".to_string()),
+            None,
+            None,
+            None,
+            None,
+        );
+        assert!(matches!(rejected, Err(VaultError::Validation(_))));
+        let crate::SafeItem::Note(view) = manager.get_item_by_id(valid_id).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(
+            view.display_name.as_deref(),
+            Some("Valid"),
+            "a rejected icon update must not apply other fields"
+        );
+
+        // An empty string clears the icon.
+        let cleared = manager
+            .update_item(
+                vault.id,
+                valid_id,
+                None,
+                Some(String::new()),
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        let crate::SafeItem::Note(view) = &cleared else {
+            unreachable!()
+        };
+        assert_eq!(view.icon, None);
+    }
+
+    // rust:command-bounds - an oversize payload is rejected before the manager
+    // mutates or dirties anything. Every case also proves no partial write.
+    #[test]
+    fn test_input_bounds_reject_before_any_write() {
+        use crate::validation;
+
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+
+        // A rejected create writes no vault and creates no file.
+        let before = manager.get_unlocked_vaults().len();
+        let rejected_vault = manager.create_vault(
+            "a".repeat(validation::MAX_VAULT_NAME_LENGTH + 1),
+            "#6240BF".to_string(),
+            MASTER_PW,
+            &KEY,
+        );
+        assert!(matches!(rejected_vault, Err(VaultError::Validation(_))));
+        assert_eq!(manager.get_unlocked_vaults().len(), before);
+
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        // Display name and kind payload are checked before the item is added.
+        let oversize_name = manager.add_item(
+            vault.id,
+            Some("a".repeat(validation::MAX_DISPLAY_NAME_LENGTH + 1)),
+            None,
+            crate::NewItemData::Note(crate::NoteData {
+                title: None,
+                body: "body".to_string(),
+            }),
+            None,
+        );
+        assert!(matches!(oversize_name, Err(VaultError::Validation(_))));
+
+        let oversize_body = manager.add_item(
+            vault.id,
+            None,
+            None,
+            crate::NewItemData::Note(crate::NoteData {
+                title: None,
+                body: "a".repeat(validation::MAX_NOTE_BODY_LENGTH + 1),
+            }),
+            None,
+        );
+        assert!(matches!(oversize_body, Err(VaultError::Validation(_))));
+        assert!(manager.get_vault(vault.id).unwrap().items.is_empty());
+
+        // Update metadata/tags: a rejected update leaves the stored item alone.
+        let note = manager
+            .add_item(
+                vault.id,
+                Some("Original".to_string()),
+                None,
+                crate::NewItemData::Note(crate::NoteData {
+                    title: None,
+                    body: "body".to_string(),
+                }),
+                None,
+            )
+            .unwrap();
+        let note_id = match &note {
+            SafeItem::Note(view) => view.id,
+            other => panic!("expected note view, got {other:?}"),
+        };
+
+        let oversize_tag = manager.update_item(
+            vault.id,
+            note_id,
+            Some("Changed".to_string()),
+            None,
+            None,
+            Some(vec!["a".repeat(validation::MAX_TAG_LENGTH + 1)]),
+            None,
+            None,
+        );
+        assert!(matches!(oversize_tag, Err(VaultError::Validation(_))));
+        let crate::SafeItem::Note(view) = manager.get_item_by_id(note_id).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(view.display_name.as_deref(), Some("Original"));
+        assert!(view.tags.is_empty());
+
+        // A rejected secret write leaves the stored value unchanged.
+        let account = manager
+            .add_item(
+                vault.id,
+                Some("Account".to_string()),
+                None,
+                crate::NewItemData::Account(crate::AccountData {
+                    username: "alice".to_string(),
+                    email: None,
+                }),
+                Some(vec![SecretInput::new("password", "original".to_string())]),
+            )
+            .unwrap();
+        let account_id = match &account {
+            SafeItem::Account(view) => view.id,
+            other => panic!("expected account view, got {other:?}"),
+        };
+        let rejected_secret = manager.update_item_secret(
+            vault.id,
+            account_id,
+            SECRET_FIELD_PASSWORD,
+            Some("a".repeat(validation::MAX_SECRET_VALUE_LENGTH + 1)),
+        );
+        assert!(matches!(rejected_secret, Err(VaultError::Validation(_))));
+        assert_eq!(
+            manager
+                .get_item_secret(vault.id, account_id, SECRET_FIELD_PASSWORD)
+                .unwrap()
+                .as_deref(),
+            Some("original")
+        );
+
+        // Vault metadata and the search filter are bounded too.
+        let rejected_rename = manager.update_vault(
+            vault.id,
+            Some("a".repeat(validation::MAX_VAULT_NAME_LENGTH + 1)),
+            None,
+        );
+        assert!(matches!(rejected_rename, Err(VaultError::Validation(_))));
+        assert_eq!(manager.get_vault(vault.id).unwrap().name, "Test");
+
+        let rejected_filter = manager.get_all_items(ItemFilter {
+            search_query: Some("a".repeat(validation::MAX_SEARCH_QUERY_LENGTH + 1)),
+            ..ItemFilter::default()
+        });
+        assert!(matches!(rejected_filter, Err(VaultError::Validation(_))));
+    }
+
+    #[test]
+    fn test_valid_icon_survives_write_read_round_trip() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        manager
+            .add_item(
+                vault.id,
+                Some("Valid".to_string()),
+                Some(PNG_ICON.to_string()),
+                crate::NewItemData::Note(crate::NoteData {
+                    title: Some("Icon".to_string()),
+                    body: "body".to_string(),
+                }),
+                None,
+            )
+            .unwrap();
+
+        manager.lock_vault(Some(vault.id));
+        manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+
+        assert_eq!(
+            manager.get_vault(vault.id).unwrap().items[0].icon.as_deref(),
+            Some(PNG_ICON)
+        );
+        let items = manager
+            .get_all_items(crate::ItemFilter::default())
+            .unwrap();
+        let crate::SafeItem::Note(view) = &items[0] else {
+            panic!("expected note view");
+        };
+        assert_eq!(view.icon.as_deref(), Some(PNG_ICON));
+    }
+
+    #[test]
+    fn test_unsafe_icon_is_sanitised_on_load() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        manager
+            .add_item(
+                vault.id,
+                Some("Valid".to_string()),
+                Some(PNG_ICON.to_string()),
+                crate::NewItemData::Note(crate::NoteData {
+                    title: Some("Icon".to_string()),
+                    body: "body".to_string(),
+                }),
+                None,
+            )
+            .unwrap();
+
+        // Simulate a tampered/imported vault: write a remote URL past the
+        // write-path validator, then persist it as the encrypted file.
+        {
+            let unlocked = manager.unlocked_vaults.get_mut(&vault.id).unwrap();
+            unlocked.vault.items[0].icon = Some("https://attacker.example/x.png".to_string());
+            unlocked.dirty = true;
+        }
+        manager.flush_vault(vault.id).unwrap();
+
+        manager.lock_vault(Some(vault.id));
+        let reloaded = manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+
+        assert_eq!(
+            reloaded.items[0].icon, None,
+            "an unsafe value must be dropped on load"
+        );
+        assert!(
+            manager.is_dirty(vault.id),
+            "sanitising on load must schedule a cleaned save"
+        );
+        assert!(
+            !temp_dir
+                .join("vaults")
+                .join(format!("{}.vault.OLD", vault.id))
+                .exists(),
+            "icon sanitisation must not overwrite the migration backup"
+        );
+
+        let items = manager
+            .get_all_items(crate::ItemFilter::default())
+            .unwrap();
+        let crate::SafeItem::Note(view) = &items[0] else {
+            panic!("expected note view");
+        };
+        assert_eq!(view.icon, None);
     }
 
     #[test]
@@ -2035,6 +2514,8 @@ mod tests {
         ));
     }
 
+    /// rust:secret-kind — `get_item_secret` rejects a key that is not legal
+    /// for the item kind, and a secret-less kind entirely.
     #[test]
     fn test_get_item_secret_errors() {
         let temp_dir = setup();
@@ -2305,5 +2786,201 @@ mod tests {
         );
 
         assert_eq!(manager.get_vault(vault.id).unwrap().items.len(), 0);
+    }
+
+    /// F-14 — deletion moves the encrypted file: the live path is gone and the
+    /// tombstone holds the same bytes. This is the behavioural proof that the
+    /// delete path does not unlink the only copy.
+    #[test]
+    fn delete_vault_moves_the_file_to_a_tombstone() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let live = manager.vault_path(vault.id);
+        let tombstone = manager.vault_tombstone_path(vault.id);
+        let before = std::fs::read(&live).unwrap();
+        assert!(!tombstone.exists());
+
+        manager.delete_vault(vault.id).unwrap();
+
+        assert!(!live.exists(), "live vault file still exists");
+        assert!(tombstone.exists(), "tombstone was not written");
+        assert_eq!(std::fs::read(&tombstone).unwrap(), before);
+        assert!(manager.get_vault(vault.id).is_err(), "vault stayed unlocked");
+
+        // The vaults directory now contains the tombstone and no live file.
+        let entries: Vec<_> = std::fs::read_dir(&manager.vaults_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec![format!("{}.vault.deleted", vault.id)]);
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// F-14 — a live file plus an existing tombstone is refused: overwriting
+    /// the tombstone would destroy the only copy of the earlier deletion.
+    #[test]
+    fn delete_vault_refuses_to_overwrite_an_existing_tombstone() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let live = manager.vault_path(vault.id);
+        let tombstone = manager.vault_tombstone_path(vault.id);
+        std::fs::write(&tombstone, b"earlier deleted copy").unwrap();
+
+        let result = manager.delete_vault(vault.id);
+
+        assert!(matches!(result, Err(VaultError::Validation(_))));
+        assert!(live.exists(), "live file was moved despite the collision");
+        assert_eq!(std::fs::read(&tombstone).unwrap(), b"earlier deleted copy");
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// F-14 — once the file has moved, a retried deletion completes without
+    /// touching the tombstone, so the ACL removal can be retried.
+    #[test]
+    fn delete_vault_is_idempotent_after_the_file_has_moved() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        manager.delete_vault(vault.id).unwrap();
+        let tombstone = manager.vault_tombstone_path(vault.id);
+        let before = std::fs::read(&tombstone).unwrap();
+
+        assert!(manager.delete_vault(vault.id).is_ok());
+        assert_eq!(std::fs::read(&tombstone).unwrap(), before);
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// rust:atomic-write — a save interrupted after the temp file is written
+    /// and synced, but before the rename, leaves the live vault untouched. The
+    /// failed save stays dirty and the original file still decrypts to the
+    /// pre-save contents (F-28).
+    #[test]
+    fn rust_atomic_write_failure_before_rename_keeps_the_original() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault(
+                "Original".to_string(),
+                "#6240BF".to_string(),
+                MASTER_PW,
+                &KEY,
+            )
+            .unwrap();
+
+        // Stage a rename in RAM only, then fail the save in the window between
+        // the synced temp file and the rename over the live file.
+        manager.set_autosave(false);
+        manager
+            .update_vault(vault.id, Some("Renamed".to_string()), None)
+            .unwrap();
+
+        let live = temp_dir.join("vaults").join(format!("{}.vault", vault.id));
+        let original = std::fs::read(&live).unwrap();
+
+        let failed = manager.save_vault_with(vault.id, || {
+            Err(std::io::Error::other("simulated interruption"))
+        });
+
+        assert!(
+            failed.is_err(),
+            "rust:atomic-write: the simulated failure was not reported"
+        );
+        assert!(
+            manager.is_dirty(vault.id),
+            "rust:atomic-write: a failed save cleared the dirty flag"
+        );
+        assert_eq!(
+            std::fs::read(&live).unwrap(),
+            original,
+            "rust:atomic-write: a failed save modified the live vault"
+        );
+        assert!(
+            !temp_dir
+                .join("vaults")
+                .join(format!("{}.vault.tmp", vault.id))
+                .exists(),
+            "the temp file outlived a failed save"
+        );
+
+        // The previous file still decrypts to the pre-save contents.
+        manager.lock_vault(Some(vault.id));
+        let unlocked = manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+        assert_eq!(
+            unlocked.name, "Original",
+            "the original vault no longer decrypts unchanged"
+        );
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    /// rust:atomic-write — a failure before the new bytes can be written (for
+    /// example a full disk or an unusable temp path) also leaves the live vault
+    /// untouched and the original decryptable.
+    #[test]
+    fn rust_atomic_write_temp_create_failure_keeps_the_original() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault(
+                "Original".to_string(),
+                "#6240BF".to_string(),
+                MASTER_PW,
+                &KEY,
+            )
+            .unwrap();
+
+        manager.set_autosave(false);
+        manager
+            .update_vault(vault.id, Some("Renamed".to_string()), None)
+            .unwrap();
+
+        let live = temp_dir.join("vaults").join(format!("{}.vault", vault.id));
+        let temp = temp_dir
+            .join("vaults")
+            .join(format!("{}.vault.tmp", vault.id));
+        let original = std::fs::read(&live).unwrap();
+
+        // Occupy the temp path with a directory: creating the temp file fails
+        // before a single new byte is written to disk.
+        std::fs::create_dir(&temp).unwrap();
+
+        let failed = manager.flush_vault(vault.id);
+        assert!(
+            failed.is_err(),
+            "rust:atomic-write: the temp-create failure was not reported"
+        );
+        assert!(
+            manager.is_dirty(vault.id),
+            "rust:atomic-write: a failed save cleared the dirty flag"
+        );
+        assert_eq!(
+            std::fs::read(&live).unwrap(),
+            original,
+            "rust:atomic-write: a failed temp create modified the live vault"
+        );
+
+        std::fs::remove_dir(&temp).unwrap();
+        manager.lock_vault(Some(vault.id));
+        let unlocked = manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
+        assert_eq!(
+            unlocked.name, "Original",
+            "the original vault no longer decrypts unchanged"
+        );
+
+        std::fs::remove_dir_all(temp_dir).ok();
     }
 }

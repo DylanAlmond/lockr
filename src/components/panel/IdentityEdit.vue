@@ -8,6 +8,15 @@ import { formatTimestamp } from '../../util/timestamp.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
+import {
+  MAX_ADDRESS_LINE_LENGTH,
+  MAX_CITY_LENGTH,
+  MAX_COUNTRY_LENGTH,
+  MAX_EMAIL_LENGTH,
+  MAX_IDENTITY_FULL_NAME_LENGTH,
+  MAX_PHONE_LENGTH,
+  MAX_POSTAL_CODE_LENGTH
+} from '../../util/limits.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -134,6 +143,7 @@ async function handleSave() {
           required
           input
           v-model="form.full_name"
+          :maxlength="MAX_IDENTITY_FULL_NAME_LENGTH"
           placeholder="Full Name"
         />
 
@@ -143,6 +153,7 @@ async function handleSave() {
           type="email"
           input
           v-model="form.email"
+          :maxlength="MAX_EMAIL_LENGTH"
           placeholder="email@example.com"
         />
 
@@ -152,6 +163,7 @@ async function handleSave() {
           type="tel"
           input
           v-model="form.phone"
+          :maxlength="MAX_PHONE_LENGTH"
           placeholder="+1 555 0000"
         />
 
@@ -161,6 +173,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.address_line1"
+          :maxlength="MAX_ADDRESS_LINE_LENGTH"
           placeholder="Street Address"
         />
 
@@ -169,16 +182,25 @@ async function handleSave() {
           type="text"
           input
           v-model="form.address_line2"
+          :maxlength="MAX_ADDRESS_LINE_LENGTH"
           placeholder="Apartment, suite, unit…"
         />
 
-        <ItemField label="city" type="text" input v-model="form.city" placeholder="City" />
+        <ItemField
+          label="city"
+          type="text"
+          input
+          v-model="form.city"
+          :maxlength="MAX_CITY_LENGTH"
+          placeholder="City"
+        />
 
         <ItemField
           label="postal code"
           type="text"
           input
           v-model="form.postal_code"
+          :maxlength="MAX_POSTAL_CODE_LENGTH"
           placeholder="Postal Code"
         />
 
@@ -187,6 +209,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.country"
+          :maxlength="MAX_COUNTRY_LENGTH"
           placeholder="Country"
         />
       </section>

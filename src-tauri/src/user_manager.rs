@@ -1,10 +1,12 @@
 use argon2::password_hash::rand_core::{OsRng, RngCore};
-use std::{path::PathBuf, println};
+use std::path::PathBuf;
 use uuid::Uuid;
 use zeroize::Zeroize;
 
 use crate::{
     crypto::{decrypt, encrypt},
+    icon::{icon_for_write, sanitize_icon},
+    password_policy, validation,
     User, UserId, VaultError, VaultId,
 };
 
@@ -40,7 +42,16 @@ impl UserManager {
 
     // Get all valid accounts listed in app data dir
     pub fn get_users(&self) -> Result<Vec<User>, VaultError> {
+        Ok(self.get_users_with_failures()?.0)
+    }
+
+    /// Every readable profile plus the number of files that could not be
+    /// parsed. One corrupt file is skipped so it cannot block the picker; the
+    /// caller records the count as an error class (F-27). The path and parser
+    /// detail are deliberately not returned (F-29).
+    pub fn get_users_with_failures(&self) -> Result<(Vec<User>, usize), VaultError> {
         let mut available_accounts: Vec<User> = Vec::new();
+        let mut failures = 0usize;
 
         for entry in std::fs::read_dir(&self.app_data_dir)? {
             let path = entry?.path();
@@ -52,16 +63,18 @@ impl UserManager {
             let json = std::fs::read_to_string(&path)?;
 
             match serde_json::from_str::<User>(&json) {
-                Ok(user_data) => {
+                Ok(mut user_data) => {
+                    // F-09: a tampered profile cannot carry a remote icon.
+                    user_data.icon = sanitize_icon(user_data.icon);
                     available_accounts.push(user_data);
                 }
-                Err(err) => {
-                    eprintln!("Failed to parse user profile {}: {}", path.display(), err);
+                Err(_) => {
+                    failures += 1;
                 }
             }
         }
 
-        Ok(available_accounts)
+        Ok((available_accounts, failures))
     }
 
     // Check if any registered accounts exist on disk
@@ -78,7 +91,20 @@ impl UserManager {
 
     /// Create a brand new user profile.
     /// Generates a random Secret Key and encrypts it with the Master Password.
+    /// The master-password policy is enforced here as well as in the command
+    /// wrapper, so no other caller can create a profile with a weak password
+    /// (F-18).
     pub fn register(&mut self, name: String, master_password: &str) -> Result<User, VaultError> {
+        // F-17: bound the profile name before it is written to disk.
+        validation::text(
+            &name,
+            "Profile name",
+            validation::MAX_PROFILE_NAME_LENGTH,
+        )?;
+
+        password_policy::ensure_master_password(&name, master_password)
+            .map_err(VaultError::Validation)?;
+
         let mut secret_key_bytes = [0u8; 32];
         OsRng.fill_bytes(&mut secret_key_bytes);
 
@@ -108,6 +134,15 @@ impl UserManager {
 
     /// Verify the Master Password and decrypt the Secret Key.
     pub fn login(&mut self, id: &UserId, master_password: &str) -> Result<Vec<u8>, VaultError> {
+        // F-17: reject an oversize candidate before the Argon2 verifier. The
+        // error is the same as a wrong password, so nothing is disclosed.
+        if validation::exceeds_limit(
+            master_password,
+            validation::MAX_MASTER_PASSWORD_LENGTH,
+        ) {
+            return Err(VaultError::AuthenticationFailed);
+        }
+
         if !self.is_user_registered(id) {
             return Err(VaultError::UserNotFound("User not registered".into()));
         }
@@ -133,36 +168,93 @@ impl UserManager {
 
     // Logout the active user
     pub fn logout(&mut self) -> Result<(), VaultError> {
+        self.clear_active();
+        Ok(())
+    }
+
+    /// Clear the caller identity without touching disk. Idempotent, so the
+    /// shared session teardown can call it even after an expiry or a failed
+    /// login left no active User.
+    pub fn clear_active(&mut self) {
+        self.active_user_id = None;
+        self.active_path = None;
+    }
+
+    /// Get the user profile metadata (does NOT decrypt the secret key).
+    /// Reads the profile named by `id`, not whichever profile happens to be
+    /// active: `get_user_by_id` must never return the active User's record.
+    pub fn get_user(&self, id: &UserId) -> Result<User, VaultError> {
+        let path = self.app_data_dir.join(format!("{}.json", id.to_string()));
+
+        if !path.exists() {
+            return Err(VaultError::UserNotFound("User not registered".into()));
+        }
+
+        let json: String = std::fs::read_to_string(&path)?;
+        let mut user_file: User = serde_json::from_str(&json)?;
+
+        // F-09: sanitise on load, so the renderer never sees an unsafe icon
+        // even from a hand-edited or imported profile.
+        user_file.icon = sanitize_icon(user_file.icon);
+
+        Ok(user_file)
+    }
+
+    /// Verify a master password without changing the active session.
+    ///
+    /// Used by re-authentication paths such as vault deletion: it derives and
+    /// decrypts the profile's secret key, checks its length, then zeroizes it.
+    /// `active_user_id` and `active_path` are left exactly as they were.
+    pub fn verify_master_password(
+        &self,
+        id: &UserId,
+        master_password: &str,
+    ) -> Result<(), VaultError> {
+        if validation::exceeds_limit(
+            master_password,
+            validation::MAX_MASTER_PASSWORD_LENGTH,
+        ) {
+            return Err(VaultError::AuthenticationFailed);
+        }
+
+        let user = self.get_user(id)?;
+
+        let mut decrypted_key = decrypt(master_password, &user.encrypted_secret_key)?;
+
+        if decrypted_key.len() != 32 {
+            decrypted_key.zeroize();
+            return Err(VaultError::Decryption("Invalid secret key length".into()));
+        }
+
+        decrypted_key.zeroize();
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn active_path_snapshot(&self) -> Option<&PathBuf> {
+        self.active_path.as_ref()
+    }
+
+    /// The active User's vault access-control list. This is the single
+    /// ownership lookup: every vault- or item-scoped command resolves
+    /// ownership here before touching the unlocked vault map (F-12).
+    pub fn active_vault_ids(&self) -> Result<Vec<VaultId>, VaultError> {
         let user_id = self
             .active_user_id
             .as_ref()
             .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
 
-        if !self.is_user_registered(user_id) {
-            return Err(VaultError::UserNotFound("User not registered".into()));
-        }
-
-        self.active_user_id = None;
-        self.active_path = None;
-
-        Ok(())
+        Ok(self.get_user(user_id)?.vault_ids)
     }
 
-    /// Get the user profile metadata (does NOT decrypt the secret key)
-    pub fn get_user(&self, id: &UserId) -> Result<User, VaultError> {
-        if !self.is_user_registered(id) {
-            return Err(VaultError::UserNotFound("User not registered".into()));
+    /// Prove that the active User owns `vault_id`, or fail with the same
+    /// not-found error a missing vault produces (no ownership oracle).
+    pub fn require_vault_ownership(&self, vault_id: VaultId) -> Result<(), VaultError> {
+        if self.active_vault_ids()?.contains(&vault_id) {
+            Ok(())
+        } else {
+            Err(VaultError::NotFound(vault_id.to_string()))
         }
-
-        let path = self
-            .active_path
-            .as_ref()
-            .ok_or(VaultError::UserNotFound("active_path is not set".into()))?;
-
-        let json: String = std::fs::read_to_string(path)?;
-        let user_file: User = serde_json::from_str(&json)?;
-
-        Ok(user_file)
     }
 
     /// Update active user's profile details (name, color, icon)
@@ -172,6 +264,10 @@ impl UserManager {
         color: Option<String>,
         icon: Option<String>,
     ) -> Result<(), VaultError> {
+        // F-17: validate every supplied profile field before loading or
+        // saving the record, so a rejected update writes nothing.
+        validation::profile(name.as_deref(), color.as_deref())?;
+
         let user_id = self
             .active_user_id
             .as_ref()
@@ -186,7 +282,7 @@ impl UserManager {
             user.color = c;
         }
         if let Some(i) = icon {
-            user.icon = if i.is_empty() { None } else { Some(i) };
+            user.icon = icon_for_write(Some(i))?;
         }
 
         self.save_user(&user)
@@ -279,7 +375,7 @@ mod tests {
 
         // Register a new user
         let user = manager
-            .register("Alice".to_string(), "MasterPass123!")
+            .register("Alice".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
 
         // Verify metadata
@@ -303,7 +399,7 @@ mod tests {
 
         // Setup: Register a user
         let user = manager
-            .register("Charlie".to_string(), "RightPassword")
+            .register("Charlie".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
 
         // Action: Attempt to login with the wrong password
@@ -322,7 +418,7 @@ mod tests {
         let mut manager = UserManager::new(temp_dir.clone()).unwrap();
 
         let user = manager
-            .register("Dave".to_string(), "SomePassword")
+            .register("Dave".to_string(), "Marmalade-Quartz-Falcon-91")
             .unwrap();
 
         // Action: Call get_user (should not require a password)
@@ -340,7 +436,7 @@ mod tests {
         let temp_dir = setup();
         let mut manager = UserManager::new(temp_dir.clone()).unwrap();
 
-        let user = manager.register("Eve".to_string(), "Password").unwrap();
+        let user = manager.register("Eve".to_string(), "Marmalade-Quartz-Falcon-91").unwrap();
 
         let vault_id_1 = Uuid::new_v4();
         let vault_id_2 = Uuid::new_v4();
@@ -418,6 +514,107 @@ mod tests {
         // Verify the manager can see the migrated user
         assert!(manager.is_registered());
         assert!(manager.is_user_registered(&user.id));
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    #[test]
+    fn test_unsafe_profile_icon_is_sanitised_on_load() {
+        let temp_dir = setup();
+        let mut manager = UserManager::new(temp_dir.clone()).unwrap();
+        let user = manager
+            .register("Icon User".to_string(), "Marmalade-Quartz-Falcon-91")
+            .unwrap();
+
+        // Simulate a hand-edited or imported profile carrying a remote icon.
+        let path = temp_dir.join(format!("{}.json", user.id));
+        let mut json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        json["icon"] = serde_json::Value::String("https://attacker.example/x.png".to_string());
+        std::fs::write(&path, serde_json::to_string_pretty(&json).unwrap()).unwrap();
+
+        let loaded = manager.get_user(&user.id).unwrap();
+        assert_eq!(loaded.icon, None, "get_user must drop an unsafe icon");
+        assert_eq!(crate::SafeUser::from(&loaded).icon, None);
+
+        let listed = manager
+            .get_users()
+            .unwrap()
+            .into_iter()
+            .find(|u| u.id == user.id)
+            .unwrap();
+        assert_eq!(listed.icon, None, "get_users must drop an unsafe icon");
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    #[test]
+    fn test_profile_icon_write_is_validated() {
+        let temp_dir = setup();
+        let mut manager = UserManager::new(temp_dir.clone()).unwrap();
+        let user = manager
+            .register("Icon Writer".to_string(), "Marmalade-Quartz-Falcon-91")
+            .unwrap();
+        let png = "data:image/png;base64,iVBORw0KGgo=";
+
+        let rejected = manager.update_profile(
+            None,
+            None,
+            Some("https://attacker.example/x.png".to_string()),
+        );
+        assert!(
+            matches!(rejected, Err(VaultError::Validation(_))),
+            "an unsafe profile icon was accepted"
+        );
+        assert_eq!(manager.get_user(&user.id).unwrap().icon, None);
+
+        manager
+            .update_profile(None, None, Some(png.to_string()))
+            .unwrap();
+        assert_eq!(
+            manager.get_user(&user.id).unwrap().icon.as_deref(),
+            Some(png)
+        );
+
+        std::fs::remove_dir_all(temp_dir).ok();
+    }
+
+    // rust:command-bounds - profile fields and master-password candidates are
+    // bounded before the manager writes a profile or runs a verifier.
+    #[test]
+    fn test_profile_and_credential_bounds() {
+        use crate::validation;
+
+        let temp_dir = setup();
+        let mut manager = UserManager::new(temp_dir.clone()).unwrap();
+
+        let rejected_register = manager.register(
+            "a".repeat(validation::MAX_PROFILE_NAME_LENGTH + 1),
+            "Marmalade-Quartz-Falcon-91",
+        );
+        assert!(matches!(rejected_register, Err(VaultError::Validation(_))));
+        assert!(!manager.is_registered());
+
+        let user = manager
+            .register("Alice".to_string(), "Marmalade-Quartz-Falcon-91")
+            .unwrap();
+
+        let rejected_login = manager.login(
+            &user.id,
+            &"a".repeat(validation::MAX_MASTER_PASSWORD_LENGTH + 1),
+        );
+        assert!(matches!(
+            rejected_login,
+            Err(VaultError::AuthenticationFailed)
+        ));
+
+        let rejected_name = manager.update_profile(
+            Some("a".repeat(validation::MAX_PROFILE_NAME_LENGTH + 1)),
+            None,
+            None,
+        );
+        assert!(matches!(rejected_name, Err(VaultError::Validation(_))));
+        assert_eq!(manager.get_user(&user.id).unwrap().name, "Alice");
 
         std::fs::remove_dir_all(temp_dir).ok();
     }

@@ -7,7 +7,7 @@ import {
   SecretInput,
   Vault
 } from '../types';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../util/ipc';
 
 const isLoading = ref(false);
 const error = ref<string | null>(null);
@@ -89,9 +89,24 @@ export function useVault() {
     }
   }
 
-  async function deleteVault(vaultId: string): Promise<boolean> {
+  async function deleteVault(vaultId: string, masterPassword: string): Promise<boolean> {
     try {
-      await invoke('delete_vault', { vaultId });
+      await invoke('delete_vault', { vaultId, masterPassword });
+      return true;
+    } catch (e) {
+      error.value = String(e);
+      return false;
+    }
+  }
+
+  /**
+   * Lock one vault (`vaultId`) or every vault (`null`). Locking does not end
+   * the session; logout and expiry lock every vault and run the full teardown
+   * so the cached credentials do not survive.
+   */
+  async function lockVault(vaultId: string | null): Promise<boolean> {
+    try {
+      await invoke('lock_vault', { vaultId });
       return true;
     } catch (e) {
       error.value = String(e);
@@ -148,6 +163,24 @@ export function useVault() {
       // Errors propagate: null must mean 'no value exists' only, so
       // callers can never mistake a failed fetch for an empty secret
       throw e;
+    }
+  }
+
+  /**
+   * Copy a secret through the core. The value never becomes a JavaScript
+   * string: Rust reads it, writes the OS clipboard, and returns success only.
+   */
+  async function copyItemSecret(
+    vaultId: string,
+    itemId: string,
+    fieldKey: string
+  ): Promise<boolean> {
+    try {
+      await invoke('copy_item_secret', { vaultId, itemId, fieldKey });
+      return true;
+    } catch (e) {
+      error.value = String(e);
+      return false;
     }
   }
 
@@ -286,6 +319,7 @@ export function useVault() {
     createVault,
     updateVault,
     deleteVault,
+    lockVault,
 
     // Items (the generic surface, all kinds)
     getItembyId,
@@ -297,6 +331,7 @@ export function useVault() {
 
     // Per-field secrets
     getItemSecret,
+    copyItemSecret,
     updateItemSecret,
     getItemPasswordStrength,
 

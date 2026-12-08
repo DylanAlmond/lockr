@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import Button from './Button.vue';
 import Input from './Input.vue';
+import { MAX_CONFIRMATION_VALUE_LENGTH } from '../../util/limits.ts';
 
 const props = defineProps<{
   title: string;
@@ -40,6 +41,7 @@ const isConfirmDisabled = computed(
           id="alert-confirmation-input"
           v-model="confirmationInput"
           type="text"
+          :maxlength="MAX_CONFIRMATION_VALUE_LENGTH"
           autocomplete="off"
           :placeholder="confirmationValue"
         />

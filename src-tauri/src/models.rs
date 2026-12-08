@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+use crate::icon::sanitize_icon;
+
 pub type UserId = Uuid;
 pub type VaultId = Uuid;
 pub type ItemId = Uuid;
@@ -95,6 +97,28 @@ pub struct User {
 
     /// IDs of all vaults this user owns
     pub vault_ids: Vec<VaultId>,
+}
+
+/// The only profile shape that may cross IPC. `encrypted_secret_key` is A2
+/// offline-guessing material and `vault_ids` is the ownership ACL; neither
+/// belongs in the renderer, which reads profiles before login. See F-30.
+#[derive(Debug, Clone, Serialize)]
+pub struct SafeUser {
+    pub id: UserId,
+    pub name: String,
+    pub color: String,
+    pub icon: Option<String>,
+}
+
+impl From<&User> for SafeUser {
+    fn from(user: &User) -> Self {
+        Self {
+            id: user.id,
+            name: user.name.clone(),
+            color: user.color.clone(),
+            icon: sanitize_icon(user.icon.clone()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -539,6 +563,19 @@ pub enum SafeItem {
     Identity(SafeIdentity),
 }
 
+impl SafeItem {
+    /// The vault this safe view came from. Used by the command layer to scope
+    /// results to the active User's ACL without exposing vault internals.
+    pub fn vault_id(&self) -> VaultId {
+        match self {
+            SafeItem::Account(item) => item.vault_id,
+            SafeItem::Card(item) => item.vault_id,
+            SafeItem::Note(item) => item.vault_id,
+            SafeItem::Identity(item) => item.vault_id,
+        }
+    }
+}
+
 /// The Safe View of an item: only account-kind items have an account view.
 /// Returns `None` for every other kind.
 pub fn account_from_item(item: &VaultItem) -> Option<SafeAccount> {
@@ -554,7 +591,7 @@ pub fn account_from_item(item: &VaultItem) -> Option<SafeAccount> {
         email: data.email.clone(),
         favourite: item.favourite,
         tags: item.tags.clone(),
-        icon: item.icon.clone(),
+        icon: sanitize_icon(item.icon.clone()),
         color: item.color.clone(),
         created_at: item.created_at,
         updated_at: item.updated_at,
@@ -586,7 +623,7 @@ pub fn card_from_item(item: &VaultItem, secrets: &[ItemSecrets]) -> SafeCard {
         display_name: item.display_name.clone(),
         favourite: item.favourite,
         tags: item.tags.clone(),
-        icon: item.icon.clone(),
+        icon: sanitize_icon(item.icon.clone()),
         color: item.color.clone(),
         created_at: item.created_at,
         updated_at: item.updated_at,
@@ -614,7 +651,7 @@ pub fn item_to_safe(item: &VaultItem, secrets: &[ItemSecrets]) -> SafeItem {
             display_name: item.display_name.clone(),
             favourite: item.favourite,
             tags: item.tags.clone(),
-            icon: item.icon.clone(),
+            icon: sanitize_icon(item.icon.clone()),
             color: item.color.clone(),
             created_at: item.created_at,
             updated_at: item.updated_at,
@@ -627,7 +664,7 @@ pub fn item_to_safe(item: &VaultItem, secrets: &[ItemSecrets]) -> SafeItem {
             display_name: item.display_name.clone(),
             favourite: item.favourite,
             tags: item.tags.clone(),
-            icon: item.icon.clone(),
+            icon: sanitize_icon(item.icon.clone()),
             color: item.color.clone(),
             created_at: item.created_at,
             updated_at: item.updated_at,

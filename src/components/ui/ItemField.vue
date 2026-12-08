@@ -11,12 +11,19 @@ interface Props {
   label: string;
   displayValue?: string | null;
   copyValue?: CopyableValue;
+  /**
+   * Core-owned copy. When present the field never resolves a secret itself;
+   * the core writes the clipboard and reports success.
+   */
+  copyAction?: (() => Promise<boolean>) | null;
   canCopy?: boolean;
   type?: 'text' | 'email' | 'tel' | 'password';
   modelValue?: string | null;
   input?: boolean;
   required?: boolean;
   placeholder?: string;
+  /** Renderer hint only; `validation.rs` is authoritative. */
+  maxlength?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -36,16 +43,37 @@ const emit = defineEmits<{
 }>();
 
 const copied = ref(false);
+// Cosmetic only: the real 30-second clipboard compare-and-clear lives in the
+// Rust core. This timer just resets the "Copied!" label.
 let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
 
 const hasCopyValue = computed(() => {
+  if (props.copyAction) return true;
   if (props.input) return !!props.modelValue;
   if (typeof props.copyValue === 'function') return true;
   if (props.copyValue !== undefined && props.copyValue !== null) return !!props.copyValue;
   return !!props.displayValue && props.displayValue !== ACCOUNT_PASSWORD_MASK;
 });
 
+function markCopied() {
+  copied.value = true;
+  if (cooldownTimer) clearTimeout(cooldownTimer);
+  cooldownTimer = setTimeout(() => {
+    copied.value = false;
+  }, 2000);
+}
+
 async function handleCopy() {
+  // Secrets are copied by the core and never fetched into the renderer.
+  if (props.copyAction) {
+    try {
+      if (await props.copyAction()) markCopied();
+    } catch {
+      // The core returns a generic failure; nothing secret to surface here.
+    }
+    return;
+  }
+
   let valueToCopy: string | null = null;
 
   if (props.input && props.modelValue) {
@@ -62,13 +90,7 @@ async function handleCopy() {
 
   try {
     await navigator.clipboard.writeText(valueToCopy);
-    copied.value = true;
-
-    if (cooldownTimer) clearTimeout(cooldownTimer);
-
-    cooldownTimer = setTimeout(() => {
-      copied.value = false;
-    }, 2000);
+    markCopied();
   } catch (err) {
     console.error('Failed to copy text:', err);
   }
@@ -80,6 +102,7 @@ watch(
     props.label,
     props.displayValue,
     props.copyValue,
+    props.copyAction,
     props.canCopy,
     props.type,
     props.modelValue,
@@ -116,6 +139,7 @@ onUnmounted(() => {
         :value="modelValue || ''"
         :placeholder="placeholder"
         :required="required"
+        :maxlength="maxlength"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @focus="emit('focus')"
         @blur="emit('blur')"

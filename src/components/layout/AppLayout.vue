@@ -20,6 +20,7 @@ import { ref, computed, markRaw, watch } from 'vue';
 import { useModal } from '../../composables/useModal.ts';
 import NewItemModal from '../ui/NewItemModal.vue';
 import VaultModal from '../ui/VaultModal.vue';
+import { MAX_SEARCH_QUERY_LENGTH } from '../../util/limits.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -102,6 +103,7 @@ const createMenuItems = ref<DropdownItem[]>([
         name="nav-search"
         type="search"
         v-model="searchQuery"
+        :maxlength="MAX_SEARCH_QUERY_LENGTH"
         :icon-component="Search"
         placeholder="Search..."
       />
