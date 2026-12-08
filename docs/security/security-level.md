@@ -30,14 +30,14 @@ split into a target and a status.
 `docs/security/research/audit-baseline.md`.
 
 **Status:** *assessed against L2.* The conformance sweep is complete against `572fd8b` on
-2026-12-08. **No ASVS level is claimed** — a compliance claim needs zero open deviations, and four
-rows remain partial (three need a release artefact or an environment that cannot be exercised here;
-one records unthrottled registration) and three are standing deviations (6.2.12, 6.3.3 and T-15
-installer signing). All 30 findings are fixed.
+2026-12-08. **No ASVS level is claimed** — a compliance claim needs zero open deviations, and one
+row remains partial (registration and the strength meter are unthrottled) and three are standing
+deviations (6.2.12, 6.3.3 and T-15 installer signing). All 30 findings are fixed.
 
 The audit baseline and the research snapshots in `docs/security/research/` were taken on the 1.2.0
 tree. The only application change after `15ccb22` is the 1.3.0 version bump, so the security
-behaviour assessed here is unchanged; the release version is 1.3.0.
+behaviour assessed here is unchanged; the release version is 1.3.0. The manual runtime rows were
+re-run by the driving dev on 2026-12-08 and passed, except T-15 code signing (standing deviation).
 
 | Rung | Meaning |
 |---|---|
@@ -63,7 +63,7 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 35 met, 58 fixed, 4 partial, 3 deviated, 6 not applicable, 0
+Across **106 checklist rows**: 38 met, 58 fixed, 1 partial, 3 deviated, 6 not applicable, 0
 unchecked. G2 closed the six Group 1
 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
 F-21 (upload limits). G4 closed F-13 (profile switch), F-19 (session timeouts) and F-20 (auth
@@ -131,8 +131,8 @@ in Rust, writes the OS clipboard and returns only success or a generic failure, 
 never becomes a JavaScript string. Rust compare-and-clears the clipboard after 30 seconds only if it
 still holds the copied value, and logout clears a still-matching value immediately. The renderer
 still cannot zeroize a JavaScript string; this bounds reachability, not memory residency (R-S7). See
-`secret-lifetime.md`. The real-window and OS-clipboard manual steps in that document were **not** run
-in this environment; the predicates are covered by fake-timer and fake-clipboard tests.
+`secret-lifetime.md`. The real-window and OS-clipboard manual steps in that document were run on
+2026-12-08 and passed.
 
 **Durability and error surface:** a vault save now writes a sibling temp file, flushes it and renames
 it over the live file, so a crash, power loss or full disk before the rename leaves the previous vault
@@ -140,7 +140,7 @@ intact. The test suite injects a failure in that window and proves the original 
 crossing IPC carry a stable code and a generic message; raw filesystem paths, serde line/column detail
 and object identifiers (vault, item and user ids) stay in Rust `Debug` and the error source chain. The
 ad-hoc prints are gone. The failure-injection test automates the save window; a real crash/power-loss
-run was not performed. See `findings.md` F-28/F-29.
+run was also performed on 2026-12-08 and passed. See `findings.md` F-28/F-29.
 
 **Security logging:** the Rust core writes `auth.log` in the app data directory. It records login
 success and failure, the installation lockout, authorisation denials and unexpected error classes,
@@ -150,8 +150,8 @@ Rotation keeps `auth.log` and one previous generation at 1 MiB each, with mode 0
 per-user app data ACL on Windows. Writing is fail-open, so an unwritable disk never changes an
 authentication or authorisation decision, while the decisions themselves remain fail-closed. The
 log is local: it is not tamper-evident and not off-host, and a local attacker with app-data write
-access can edit or delete it. The desktop failed-login run was not performed; the command-body
-tests read a real log through `login_user_impl`. See `logging-policy.md` and F-27.
+access can edit or delete it. The desktop failed-login run was performed on 2026-12-08 and passed,
+including the IPC hop. See `logging-policy.md` and F-27.
 
 **Documentation close-out (G12):** the remaining policy and inventory documents are written and
 cross-linked. The command surface and its authorisation rules are in `command-matrix.md`; every
@@ -218,7 +218,7 @@ vault. There is no second factor to stop it.
   engine are assumed, not verified here (threat model AS1–AS5).
 - **Not a statement about cryptography.** Use of Argon2id and AES-256-GCM is recorded as a
   configuration fact in `crypto-inventory.md`; no cryptanalysis was performed.
-- **Not a statement that every checklist row is met.** At this pin 4 rows are partial and 3 are
+- **Not a statement that every checklist row is met.** At this pin 1 row is partial and 3 are
   standing deviations (6.2.12, 6.3.3 and T-15 installer signing). Those are enumerated, not rounded
   up.
 - **Not a statement about memory.** JavaScript strings cannot be zeroized; renderer secrets are
@@ -228,16 +228,17 @@ vault. There is no second factor to stop it.
 - **Not a tamper-evident audit trail.** `auth.log` is a local record for the User and an assessor;
   an attacker with app-data write access can edit or delete it, and it is never shipped off-host
   (`logging-policy.md` §7).
-- **Runtime configuration is unverified.** G2's CSP, headers, prototype freeze, capability set and
-  opener removal are pinned by static config/source checks. The desktop checks in
-  `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 — dev load/HMR/`invoke`/CSP-clean console,
-  release load/font/icons, devtools absence, `Object.isFrozen`, `fetch` blocking, remote icon
-  blocking, opener rejection and drag-region double-click maximize — have **not** been run. They are
-  not claimed.
-- **Several manual runs remain unperformed.** The real desktop login-throttle, idle/absolute expiry,
-  reveal/blur, OS-clipboard, oversize-invoke, failed-login logging, release-devtools and installer
-  checks in `compliance-tests.md` §6 were not exercised here. The automated tests cover the
-  predicates; the IPC hop and the signed artefact are not claimed.
+- **Runtime configuration was checked.** G2's CSP, prototype freeze, capability set and opener
+  removal are pinned by static config/source checks and were exercised on a desktop build on
+  2026-12-08: dev load/HMR/`invoke`/CSP-clean console, release load/font/icons, devtools absence,
+  `Object.isFrozen`, `fetch` blocking, remote icon blocking, opener rejection and drag-region
+  double-click maximize. The response headers (T-16) were not observed on a running webview, so that
+  narrow point remains unverified.
+- **Manual runtime runs passed.** The real desktop login-throttle, idle/absolute expiry,
+  reveal/blur, OS-clipboard, oversize-invoke, failed-login logging, crash/power-loss,
+  release-devtools and installer-payload checks in `compliance-tests.md` §6 were run on 2026-12-08
+  and passed. T-15 installer code signing remains a standing deviation, so no signed artefact is
+  claimed.
 
 ## 6. How to check this document
 
@@ -281,4 +282,5 @@ does not lead to a row, the claim is wrong and should be removed. The supporting
 | 2026-12-08 | `586fdea` | G11: F-05 fixed; `COMMANDS` feeds `AppManifest::commands`, the capability grants the matching 35 `allow-*` permissions and `static:command-scope` pins all three lists; T-05 fixed; totals 35 met, 51 fixed, 9 partial, 4 deviated, 6 n/a, 1 unobservable |
 | 2026-12-08 | `15ccb22` | G11 review follow-up: handler parsing strips comments, the core-permission check reuses the parity helper, comments say bare `allow-*`, the maintenance rule includes the matrix, and runtime enforcement is labelled a framework citation; no status change |
 | 2026-12-08 | `6f9917a` | G12: F-08, F-16, F-22 and F-23 fixed; egress allowlist (§4.1), `command-matrix.md`, `crypto-inventory.md` and `threat-model.md` §2.1 written; every finding now fixed; totals 35 met, 58 fixed, 4 partial, 3 deviated, 6 n/a, 0 unchecked. Documentation-only change; code head remains `15ccb22` |
+| 2026-12-08 | manual | G12 manual verification by the driving dev: baseline §9.1–§9.3/§9.5–§9.9, denied invoke, reveal/clipboard, oversize invoke, login throttle, session expiry, crash/power-loss save, devtools and installer payload all passed; T-15 code signing remains deviated; totals 38 met, 58 fixed, 1 partial, 3 deviated, 6 n/a, 0 unchecked | |
 | 2026-12-08 | `572fd8b` | Release version bumped to 1.3.0; the assessed tree is unchanged after `15ccb22` and the 1.3.0 version bump. G12 close-out remains docs-only |

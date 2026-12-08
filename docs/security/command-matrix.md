@@ -16,7 +16,7 @@ command body, not the UI, is the trust boundary.
 The allowlist lives in `src-tauri/build.rs` (`COMMANDS`) and is granted to the `default` capability
 in `src-tauri/capabilities/default.json` as bare `allow-*` permissions. Tauri 2.11's ACL runtime is
 the enforcement point once the app manifest is present (framework citation; the manual denied
-invoke was not performed, see `compliance-tests.md` §6). `static:command-scope` asserts that
+invoke was performed on 2026-12-08 and rejected, see `compliance-tests.md` §6). `static:command-scope` asserts that
 `COMMANDS`, `generate_handler!` and the capability agree.
 
 **Scope:** the single window is granted all 35 commands. The allowlist does not reduce today's

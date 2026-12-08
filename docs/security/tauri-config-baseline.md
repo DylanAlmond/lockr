@@ -8,9 +8,9 @@ and review follow-up `e0544cb`: §1, §4, §5 and §7 are now in the tree, and t
 checks are active. One deviation
 was taken and is recorded below: the dev `connect-src` also allows the Vite HMR WebSocket on the dev
 server port (1420), because this Vite config leaves `server.hmr` unset on desktop and Vite resolves
-`hmrPort` to the page port rather than 1421. The desktop checks in §9.1–§9.3 and §9.5–§9.9 still
-require a manual run; §9.4 (no `.map` in the release `dist/`) is covered by
-`static:bundle-sourcemaps` and the release build recorded in the PR.
+`hmrPort` to the page port rather than 1421. The desktop checks in §9.1–§9.3 and §9.5–§9.9 were
+run by the driving dev on 2026-12-08 and passed; §9.4 (no `.map` in the release `dist/`) is covered
+by `static:bundle-sourcemaps` and the release build recorded in the PR.
 
 Sources: Tauri 2 CSP docs (<https://v2.tauri.app/security/csp/>), the installed config schema
 (`node_modules/@tauri-apps/cli/config.schema.json`, Tauri CLI for `tauri` 2.11.4), and the
@@ -179,6 +179,9 @@ ownership check (`vault_ids ∈ active_user`) and the secret lifetime policy rem
 bound a compromised renderer. This document is one layer, not the answer.
 
 ## 9. Verification
+
+**Run status:** steps 1–3 and 5–9 were run by the driving dev on 2026-12-08 and passed; step 4 is
+covered by `static:bundle-sourcemaps`.
 
 1. `npx tauri dev` — app loads, HMR connects, `invoke` works, no CSP violations in the console.
 2. `npx tauri build` — launch the release artifact; `invoke` works, font loads, icons render.

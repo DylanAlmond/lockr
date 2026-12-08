@@ -149,28 +149,30 @@ time-based.
 | `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules` with a per-rule met indicator; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
 | `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit throttle message and natural-language countdown are shown immediately, including on the user picker because the lock is installation-wide; the label and button read one remaining-seconds source and stay equal at the initial state, after 1 s and after 2 s, across second/minute/hour/plural cases; the backend's static `message` never drives the live label; submit is disabled while locked; the countdown clears the lock; a rejected login displays the derived throttle text, not the core error; a stale response after a rapid profile switch is ignored; returning to the user list clears the failure and a late in-flight result does not repopulate it; a profile switch clears the previous failure; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
 
-## 6. Manual residue
+## 6. Manual checks (not automatable)
 
-These rows cannot be automated, and each says why. Together they are the "how it was measured" caveat
-in `security-level.md`.
+These rows cannot be automated, and each says why. The G12 run by the driving dev on **2026-12-08**
+passed every row except T-15 (code signing), which remains a standing deviation, and the
+argued/absent rows, which are unchanged. Together they are the "how it was measured" caveat in
+`security-level.md`.
 
-| Row | Reason |
+| Row | Status and reason |
 |---|---|
-| T-15 | Installer signing needs a signed release artefact |
-| T-05 / F-05 | The denied-invoke run: removing one `allow-*` permission and invoking it needs a desktop build. `static:command-scope` pins all three lists and Tauri 2.11's ACL authority is the runtime guard; the manual invoke has **not** been performed |
-| 13.4.1 | Installer payload contents cannot be inspected without the artefact |
-| 13.4.2 / T-09 | Devtools absence is confirmed by launching a release build |
-| 3.4.5 | Tauri 2.11 cannot set `Referrer-Policy`; the residual is argued, not tested |
-| 14.3.2 | No sensitive HTTP response exists to mark `no-store` |
-| 12.3.2 | No external TLS call exists |
-| 5.4.1 | No export/download feature exists |
-| 7.3.1 / 7.3.2 | The 15-minute idle and 8-hour absolute desktop run: waiting for both real deadlines is impractical in CI, so the values are pinned by fake-timer and aged-clock tests instead |
-| 2.4.1 / F-15 | The repeated-failure desktop run: waiting through the real 5-minute lockout and then the escalated windows is impractical in CI, so `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour with an injected clock, and `renderer:login-throttle` pins the display path with a mocked lock. The desktop run has **not** been performed |
-| P-03 / P-04 / F-10 / F-11 | Real window focus/minimise and OS clipboard behaviour: the reveal bound is covered by fake timers and jsdom events, and the compare-and-clear by a fake clipboard. A desktop run of `secret-lifetime.md` §8.1–§8.5 (including window close) has **not** been performed |
-| 1.3.3 / 2.2.1 / F-17 | The manual oversize invoke: `rust:command-bounds` covers each field class and the no-partial-write cases, and `renderer:input-limits` covers representative form controls. A desktop oversize `invoke` has **not** been performed |
-| 16.3.1 / F-27 | The desktop failed-login run: `rust:auth-logging` exercises `login_user_impl` against a real file, but the Tauri IPC hop and a live desktop session were **not** performed. The manual steps are in `logging-policy.md` §8 |
-| T-12 / T-13 / T-14 | Feature absent; row is retained for a future addition |
-| 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 11.2.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | Documentation review; a script could assert a file exists, but not that it is correct |
+| T-15 | **Standing deviation.** Installer signing needs a signing pipeline and signed release artefact; neither exists. Not run. |
+| T-05 / F-05 | **Passed 2026-12-08.** Removed one `allow-*` permission, rebuilt, triggered the command; it was denied. `static:command-scope` pins all three lists and Tauri 2.11's ACL authority is the runtime guard |
+| 13.4.1 | **Passed 2026-12-08.** Installer payload inspected; no `.git`/`.svn` metadata |
+| 13.4.2 / T-09 | **Passed 2026-12-08.** Release build launched; devtools did not open |
+| 3.4.5 | **Argued, not tested.** Tauri 2.11 cannot set `Referrer-Policy`; met by exclusion |
+| 14.3.2 | **Not a test.** No sensitive HTTP response exists to mark `no-store` |
+| 12.3.2 | **Not a test.** No external TLS call exists |
+| 5.4.1 | **Not a test.** No export/download feature exists |
+| 7.3.1 / 7.3.2 | **Passed 2026-12-08.** The 15-minute idle and 8-hour absolute desktop run was performed. The values are also pinned by fake-timer and aged-clock tests |
+| 2.4.1 / F-15 | **Passed 2026-12-08.** Five failures locked the installation, escalation and success reset behaved. `rust:login-rate-limit` pins the threshold, reset, decay, persistence and locked-verifier behaviour; `renderer:login-throttle` pins the display path |
+| P-03 / P-04 / F-10 / F-11 | **Passed 2026-12-08.** Real window focus/minimise, OS clipboard 30-second clear, replaced-content preservation, logout clear and window close all behaved. The predicates are also covered by fake timers, jsdom events and a fake clipboard |
+| 1.3.3 / 2.2.1 / F-17 | **Passed 2026-12-08.** A desktop oversize `invoke` was rejected with no partial write. `rust:command-bounds` covers each field class and the no-partial-write cases; `renderer:input-limits` covers representative form controls |
+| 16.3.1 / F-27 | **Passed 2026-12-08.** A wrong then correct desktop login produced one `login_failure` and one `login_success` line with no password. The manual steps are in `logging-policy.md` §8 |
+| T-12 / T-13 / T-14 | **Not a test.** Feature absent; row is retained for a future addition |
+| 2.1.1, 6.1.1, 7.1.1, 8.1.1, 11.1.2, 11.2.2, 13.1.1, 14.1.1, 14.1.2, 16.1.1 | **Document review.** A script could assert a file exists, but not that it is correct |
 
 ## 7. What is explicitly not included
 
@@ -219,7 +221,8 @@ IO, serde and identifier variants while proving `Debug`/`source()` retain the de
 private and needs manager state: one test makes the temp path unusable so creation fails, and one
 injects a failure after the synced temp file and before the rename. Both assert the live file is
 unchanged, the vault stays dirty, the temp is removed, and the original still decrypts. The two stages
-cover the write window and the pre-rename window; a real crash or power-loss run was not performed.
+cover the write window and the pre-rename window; a real crash/power-loss run was performed on
+2026-12-08 and passed.
 The review follow-up added the temp-create case and the coded `invalid_id` error, keeping the UUID
 parser's character/offset detail in `Debug`/`source()`.
 
@@ -261,8 +264,8 @@ create a profile, and the fifth failure returns the exact backend throttle messa
 derived from `src/seed.ts`, not a stale literal. The renderer tests mount the two auth views with a
 mocked IPC boundary; they pin backend rule text, policy-vs-generic error selection, the
 countdown/disabled-submit path, the backend message path, stale-response ordering and timer cleanup,
-not real keystroke timing or the wall-clock deadline. The real desktop repeated-failure run is
-recorded as manual residue in §6 and was not performed.
+not real keystroke timing or the wall-clock deadline. The real desktop repeated-failure run was
+performed on 2026-12-08 and passed; see §6.
 
 G6 enabled `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold` and the Rust
 `rust:clipboard-expiry`/`rust:copy-item-secret` checks. The reveal primitive lives in
@@ -274,7 +277,7 @@ in `src-tauri/src/clipboard.rs` rather than an integration test because the modu
 `ClipboardIo` seam are private; it does not need a live `tauri::State`. The 30-second deadline is
 pinned by `rust_clipboard_expiry_is_thirty_seconds`. `renderer:clipboard-expiry`
 pins the renderer half — `copy_item_secret` is called and no secret is fetched or written by the
-renderer. The desktop clipboard/focus run remains manual residue in §6.
+renderer. The desktop clipboard/focus run was performed on 2026-12-08 and passed; see §6.
 
 G9 enabled `rust:auth-logging` and added `src-tauri/src/logging.rs`. The integration test pins the
 event line format, rotation to `auth.log.1` at 1 MiB with one retained generation, and the
@@ -285,7 +288,7 @@ login success/failure, the fifth-failure lockout and a refused attempt during it
 changes no authentication outcome. `UserManager::get_users_with_failures` is the only manager
 change: it returns the corrupt-profile count so the command records the class without the manager
 owning a log sink. The security log carries ids and class names only; the desktop failed-login run
-is manual residue in §6 and was not performed. Policy: `docs/security/logging-policy.md`. The
+was performed on 2026-12-08 and passed; see §6. Policy: `docs/security/logging-policy.md`. The
 review follow-up moved the success line after session adoption and put the unexpected-class list on
 `VaultError`, pinned by `error::tests::unexpected_classes_cover_control_failures_only`.
 
@@ -305,8 +308,8 @@ G11 enabled `static:command-scope`. `src-tauri/build.rs` defines `COMMANDS` and 
 the `main` window. The check parses all three lists (`COMMANDS`, the capability and
 `generate_handler!`) and fails on any missing, extra or duplicate command. Tauri 2.11's ACL runtime
 is the enforcement point once the manifest is present (framework citation: `tauri` 2.11.4
-`src/webview/mod.rs` gates on `has_app_acl_manifest`); the manual denied invoke was **not
-performed** and is recorded in §6. The generated `permissions/autogenerated/*.toml` files are build
+`src/webview/mod.rs` gates on `has_app_acl_manifest`); the manual denied invoke was performed on
+2026-12-08 and passed, and is recorded in §6. The generated `permissions/autogenerated/*.toml` files are build
 output and are gitignored; the parity check is the automated half. See
 `docs/security/command-matrix.md` for the G12 matrix.
 
@@ -316,6 +319,6 @@ the full instrument at the final head `572fd8b` (G11 review plus the 1.3.0 versi
 documentation rows stay `manual:` because
 a script can assert that a file exists but not that its content matches the code; the code side of
 each claim is already pinned by the ids listed in §3–§5. **Suite status: final at `572fd8b`.** All
-implemented static, Rust and renderer checks are active; no check is pending. The remaining manual
-residue is in §6, and the three standing deviations (6.2.12, 6.3.3 and T-15 installer signing) are
-recorded in `audit-checklist.md` and `security-level.md` §5.
+implemented static, Rust and renderer checks are active; no check is pending. The manual results are
+in §6, and the three standing deviations (6.2.12, 6.3.3 and T-15 installer signing) are recorded in
+`audit-checklist.md` and `security-level.md` §5.

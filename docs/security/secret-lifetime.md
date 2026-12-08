@@ -147,12 +147,9 @@ land. Stated plainly: lifetime policy is exposure minimisation, not access contr
 
 ## 8. Verification
 
-**Run status (G6, `00e27d6`):** steps 1–2, 3–5 and 6 were **not run on a desktop build** in this
-environment; the real OS clipboard and real window focus events were not exercised. Steps 1–2 are
-covered by `renderer:reveal-timeout` with fake timers and jsdom `blur`/`visibilitychange`; steps 3–4 by
-the fake-clipboard expiry tests (unchanged value cleared, replaced value kept); step 5 by the logout
-tracking test; step 6 by the editor draft tests. Step 7 is asserted in the mounted AccountDetails test
-for storage/URL/active-item state, not by a full-session manual inspection.
+**Run status (G12, 2026-12-08):** steps 1–7 were run on a desktop build by the driving dev and
+passed. The real OS clipboard, real window focus events and window-close path were exercised; the
+automated tests remain the re-runnable evidence for the predicates.
 
 1. Reveal a password; it re-masks after 10 s without input.
 2. Reveal, then focus another window; it re-masks immediately. Repeat with the window minimised /
