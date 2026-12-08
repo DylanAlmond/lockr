@@ -100,9 +100,9 @@ export function useVault() {
   }
 
   /**
-   * Lock one vault (`vaultId`) or every vault (`null`). The "Lock now" action
-   * flushes first, calls this, then runs the full session teardown so the
-   * cached credentials do not survive.
+   * Lock one vault (`vaultId`) or every vault (`null`). Locking does not end
+   * the session; logout and expiry lock every vault and run the full teardown
+   * so the cached credentials do not survive.
    */
   async function lockVault(vaultId: string | null): Promise<boolean> {
     try {

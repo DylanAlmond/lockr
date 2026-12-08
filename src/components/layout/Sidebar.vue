@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import Logo from '../../assets/logo-text.svg';
-import { Clock, EllipsisVertical, KeyRound, Lock, LogOut, Plus, Settings, Star } from '@lucide/vue';
+import { Clock, EllipsisVertical, KeyRound, LogOut, Plus, Settings, Star } from '@lucide/vue';
 import { useUser } from '../../composables/useUser';
 import Button from '../ui/Button.vue';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
@@ -18,7 +18,7 @@ import { safeIconUrl } from '../../util/safeIcon.ts';
 const route = useRoute();
 const router = useRouter();
 const { user, logout } = useUser();
-const { getUnlockedVaults, flushAll, lockVault } = useVault();
+const { getUnlockedVaults } = useVault();
 const { openModal } = useModal();
 const { state } = useAppStore();
 
@@ -30,26 +30,7 @@ const navItems = [
   { icon: Clock, title: 'Recently Accessed', filter: 'recently-accessed' }
 ];
 
-/**
- * Explicit lock: persist pending edits, lock every vault through the real
- * `lock_vault` command, then end the session so the cached master password and
- * key cannot silently unlock it again. The route back to /auth is inside
- * `logout`.
- */
-async function lockNow() {
-  await flushAll();
-  await lockVault(null);
-  await logout();
-}
-
 const topMenu: DropdownItem[] = [
-  {
-    label: 'Lock now',
-    icon: Lock,
-    onSelect: () => {
-      void lockNow();
-    }
-  },
   {
     label: 'Logout',
     onSelect: () => logout()

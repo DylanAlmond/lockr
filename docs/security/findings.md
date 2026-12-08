@@ -611,9 +611,8 @@ unattended process is torn down even when no command arrives. The renderer's `us
 drives a real logout after the idle timeout, resets on user interaction, reports that interaction to
 the core through the throttled `touch_session`, and routes any expiry error to login. It asks the
 core for the values through `get_session_policy`, keeps **no fallback copy**, and arms no UI timer if
-that fetch fails (the core monitor still enforces both deadlines). `lock_vault` now has a real call
-site: the sidebar's **Lock now** flushes, calls `lock_vault(None)`, then performs the full teardown
-and returns to login.
+that fetch fails (the core monitor still enforces both deadlines). Logout and expiry run the same
+full teardown, which flushes, locks every vault through `lock_vault(None)`, and returns to login.
 **Status:** fixed — `4197403`, follow-ups `a528a70`, `c675cf2`. Pinned by
 `rust:session-termination` (`commands::tests::rust_session_termination_rejects_after_logout`,
 `..._rejects_after_idle_expiry`, `..._rejects_after_absolute_expiry`,
