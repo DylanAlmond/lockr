@@ -1,3 +1,6 @@
+> **Archived 1.2.0 audit snapshot.** Current security documentation:
+> [`../../../../security/README.md`](../../../../security/README.md). Not current state.
+
 # Shipped bundle and dependency review
 
 Evidence for [#68](https://github.com/DylanAlmond/lockr/issues/68) (parent [#63](https://github.com/DylanAlmond/lockr/issues/63)).

@@ -3,7 +3,7 @@
 The local security log: what it records, where it lives, how it is bounded, who can read it,
 and what it deliberately omits. Decision record for
 [#111](https://github.com/DylanAlmond/lockr/issues/111) (parent
-[#101](https://github.com/DylanAlmond/lockr/issues/101)); closes F-27 in `findings.md`. The log
+[#101](https://github.com/DylanAlmond/lockr/issues/101)); closes F-27 in `../archive/security/1.2.0/findings.md`. The log
 discharges ASVS 16.1.1, 16.3.1, 16.3.2 and 16.3.4, and re-evidences 16.2.5 (already met; its old
 note was that no sink existed at all).
 

@@ -27,14 +27,14 @@ split into a target and a status.
 ## 2. The claim
 
 **Target:** ASVS 5.0 Level 2, client tier, plus the Tauri supplement recorded in
-`docs/security/research/audit-baseline.md`.
+`docs/archive/security/1.2.0/research/audit-baseline.md`.
 
 **Status:** *assessed against L2.* The conformance sweep is complete against `572fd8b` on
 2026-12-08. **No ASVS level is claimed** — a compliance claim needs zero open deviations, and one
 row remains partial (registration and the strength meter are unthrottled) and three are standing
 deviations (6.2.12, 6.3.3 and T-15 installer signing). All 30 findings are fixed.
 
-The audit baseline and the research snapshots in `docs/security/research/` were taken on the 1.2.0
+The audit baseline and the research snapshots in `docs/archive/security/1.2.0/research/` were taken on the 1.2.0
 tree. The only application change after `15ccb22` is the 1.3.0 version bump, so the security
 behaviour assessed here is unchanged; the release version is 1.3.0. The manual runtime rows were
 re-run by the driving dev on 2026-12-08 and passed, except T-15 code signing (standing deviation).
@@ -42,7 +42,7 @@ re-run by the driving dev on 2026-12-08 and passed, except T-15 code signing (st
 | Rung | Meaning |
 |---|---|
 | **In assessment** | The sweep is not complete. No level is claimed. |
-| **Assessed against L2** | The sweep is complete against a pinned commit; every deviation is enumerated in `findings.md`. Still not a compliance claim. **← Lockr is here** |
+| **Assessed against L2** | The sweep is complete against a pinned commit; every deviation is enumerated in `../archive/security/1.2.0/findings.md`. Still not a compliance claim. **← Lockr is here** |
 | **Compliant within a named profile** | Zero open deviations. Self-assessed. |
 | **Independently certified** | A third party has assessed it. Not claimed, not planned. |
 
@@ -52,9 +52,9 @@ re-pinned on every release.
 ## 3. How it was measured
 
 1. **Baseline** — the applicable ASVS 5.0 L1/L2 rows and Tauri controls were extracted, with every
-   dropped requirement and its reason recorded (`research/audit-baseline.md`).
+   dropped requirement and its reason recorded (`../archive/security/1.2.0/research/audit-baseline.md`).
 2. **Conformance sweep** — each applicable row is marked met, partial, deviated, or N/A-with-reason
-   in `audit-checklist.md`.
+   in `../archive/security/1.2.0/audit-checklist.md`.
 3. **Adversarial pass** — the threat model's in-scope adversaries are exercised against the renderer,
    and findings are recorded with the citation format in `threat-model.md` §11.
 4. **Evidence** — governed by `evidence-standard.md`; automated checks are preferred wherever a
@@ -140,7 +140,7 @@ intact. The test suite injects a failure in that window and proves the original 
 crossing IPC carry a stable code and a generic message; raw filesystem paths, serde line/column detail
 and object identifiers (vault, item and user ids) stay in Rust `Debug` and the error source chain. The
 ad-hoc prints are gone. The failure-injection test automates the save window; a real crash/power-loss
-run was also performed on 2026-12-08 and passed. See `findings.md` F-28/F-29.
+run was also performed on 2026-12-08 and passed. See `../archive/security/1.2.0/findings.md` F-28/F-29.
 
 **Security logging:** the Rust core writes `auth.log` in the app data directory. It records login
 success and failure, the installation lockout, authorisation denials and unexpected error classes,
@@ -199,7 +199,7 @@ strings, not a request.
 `static:capabilities-opener` and `static:bundle-secrets`. Adding any network feature, updater, deep
 link or `opener` call invalidates this table and the threat model's §10 list.
 
-Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
+Full detail, evidence and status per finding: `../archive/security/1.2.0/findings.md`. Per-row status: `../archive/security/1.2.0/audit-checklist.md`.
 
 ### 4.2 Single factor (6.3.3) in plain words
 

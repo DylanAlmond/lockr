@@ -1,7 +1,7 @@
 # Renderer threat model
 
 **Status:** accepted 2026-11-27 · **Scope:** Lockr 1.3.0, the Vue renderer and the renderer↔Rust
-seam · **Companions:** `docs/security/audit-checklist.md`, `docs/security/findings.md`
+seam · **Companions:** `docs/archive/security/1.2.0/audit-checklist.md`, `docs/archive/security/1.2.0/findings.md`
 
 Every finding in this audit must cite a node from this document: an asset (`A#`), an entry point
 (`E#`), and an adversary (`ADV#`). A finding that cannot name all three is not yet a finding.

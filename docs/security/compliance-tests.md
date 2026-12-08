@@ -321,4 +321,4 @@ a script can assert that a file exists but not that its content matches the code
 each claim is already pinned by the ids listed in §3–§5. **Suite status: final at `572fd8b`.** All
 implemented static, Rust and renderer checks are active; no check is pending. The manual results are
 in §6, and the three standing deviations (6.2.12, 6.3.3 and T-15 installer signing) are recorded in
-`audit-checklist.md` and `security-level.md` §5.
+`../archive/security/1.2.0/audit-checklist.md` and `security-level.md` §5.
