@@ -32,8 +32,8 @@ split into a target and a status.
 **Status:** *assessed against L2.* The conformance sweep is complete against `15ccb22` on
 2026-12-08. **No ASVS level is claimed** — a compliance claim needs zero open deviations, and four
 rows remain partial (three need a release artefact or an environment that cannot be exercised here;
-one records unthrottled registration), two are standing deviations (6.2.12 and 6.3.3), and T-15 is
-unchecked. All 30 findings are fixed.
+one records unthrottled registration) and three are standing deviations (6.2.12, 6.3.3 and T-15
+installer signing). All 30 findings are fixed.
 
 | Rung | Meaning |
 |---|---|
@@ -59,8 +59,8 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 35 met, 58 fixed, 4 partial, 2 deviated, 6 not applicable, 1
-unchecked (installer signing, which needs a signed release artefact). G2 closed the six Group 1
+Across **106 checklist rows**: 35 met, 58 fixed, 4 partial, 3 deviated, 6 not applicable, 0
+unchecked. G2 closed the six Group 1
 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
 F-21 (upload limits). G4 closed F-13 (profile switch), F-19 (session timeouts) and F-20 (auth
 policy). G5 closed F-15 (login throttling) and F-18 (master-password policy). G6 closed F-10
@@ -214,9 +214,9 @@ vault. There is no second factor to stop it.
   engine are assumed, not verified here (threat model AS1–AS5).
 - **Not a statement about cryptography.** Use of Argon2id and AES-256-GCM is recorded as a
   configuration fact in `crypto-inventory.md`; no cryptanalysis was performed.
-- **Not a statement that every checklist row is met.** At this pin 4 rows are partial, 2 are
-  standing deviations (6.2.12 and 6.3.3) and 1 is unchecked (T-15, installer signing). Those are
-  enumerated, not rounded up.
+- **Not a statement that every checklist row is met.** At this pin 4 rows are partial and 3 are
+  standing deviations (6.2.12, 6.3.3 and T-15 installer signing). Those are enumerated, not rounded
+  up.
 - **Not a statement about memory.** JavaScript strings cannot be zeroized; renderer secrets are
   reachable-limited, not erased. The Rust core's `zeroize` use is separate and real.
 - **No network surface today.** Absence of sync, updater and deep links is recorded so a future
@@ -276,4 +276,4 @@ does not lead to a row, the claim is wrong and should be removed. The supporting
 | 2026-12-07 | `9592d42` | G10 review follow-up: release tag/SBOM root from `tauri.conf.json`, explicit absent-`.env` check, direct audit gate separated from the full-graph review, SBOM floor and glossary terms; no status change |
 | 2026-12-08 | `586fdea` | G11: F-05 fixed; `COMMANDS` feeds `AppManifest::commands`, the capability grants the matching 35 `allow-*` permissions and `static:command-scope` pins all three lists; T-05 fixed; totals 35 met, 51 fixed, 9 partial, 4 deviated, 6 n/a, 1 unobservable |
 | 2026-12-08 | `15ccb22` | G11 review follow-up: handler parsing strips comments, the core-permission check reuses the parity helper, comments say bare `allow-*`, the maintenance rule includes the matrix, and runtime enforcement is labelled a framework citation; no status change |
-| 2026-12-08 | `6f9917a` | G12: F-08, F-16, F-22 and F-23 fixed; egress allowlist (§4.1), `command-matrix.md`, `crypto-inventory.md` and `threat-model.md` §2.1 written; every finding now fixed; totals 35 met, 58 fixed, 4 partial, 2 deviated, 6 n/a, 1 unchecked. Documentation-only change; code head remains `15ccb22` |
+| 2026-12-08 | `6f9917a` | G12: F-08, F-16, F-22 and F-23 fixed; egress allowlist (§4.1), `command-matrix.md`, `crypto-inventory.md` and `threat-model.md` §2.1 written; every finding now fixed; totals 35 met, 58 fixed, 4 partial, 3 deviated, 6 n/a, 0 unchecked. Documentation-only change; code head remains `15ccb22` |

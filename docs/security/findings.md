@@ -973,8 +973,8 @@ pins the UUID parser boundary, and the session-expiry wire string keeps the rend
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **35 met, 58 fixed, 4 partial, 2
-deviated, 6 n/a, 1 unchecked**. The full set is 30 findings, all fixed: one P0 (F-14, G1), three P1
+All seven sweep groups are recorded. Totals across 106 rows: **35 met, 58 fixed, 4 partial, 3
+deviated, 6 n/a, 0 unchecked**. The full set is 30 findings, all fixed: one P0 (F-14, G1), three P1
 (F-09 G3, F-12 G1, F-30 G1), and the rest P2/P3. G2 closed the six Group 1 findings that were
 fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and F-21 (upload
 limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18 (master-password
@@ -987,10 +987,10 @@ F-23 (per-tier protection table).
 
 The four remaining partial rows are T-09 and 13.4.2 (release-devtools absence), 13.4.1 (installer
 payload contents) — all three blocked on a release artefact or desktop inspection — and 2.4.1
-(registration and the strength meter remain unthrottled). The two deviations are 6.2.12
-(breached-password corpus needs a network call) and 6.3.3 (single-factor authentication). T-15
-(installer code signing) is the remaining unchecked row. These are recorded as deviations or
-partials, not silently fixed.
+(registration and the strength meter remain unthrottled). The three deviations are 6.2.12
+(breached-password corpus needs a network call), 6.3.3 (single-factor authentication) and T-15
+(installer code signing; no signing pipeline or signed artefact). These are recorded as deviations
+or partials, not silently fixed.
 
 The G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is

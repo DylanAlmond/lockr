@@ -316,5 +316,5 @@ the full instrument at the final code head `15ccb22`. The documentation rows sta
 a script can assert that a file exists but not that its content matches the code; the code side of
 each claim is already pinned by the ids listed in §3–§5. **Suite status: final at `15ccb22`.** All
 implemented static, Rust and renderer checks are active; no check is pending. The remaining manual
-residue is in §6, and the two standing deviations plus the unchecked signing row are recorded in
-`audit-checklist.md` and `security-level.md` §5.
+residue is in §6, and the three standing deviations (6.2.12, 6.3.3 and T-15 installer signing) are
+recorded in `audit-checklist.md` and `security-level.md` §5.
