@@ -8,6 +8,10 @@ import { formatTimestamp } from '../../util/timestamp.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
+import {
+  MAX_NOTE_BODY_LENGTH,
+  MAX_NOTE_TITLE_LENGTH
+} from '../../util/limits.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -111,6 +115,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.title"
+          :maxlength="MAX_NOTE_TITLE_LENGTH"
           placeholder="No Value"
         />
 
@@ -121,6 +126,7 @@ async function handleSave() {
             <textarea
               v-model="form.body"
               class="body-input"
+              :maxlength="MAX_NOTE_BODY_LENGTH"
               rows="10"
               placeholder="No Value"
             ></textarea>

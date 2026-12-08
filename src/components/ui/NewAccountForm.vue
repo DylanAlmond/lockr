@@ -4,15 +4,20 @@ import { Entropy, Vault } from '../../types/index.ts';
 import Button from './Button.vue';
 import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
-// import { fetchBrandLogoAsBase64 } from '../../util/imageUpload.ts';
+import {
+  MAX_ACCOUNT_USERNAME_LENGTH,
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_EMAIL_LENGTH,
+  MAX_SECRET_VALUE_LENGTH
+} from '../../util/limits.ts';
 import Select from './Select.vue';
 import IconUpload from './IconUpload.vue';
 
 const { getPasswordStrength, getUnlockedVaults } = useVault();
 
 const vaults = ref<Vault[]>([]);
-const manuallySetIcon = ref(false);
 
 interface AccountForm {
   vaultId: string;
@@ -91,6 +96,15 @@ watch(
   { immediate: true }
 );
 
+/** R-S3: drop the new-account secret draft on teardown. */
+function clearSecretDraft() {
+  form.value.password = '';
+  passwordEntropy.value = null;
+  focusedSecret.value = null;
+}
+
+useDraftTeardown(clearSecretDraft);
+
 onMounted(async () => {
   vaults.value = await getUnlockedVaults();
 });
@@ -108,7 +122,6 @@ onMounted(async () => {
         :fallback-text="displayInitial"
         aria-label="Click to upload account icon"
         hint="Click icon to upload image"
-        @update:model-value="manuallySetIcon = true"
       />
 
       <main>
@@ -129,6 +142,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.displayName"
+            :maxlength="MAX_DISPLAY_NAME_LENGTH"
             placeholder="Display Name"
           />
 
@@ -139,6 +153,7 @@ onMounted(async () => {
             required
             input
             v-model="form.username"
+            :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
             placeholder="Username"
           />
 
@@ -148,6 +163,7 @@ onMounted(async () => {
             type="email"
             input
             v-model="form.email"
+            :maxlength="MAX_EMAIL_LENGTH"
             placeholder="email@example.com"
           />
 
@@ -157,6 +173,7 @@ onMounted(async () => {
             :type="secretType('password')"
             input
             v-model="form.password"
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             placeholder="No Value"
             @focus="focusedSecret = 'password'"
             @blur="focusedSecret = null"

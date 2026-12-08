@@ -1,7 +1,8 @@
 import { ref } from 'vue';
-import { invoke } from '@tauri-apps/api/core';
-import type { User, Vault } from '../types';
+import type { LoginThrottleStatus, MasterPasswordEvaluation, User, Vault } from '../types';
 import { useRouter } from 'vue-router';
+import { invoke } from '../util/ipc';
+import { clearSensitiveState } from '../stores/appStore';
 
 const user = ref<User | null>(null);
 const isLoading = ref(false);
@@ -38,6 +39,35 @@ export function useUser() {
     }
   }
 
+  /**
+   * Advisory pre-submit meter for the registration screen. The core's
+   * `register_user` re-evaluates the same policy and is authoritative.
+   */
+  async function checkMasterPassword(
+    name: string,
+    password: string
+  ): Promise<MasterPasswordEvaluation | null> {
+    try {
+      return await invoke<MasterPasswordEvaluation>('check_master_password', { name, password });
+    } catch {
+      // The meter is advisory; a transient failure must not block the form.
+      return null;
+    }
+  }
+
+  /**
+   * The installation-wide login lockout state. Pre-auth and non-secret: it
+   * lets the screen disable submit and show the retry window before an
+   * attempt that the core would reject anyway.
+   */
+  async function getLoginThrottle(): Promise<LoginThrottleStatus | null> {
+    try {
+      return await invoke<LoginThrottleStatus>('get_login_throttle');
+    } catch {
+      return null;
+    }
+  }
+
   async function login(id: string, masterPassword: string): Promise<Vault[] | null> {
     isLoading.value = true;
     error.value = null;
@@ -50,6 +80,16 @@ export function useUser() {
       return vaults;
     } catch (e) {
       error.value = String(e);
+      // The core ended any prior session before checking these credentials.
+      // Do not leave the renderer pointing at a session that no longer exists.
+      user.value = null;
+      clearSensitiveState();
+      // A login rejected from a protected view returns to the picker. When the
+      // login screen is already showing (including a back navigation during a
+      // late failure), stay there so the user's navigation is not undone.
+      if (router.currentRoute.value.path !== '/auth') {
+        await router.replace({ path: '/auth', query: { user: id } });
+      }
       return null;
     } finally {
       isLoading.value = false;
@@ -57,15 +97,38 @@ export function useUser() {
   }
 
   async function logout(): Promise<boolean> {
+    let ok = true;
     try {
       await invoke('logout');
-      user.value = null;
-      router.replace('/auth');
-      return true;
     } catch (e) {
       error.value = String(e);
-      return false;
+      ok = false;
     }
+
+    // Clear renderer state even if the backend was already torn down.
+    user.value = null;
+    clearSensitiveState();
+    await router.replace('/auth');
+    return ok;
+  }
+
+  /**
+   * Session-expiry teardown. The core has already locked the vaults and
+   * zeroized the credentials, so the backend logout is best-effort; the
+   * renderer must still drop secret state and return to login.
+   */
+  async function handleSessionExpired(): Promise<void> {
+    user.value = null;
+    clearSensitiveState();
+    error.value = null;
+
+    try {
+      await invoke('logout');
+    } catch {
+      // The core already ended the session; nothing to recover.
+    }
+
+    await router.replace('/auth');
   }
 
   async function fetchUser(): Promise<User | null> {
@@ -113,6 +176,7 @@ export function useUser() {
     try {
       await invoke<User>('delete_user');
       user.value = null;
+      clearSensitiveState();
       router.replace('/auth');
       return true;
     } catch (e) {
@@ -127,8 +191,11 @@ export function useUser() {
     error,
     getUsers,
     register,
+    checkMasterPassword,
+    getLoginThrottle,
     login,
     logout,
+    handleSessionExpired,
     fetchUser,
     updateProfile,
     deleteUser

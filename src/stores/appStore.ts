@@ -19,6 +19,15 @@ const state = reactive<AppStore>({
   vaultMutationCount: 0
 });
 
+/**
+ * Drop renderer state that must not survive a session end. Detail views hold
+ * revealed secret values in their own refs; routing back to /auth unmounts
+ * them, and this clears the shared active-item record.
+ */
+export function clearSensitiveState() {
+  state.activeItem = null;
+}
+
 function useAppStore() {
   const {
     createVault,
@@ -119,9 +128,9 @@ function useAppStore() {
     }
   }
 
-  async function deleteVaultById(vaultId: string): Promise<boolean> {
+  async function deleteVaultById(vaultId: string, masterPassword: string): Promise<boolean> {
     try {
-      const success = await deleteVault(vaultId);
+      const success = await deleteVault(vaultId, masterPassword);
       if (success) state.vaultMutationCount++;
       return success;
     } catch (error) {

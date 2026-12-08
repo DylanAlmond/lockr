@@ -1,0 +1,6 @@
+/**
+ * Rust and renderer checks that are not implemented yet. Each entry names the
+ * group that enables it. The static runner prints this list so the gap is
+ * visible, not hidden.
+ */
+export const pendingSuites = [];

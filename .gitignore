@@ -17,6 +17,12 @@ dist-ssr
 .env.local
 .env.*.local
 
+# Generated SBOM (CI/release artifact; generate locally when needed)
+docs/security/sbom.json
+sbom/
+*.cdx.json
+*.spdx.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

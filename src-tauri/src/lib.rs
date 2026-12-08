@@ -1,8 +1,15 @@
+mod clipboard;
 mod commands;
 mod crypto;
 mod error;
+pub mod icon;
+pub mod logging;
+pub mod login_throttle;
 mod models;
-mod user_manager;
+pub mod password_policy;
+pub mod session;
+pub mod user_manager;
+pub mod validation;
 mod vault_manager;
 
 use std::sync::Mutex;
@@ -11,7 +18,27 @@ pub use error::VaultError;
 pub use models::*;
 use tauri::Manager;
 
-use crate::{commands::ManagerState, user_manager::UserManager, vault_manager::VaultManager};
+use crate::{
+    commands::ManagerState, logging::SecurityLog, login_throttle::LoginThrottle,
+    session::SessionClock, user_manager::UserManager, vault_manager::VaultManager,
+};
+
+/// The authoritative half of the session bound: a detached thread wakes every
+/// `MONITOR_INTERVAL` and tears down an expired session. A renderer command is
+/// not needed for expiry, which is what keeps a silent, unattended process from
+/// leaving its vaults decrypted past either deadline.
+fn spawn_expiry_monitor(handle: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(crate::session::MONITOR_INTERVAL);
+        expire_once(&handle.state::<Mutex<ManagerState>>());
+    });
+}
+
+fn expire_once(state: &Mutex<ManagerState>) {
+    if let Ok(mut state) = state.lock() {
+        state.expire_if_due();
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -27,7 +54,9 @@ pub fn run() {
                 VaultManager::new(app_data_dir.clone()).expect("Failed to initialize VaultManager");
 
             let user_manager =
-                UserManager::new(app_data_dir).expect("Failed to initialize UserManager");
+                UserManager::new(app_data_dir.clone()).expect("Failed to initialize UserManager");
+            let login_throttle = LoginThrottle::new(app_data_dir.clone());
+            let security_log = SecurityLog::new(app_data_dir);
 
             // Bundle them into our shared state
             let app_state = ManagerState {
@@ -35,13 +64,17 @@ pub fn run() {
                 user_manager,
                 master_password: None,
                 secret_key: None,
+                session: SessionClock::new(),
+                login_throttle,
+                security_log,
             };
 
             app.manage(Mutex::new(app_state));
 
+            spawn_expiry_monitor(app.handle().clone());
+
             Ok(())
         })
-        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             // User
             commands::get_users,
@@ -69,15 +102,27 @@ pub fn run() {
             commands::get_item_by_id,
             commands::get_all_items,
             commands::get_item_secret,
+            commands::copy_item_secret,
             commands::update_item_secret,
             commands::get_item_password_strength,
             // Util
             commands::get_password_strength,
+            commands::check_master_password,
+            commands::get_login_throttle,
+            commands::get_session_policy,
+            commands::touch_session,
             commands::flush_vault,
             commands::flush_all,
             commands::set_autosave,
             commands::is_vault_dirty
         ])
+        // R-S4: best effort on close. The process may exit without this
+        // running, so it is a courtesy, not the primary 30-second control.
+        .on_window_event(|_window, event| {
+            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                clipboard::clear_tracked_secret();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

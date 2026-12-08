@@ -15,6 +15,7 @@ import { useVault } from '../../composables/useVault.ts';
 import { markRaw } from 'vue';
 import useAppStore from '../../stores/appStore.ts';
 import { Vault } from '../../types/index.ts';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -164,7 +165,7 @@ watch(
     <main class="thin-scrollbar">
       <section class="descriptor-section">
         <div class="item-icon">
-          <img v-if="identity.icon" :src="identity.icon" alt="Identity icon" class="icon-image" />
+          <img v-if="safeIconUrl(identity.icon)" :src="safeIconUrl(identity.icon) ?? undefined" alt="Identity icon" class="icon-image" />
           <span v-else class="icon-text">{{ displayInitial }}</span>
           <Star
             v-if="identity.favourite"

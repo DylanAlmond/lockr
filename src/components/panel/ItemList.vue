@@ -18,6 +18,7 @@ import useAppStore from '../../stores/appStore.ts';
 import Select from '../ui/Select.vue';
 import { useModal } from '../../composables/useModal.ts';
 import NewItemModal from '../ui/NewItemModal.vue';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 type Props = ItemFilter & {
   recently_accessed: boolean;
@@ -245,7 +246,7 @@ watch(
             <!-- active-class works natively here because router-link matches the itemId param -->
             <RouterLink class="item" :to="itemRoute(item.id)" active-class="active">
               <div class="item-icon">
-                <img v-if="item.icon" :src="item.icon" alt="Item icon" class="icon-image" />
+                <img v-if="safeIconUrl(item.icon)" :src="safeIconUrl(item.icon) ?? undefined" alt="Item icon" class="icon-image" />
                 <span v-else class="icon-text">
                   {{ itemLabel(item)[0].toUpperCase() }}
                 </span>

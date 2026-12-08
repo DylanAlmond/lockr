@@ -2,6 +2,9 @@
 
 Research for #64 (parent #63). Factual inventory only; no fixes proposed.
 
+**Snapshot:** taken before remediation. G1 has since fixed F-12, F-14 and F-30; `findings.md` is the
+current status.
+
 The renderer reaches Rust **only** through 30 `#[tauri::command]` functions registered in
 `src-tauri/src/lib.rs:45-80`. No `.vue` file calls `invoke` directly — all renderer calls go
 through `src/composables/useVault.ts`, `src/composables/useUser.ts`, and the dev-only

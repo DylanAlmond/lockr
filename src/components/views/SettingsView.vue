@@ -11,6 +11,7 @@ import AlertModal from '../ui/AlertModal.vue';
 import { useModal } from '../../composables/useModal.ts';
 import { useUser } from '../../composables/useUser.ts';
 import { VAULT_COLORS } from '../../util/constants.ts';
+import { MAX_PROFILE_NAME_LENGTH } from '../../util/limits.ts';
 
 const router = useRouter();
 const { user, isLoading, updateProfile, deleteUser } = useUser();
@@ -108,6 +109,7 @@ watch(
                 required
                 input
                 v-model="form.name"
+                :maxlength="MAX_PROFILE_NAME_LENGTH"
                 placeholder="Your name"
               />
             </div>

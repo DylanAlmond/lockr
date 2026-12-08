@@ -6,6 +6,7 @@ import ItemField from './ItemField.vue';
 import ColorPicker from './ColorPicker.vue';
 import useAppStore from '../../stores/appStore.ts';
 import { VAULT_COLORS } from '../../util/constants.ts';
+import { MAX_VAULT_NAME_LENGTH } from '../../util/limits.ts';
 import { useRouter } from 'vue-router';
 
 const props = defineProps<{
@@ -78,6 +79,7 @@ async function handleConfirm() {
             required
             input
             v-model="form.name"
+            :maxlength="MAX_VAULT_NAME_LENGTH"
             placeholder="Vault Name"
           />
 

@@ -12,6 +12,13 @@ import useAppStore from '../../stores/appStore.ts';
 import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import { ACCOUNT_PASSWORD_MASK, SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
 import { useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
+import {
+  MAX_ACCOUNT_USERNAME_LENGTH,
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_EMAIL_LENGTH,
+  MAX_SECRET_VALUE_LENGTH
+} from '../../util/limits.ts';
 
 const route = useRoute();
 const router = useRouter();
@@ -22,9 +29,6 @@ const { getItemSecret, getPasswordStrength, updateItemSecret } = useVault();
 const account = computed(() => (state.activeItem?.kind === 'account' ? state.activeItem : null));
 
 const form = ref<Partial<Account>>({});
-// const isFetchingLogo = ref(false);
-const manuallySetIcon = ref(false);
-// let displayNameDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 // The stored value is prefetched on mount; the input holds the real
 // value, masked as password dots until the field is focused. A present
@@ -46,6 +50,25 @@ const passwordFocused = ref(false);
  * cannot silently skip the password push while original is still null. */
 let passwordFetch: Promise<void> | null = null;
 
+/** Invalidates an in-flight fetch so a late response cannot refill a draft
+ * that has already been dropped. */
+let draftGeneration = 0;
+
+/** R-S3: drop both secret drafts without waiting for a save or updated_at. */
+function clearPasswordDraft() {
+  draftGeneration += 1;
+  passwordOriginal.value = null;
+  passwordInput.value = null;
+  passwordEntropy.value = null;
+  passwordFocused.value = false;
+  passwordFetchFailed.value = false;
+  passwordFetch = null;
+}
+
+// R-S3: register before the item watcher, so a route+item change clears the
+// old draft first and the item watcher's refetch is not discarded.
+useDraftTeardown(clearPasswordDraft);
+
 const passwordPlaceholder = computed(() => {
   // Once the stored state is known: an empty-or-emptied field (the user
   // is clearing it) shows 'No Value'; a present value shows the mask.
@@ -60,11 +83,13 @@ async function fetchPassword() {
   const current = account.value;
   if (!current || passwordOriginal.value !== null) return;
 
+  const generation = draftGeneration;
+
   try {
     const stored = await getItemSecret(current.vault_id, current.id, SECRET_FIELD_PASSWORD);
 
-    // The fetch may outlive this item's context; discard if it changed
-    if (state.activeItem?.id !== current.id) return;
+    // The fetch may outlive this item's context or a draft teardown; discard.
+    if (state.activeItem?.id !== current.id || generation !== draftGeneration) return;
 
     passwordOriginal.value = stored ?? '';
     // Stamp the input only if the user hasn't typed while the fetch was
@@ -98,47 +123,13 @@ watch(
   (item) => {
     const view = item?.kind === 'account' ? item : null;
     form.value = view ? { ...view } : {};
-    manuallySetIcon.value = false; // Reset when loading a new item
 
     // Reset the password row and fetch for the (new) account
-    passwordOriginal.value = null;
-    passwordInput.value = null;
-    passwordEntropy.value = null;
-    passwordFocused.value = false;
-    passwordFetchFailed.value = false;
+    clearPasswordDraft();
     passwordFetch = fetchPassword();
   },
   { immediate: true }
 );
-
-// Auto-fetch logo when display name changes (if icon wasn't manually set)
-// watch(
-//   () => form.value.display_name,
-//   (displayName) => {
-//     if (!displayName || manuallySetIcon.value) {
-//       return;
-//     }
-
-//     // Debounce the logo fetch to avoid too many requests
-//     if (displayNameDebounceTimer) {
-//       clearTimeout(displayNameDebounceTimer);
-//     }
-
-//     displayNameDebounceTimer = setTimeout(async () => {
-//       try {
-//         isFetchingLogo.value = true;
-//         const logo = await fetchBrandLogoAsBase64(displayName);
-//         if (logo) {
-//           form.value.icon = logo;
-//         }
-//       } catch (error) {
-//         console.error('Logo fetch error:', error);
-//       } finally {
-//         isFetchingLogo.value = false;
-//       }
-//     }, 500);
-//   }
-// );
 
 function handleCancel() {
   router.push({
@@ -236,6 +227,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.display_name"
+          :maxlength="MAX_DISPLAY_NAME_LENGTH"
           placeholder="No Value"
         />
       </section>
@@ -247,6 +239,7 @@ async function handleSave() {
           type="text"
           input
           v-model="form.username"
+          :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
           placeholder="No Value"
         />
 
@@ -256,6 +249,7 @@ async function handleSave() {
           type="email"
           input
           v-model="form.email"
+          :maxlength="MAX_EMAIL_LENGTH"
           placeholder="No Value"
         />
 
@@ -265,6 +259,7 @@ async function handleSave() {
           :type="passwordFocused ? 'text' : 'password'"
           input
           v-model="passwordInput"
+          :maxlength="MAX_SECRET_VALUE_LENGTH"
           :placeholder="passwordPlaceholder"
           @focus="passwordFocused = true"
           @blur="passwordFocused = false"

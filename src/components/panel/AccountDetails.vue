@@ -16,41 +16,46 @@ import MoveItemModal from '../ui/MoveItemModal.vue';
 import useAppStore from '../../stores/appStore.ts';
 import { Entropy, Vault } from '../../types/index.ts';
 import { SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
+import { safeIconUrl } from '../../util/safeIcon.ts';
+import { useSecretReveal } from '../../composables/useSecretReveal.ts';
 
 const route = useRoute();
 const router = useRouter();
 const { state, updateActiveItem, deleteActiveItem } = useAppStore();
-const { getItemSecret, getItemPasswordStrength, getVaultById } = useVault();
+const { getItemSecret, getItemPasswordStrength, getVaultById, copyItemSecret } = useVault();
 const { openModal } = useModal();
 
 // Narrowed on the account kind, like the other per-kind views
 const account = computed(() => (state.activeItem?.kind === 'account' ? state.activeItem : null));
 
-const password = ref<string | null>(null);
 const passwordEntropy = ref<Entropy | null>(null);
-const showPassword = ref(false);
 
 const parentVault = ref<Vault | null>(null);
 
-async function fetchPassword() {
+/** Fetches afresh for every reveal; the reveal primitive drops the value. */
+async function fetchPassword(): Promise<string | null> {
   const current = account.value;
   if (!current) return null;
-  if (!password.value) {
-    try {
-      password.value = await getItemSecret(current.vault_id, current.id, SECRET_FIELD_PASSWORD);
-    } catch {
-      // Fetch failed: leave the password unset so the masked field just
-      // shows 'No Value' — same soft behaviour as the pre-throwing lookup
-    }
+  try {
+    return await getItemSecret(current.vault_id, current.id, SECRET_FIELD_PASSWORD);
+  } catch {
+    // Fetch failed: leave the field masked, same soft behaviour as before.
+    return null;
   }
-  return password.value;
 }
 
-async function togglePassword() {
-  if (!showPassword.value && !password.value) {
-    await fetchPassword();
-  }
-  showPassword.value = !showPassword.value;
+// R-S2: one shared 10-second/blur/visibility bound for the revealed password.
+const passwordReveal = useSecretReveal({ load: fetchPassword });
+
+function togglePassword() {
+  void passwordReveal.toggle();
+}
+
+/** Copy is core-owned: the secret never enters the renderer (R-S4/§5). */
+async function copyPassword(): Promise<boolean> {
+  const current = account.value;
+  if (!current) return false;
+  return copyItemSecret(current.vault_id, current.id, SECRET_FIELD_PASSWORD);
 }
 
 async function toggleFavourite() {
@@ -123,8 +128,8 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
 watch(
   () => [account.value?.id, account.value?.updated_at, state.vaultMutationCount],
   async () => {
-    password.value = null;
-    showPassword.value = false;
+    // Item changes drop the revealed reference; the next reveal refetches.
+    passwordReveal.hide();
 
     if (account.value) {
       const [vault, entropy] = await Promise.all([
@@ -195,8 +200,8 @@ watch(
       <section class="descriptor-section">
         <div class="item-icon">
           <img
-            v-if="account.icon"
-            :src="account.icon"
+            v-if="safeIconUrl(account.icon)"
+            :src="safeIconUrl(account.icon) ?? undefined"
             alt="Account icon"
             class="icon-image"
           />
@@ -236,9 +241,13 @@ watch(
           :id="`${account.id}-password`"
           label="password"
           :display-value="
-            !passwordEntropy?.guesses ? 'No Value' : showPassword ? password : '••••••••••••••••'
+            !passwordEntropy?.guesses
+              ? 'No Value'
+              : passwordReveal.visible.value
+                ? passwordReveal.value.value
+                : '••••••••••••••••'
           "
-          :copy-value="fetchPassword"
+          :copy-action="copyPassword"
           :can-copy="!!passwordEntropy?.guesses"
         >
           <template #actions>
@@ -253,7 +262,7 @@ watch(
               icon-only
               variant="outline"
               size="small"
-              :icon-component="showPassword ? EyeOff : Eye"
+              :icon-component="passwordReveal.visible.value ? EyeOff : Eye"
               @click="togglePassword"
             />
           </template>

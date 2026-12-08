@@ -10,16 +10,17 @@ import { markRaw, onMounted, ref, watch } from 'vue';
 import { Vault } from '../../types/index.ts';
 import { useModal } from '../../composables/useModal.ts';
 import VaultModal from '../ui/VaultModal.vue';
-import AlertModal from '../ui/AlertModal.vue';
+import DeleteVaultModal from '../ui/DeleteVaultModal.vue';
 import useAppStore from '../../stores/appStore.ts';
 import AboutAppModal from '../ui/AboutAppModal.vue';
+import { safeIconUrl } from '../../util/safeIcon.ts';
 
 const route = useRoute();
 const router = useRouter();
 const { user, logout } = useUser();
 const { getUnlockedVaults } = useVault();
 const { openModal } = useModal();
-const { state, deleteVaultById } = useAppStore();
+const { state } = useAppStore();
 
 const vaults = ref<Vault[]>([]);
 
@@ -53,6 +54,13 @@ function isNavActive(filter: string | undefined) {
 
 async function refreshVaults() {
   vaults.value = await getUnlockedVaults();
+
+  // A deleted vault takes its route with it; leave the panel rather than
+  // showing an empty vault that no longer exists.
+  const current = route.params.vaultId as string | undefined;
+  if (current && !vaults.value.some((vault) => vault.id === current)) {
+    router.replace({ name: 'all-items' });
+  }
 }
 
 function openCreateVaultModal(event: Event) {
@@ -64,14 +72,6 @@ function openCreateVaultModal(event: Event) {
     onClose: () => {},
     onConfirm: () => {}
   });
-}
-
-async function handleDeleteVault(vault: Vault) {
-  const success = await deleteVaultById(vault.id);
-
-  if (success && route.params.vaultId === vault.id) {
-    router.replace({ name: 'all-items' });
-  }
 }
 
 function vaultMenuItems(vault: Vault): DropdownItem[] {
@@ -89,15 +89,7 @@ function vaultMenuItems(vault: Vault): DropdownItem[] {
     {
       label: 'Delete Vault',
       onSelect: () => {
-        openModal(markRaw(AlertModal), {
-          title: `Delete "${vault.name}"`,
-          message:
-            "Are you sure you want to continue? All items in this vault will be deleted. This can't be undone.",
-          actionLabel: 'Delete',
-          confirmationValue: vault.name,
-          onClose: () => {},
-          onConfirm: () => handleDeleteVault(vault)
-        });
+        openModal(markRaw(DeleteVaultModal), { vault });
       }
     }
   ];
@@ -128,7 +120,7 @@ onMounted(refreshVaults);
     <div class="user-profile">
       <div class="user-info">
         <div class="user-icon">
-          <img v-if="user?.icon" :src="user.icon" alt="User icon" class="icon-image" />
+          <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
           <span v-else class="icon-text"> {{ (user?.name || 'No User ')[0] }} </span>
         </div>
         <span class="user-name">{{ user?.name || 'No User' }}</span>

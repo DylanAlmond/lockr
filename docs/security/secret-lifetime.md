@@ -75,6 +75,22 @@ attacker who can read webview memory has already defeated the renderer.
 | Window focus / visibility | No listener anywhere in `src/` | Entire rule absent |
 | Storage / URL / logs | No `localStorage`, `sessionStorage`, IndexedDB, or secret-in-query | Holds today; must be asserted in the checklist |
 
+### Implementation status (G6 — `00e27d6`)
+
+| Rule | Status |
+|---|---|
+| R-S1 entry | Reveal and copy are the only secret paths. `copy_item_secret` reads in Rust and returns no value; `get_item_secret` serves reveal only. |
+| R-S2 reveal bound | Implemented in `src/composables/useSecretReveal.ts`: a 10-second timer plus one ref-counted app-shell `window` `blur` + document `visibilitychange` listener set (installed with the first reveal, removed with the last). Hiding nulls the value; the next reveal fetches again. Used by `AccountDetails`, `CardDetails` and `Input`'s password toggle. |
+| R-S3 editor drafts | `AccountEdit` drops `passwordOriginal`/`passwordInput`; `CardEdit`, `NewAccountForm` and `NewCardForm` drop their secret drafts on unmount, route change and item change. `useDraftTeardown` registers the route/unmount hook before the item watcher, so a route+item change clears once and then refetches; in-flight fetches are generation-guarded so a late response cannot refill a dropped draft. Pinned by `renderer:editor-draft-teardown`. |
+| R-S4 clipboard | `src-tauri/src/clipboard.rs` uses `arboard`; it stores only a BLAKE2s digest and a 30-second deadline. At expiry it reads the clipboard and clears only an exact match; replaced content and read failures are left alone. Every session teardown (logout, idle/absolute expiry, profile switch and deletion) clears a still-matching tracked value immediately; `CloseRequested` is best effort. The renderer's 2-second "Copied" label is cosmetic. |
+| R-S5 never-hold | Unchanged storage/URL/log surface, now asserted by `renderer:never-hold`. |
+| R-S6 masking | Unchanged. `ItemField` still treats `ACCOUNT_PASSWORD_MASK` as the copy gate for display-only fields; the detail views additionally require `canCopy` (the field is present) and copy through the core. |
+| R-S7 no false zeroization | Unchanged: dropping the reference is the claim; no renderer scrubbing was added. |
+
+The Rust copy path was introduced with `arboard` 3.7 and `blake2` 0.10. The command surface adds only
+`copy_item_secret(vault_id, item_id, field_key)`, registered in `lib.rs`; no JS clipboard plugin or
+capability was added.
+
 ## 4. What changes per surface
 
 - **Detail views** — one shared reveal primitive: start a 10 s timer on reveal, cancel on hide,
@@ -131,6 +147,10 @@ land. Stated plainly: lifetime policy is exposure minimisation, not access contr
 
 ## 8. Verification
 
+**Run status (G12, 2026-12-08):** steps 1–7 were run on a desktop build by the driving dev and
+passed. The real OS clipboard, real window focus events and window-close path were exercised; the
+automated tests remain the re-runnable evidence for the predicates.
+
 1. Reveal a password; it re-masks after 10 s without input.
 2. Reveal, then focus another window; it re-masks immediately. Repeat with the window minimised /
    document hidden.
@@ -162,3 +182,7 @@ Fix tickets after the map closes, in priority order:
    expiry once the real policy exists.
 5. **Idle auto-lock decision** — close the ASVS 7.3.1 finding by deciding lock semantics, or record
    the acceptance.
+
+G6 (`00e27d6`) lands follow-ups 1–4: the core copy command with Rust compare-and-clear, the shared
+reveal primitive, editor draft teardown, and the cosmetic-only label. The idle auto-lock decision
+(follow-up 5) was already closed by G4's session policy; see `auth-policy.md` §4–§5 and F-19.

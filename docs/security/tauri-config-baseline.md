@@ -1,8 +1,16 @@
 # Tauri security configuration baseline
 
 Recommendation for [#70](https://github.com/DylanAlmond/lockr/issues/70) (parent [#63](https://github.com/DylanAlmond/lockr/issues/63)).
-This is the diff-ready configuration and the reasoning for every non-default line. **Nothing here is
-applied**; fixes are out of scope for the audit map, and each line below becomes a fix ticket.
+This is the diff-ready configuration and the reasoning for every non-default line.
+
+**Applied by G2** ([#104](https://github.com/DylanAlmond/lockr/issues/104)) in commit `abd37db`
+and review follow-up `e0544cb`: §1, §4, §5 and §7 are now in the tree, and the corresponding static
+checks are active. One deviation
+was taken and is recorded below: the dev `connect-src` also allows the Vite HMR WebSocket on the dev
+server port (1420), because this Vite config leaves `server.hmr` unset on desktop and Vite resolves
+`hmrPort` to the page port rather than 1421. The desktop checks in §9.1–§9.3 and §9.5–§9.9 were
+run by the driving dev on 2026-12-08 and passed; §9.4 (no `.map` in the release `dist/`) is covered
+by `static:bundle-sourcemaps` and the release build recorded in the PR.
 
 Sources: Tauri 2 CSP docs (<https://v2.tauri.app/security/csp/>), the installed config schema
 (`node_modules/@tauri-apps/cli/config.schema.json`, Tauri CLI for `tauri` 2.11.4), and the
@@ -32,7 +40,7 @@ Replace the whole `app.security` object with:
     "style-src": "'self' 'unsafe-inline'",
     "img-src": "'self' data:",
     "font-src": "'self'",
-    "connect-src": "ipc: http://ipc.localhost ws://localhost:1421 ws://127.0.0.1:1421",
+    "connect-src": "ipc: http://ipc.localhost ws://localhost:1420 ws://127.0.0.1:1420 ws://localhost:1421 ws://127.0.0.1:1421",
     "object-src": "'none'",
     "base-uri": "'none'",
     "frame-ancestors": "'none'",
@@ -122,6 +130,7 @@ URL" feature should arrive as a scoped permission with an explicit host allowlis
     "core:window:allow-close",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
     "core:window:allow-is-maximized",
     "core:window:allow-start-dragging"
   ]
@@ -129,9 +138,12 @@ URL" feature should arrive as a scoped permission with an explicit host allowlis
 ```
 
 Each entry has a call site: `core:event` for `onResized`; `app:allow-version` for `AboutAppModal`'s
-`getVersion`; the window permissions for `Titlebar.vue` and `data-tauri-drag-region`. `core:default`
-is dropped because it also bundles menu, tray, image, resources and path permissions the app never
-uses. `invoke` of app-defined commands needs no entry.
+`getVersion`; the window permissions for `Titlebar.vue` and `data-tauri-drag-region`.
+`core:window:allow-internal-toggle-maximize` is required because Tauri's drag-region script invokes
+`plugin:window|internal_toggle_maximize` on a double-click; without it, double-clicking the titlebar
+or sidebar drag region silently stops maximizing. `core:default` is dropped because it also bundles
+menu, tray, image, resources and path permissions the app never uses. `invoke` of app-defined
+commands needs no entry.
 
 ## 6. Isolation pattern: declined, recorded
 
@@ -150,7 +162,7 @@ content.
 ```ts
 // vite.config.ts
 build: {
-  sourcemap: !!process.env.TAURI_ENV_DEBUG
+  sourcemap: process.env.TAURI_ENV_DEBUG === 'true'
 }
 ```
 
@@ -168,6 +180,9 @@ bound a compromised renderer. This document is one layer, not the answer.
 
 ## 9. Verification
 
+**Run status:** steps 1–3 and 5–9 were run by the driving dev on 2026-12-08 and passed; step 4 is
+covered by `static:bundle-sourcemaps`.
+
 1. `npx tauri dev` — app loads, HMR connects, `invoke` works, no CSP violations in the console.
 2. `npx tauri build` — launch the release artifact; `invoke` works, font loads, icons render.
 3. Open devtools in the release build — must not open.
@@ -176,3 +191,5 @@ bound a compromised renderer. This document is one layer, not the answer.
 6. Attempt `fetch('https://example.com')` from the console — must be blocked by CSP.
 7. Set a vault icon to `https://example.com/x.png`, reopen it — the image must not load.
 8. In the console, invoke any opener command — it must be rejected by the ACL.
+9. Double-click the titlebar and the sidebar drag region — the window must maximize and restore
+   (`core:window:allow-internal-toggle-maximize`).

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
+import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
 import {
   SECRET_FIELD_CARD_NUMBER,
   SECRET_FIELD_PIN,
@@ -8,6 +9,11 @@ import {
 } from '../../util/secrets.ts';
 import { SecretInput, Vault } from '../../types/index.ts';
 import { cardSecretMask, cardNumberLast4 } from '../../util/secrets.ts';
+import {
+  MAX_CARD_BRAND_LENGTH,
+  MAX_CARDHOLDER_NAME_LENGTH,
+  MAX_SECRET_VALUE_LENGTH
+} from '../../util/limits.ts';
 import ItemField from './ItemField.vue';
 import Button from './Button.vue';
 import IconUpload from './IconUpload.vue';
@@ -121,6 +127,16 @@ watch(
   { immediate: true }
 );
 
+/** R-S3: drop every new-card secret draft on teardown. */
+function clearCardDraft() {
+  form.value.card_number = '';
+  form.value.security_code = '';
+  form.value.pin = '';
+  focusedSecret.value = null;
+}
+
+useDraftTeardown(clearCardDraft);
+
 onMounted(async () => {
   vaults.value = await getUnlockedVaults();
 });
@@ -159,6 +175,7 @@ onMounted(async () => {
             required
             input
             v-model="form.cardholder_name"
+            :maxlength="MAX_CARDHOLDER_NAME_LENGTH"
             placeholder="Name on card"
           />
 
@@ -168,6 +185,7 @@ onMounted(async () => {
             type="text"
             input
             v-model="form.brand"
+            :maxlength="MAX_CARD_BRAND_LENGTH"
             placeholder="e.g. Visa"
           />
 
@@ -195,6 +213,7 @@ onMounted(async () => {
             label="card number"
             type="text"
             input
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('card_number')"
             placeholder="No Value"
             @update:model-value="(value) => (form.card_number = value)"
@@ -207,6 +226,7 @@ onMounted(async () => {
             label="security code"
             type="text"
             input
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('security_code')"
             placeholder="No Value"
             @update:model-value="(value) => (form.security_code = value)"
@@ -219,6 +239,7 @@ onMounted(async () => {
             label="pin"
             type="text"
             input
+            :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('pin')"
             placeholder="No Value"
             @update:model-value="(value) => (form.pin = value)"
