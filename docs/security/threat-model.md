@@ -1,13 +1,13 @@
 # Renderer threat model
 
-**Status:** accepted 2026-11-27 · **Scope:** Lockr 1.2.0, the Vue renderer and the renderer↔Rust
+**Status:** accepted 2026-11-27 · **Scope:** Lockr 1.3.0, the Vue renderer and the renderer↔Rust
 seam · **Companions:** `docs/security/audit-checklist.md`, `docs/security/findings.md`
 
 Every finding in this audit must cite a node from this document: an asset (`A#`), an entry point
 (`E#`), and an adversary (`ADV#`). A finding that cannot name all three is not yet a finding.
 
 Vocabulary follows `GLOSSARY.md` — **Vault**, **Item**, **Item Kind**, **Field Key**, **Safe View
-Pattern**. There is no Device, Pairing or sync in 1.2.0; see §10.
+Pattern**. There is no Device, Pairing or sync in 1.3.0; see §10.
 
 ---
 
@@ -57,6 +57,33 @@ Two classification choices are deliberate and should be re-examined if challenge
 - **Note bodies are T2, not T1.** A note Item's body travels in safe views because the product
   models only *field keys* as secrets. That is a product decision, not a security property, and the
   audit records it as a model choice rather than an endorsement.
+
+### 2.1 Per-tier protection requirements
+
+F-23 / ASVS 14.1.2. Every future asset is classified into one of these tiers before it is stored,
+sent over IPC, shown, logged or retained. The table is the template: a new asset inherits its tier's
+row, and a departure is a finding or an explicit product decision, not an omission.
+
+| Requirement | T1 — immediate credential loss | T2 — targeting or enumeration | T3 — reconnaissance |
+|---|---|---|---|
+| **Assets** | A1 master password, A2 secret key, A3 secret field values | A4 item metadata, A5 user/vault metadata (including note bodies and identity PII, by product decision) | A6 diagnostics |
+| **Encryption at rest** | A1 is never stored. A2 is wrapped under a password-derived key in the profile. A3 lives inside the AES-256-GCM vault blob. | A4 lives inside the encrypted vault blob. A5 user name, colour, icon, `encrypted_secret_key` and `vault_ids` are plaintext profile JSON by design; vault name/colour live in the encrypted vault. | Not an at-rest asset. Build artefacts and logs are covered by the rows below. |
+| **IPC exposure** | Only through a named egress: A1 as a bounded `register_user`/`login_user`/`delete_vault` argument and the bounded advisory password-meter inputs (`get_password_strength`, `check_master_password`; A1 or A3 by caller); A2 never crosses IPC (`SafeUser`); A3 full values only through `get_item_secret` (reveal) and `copy_item_secret` (no value returned); `get_item_password_strength` reads the stored password to score it and returns only an entropy estimate; the card number's last four are the deliberate masked derivative in `SafeCard.card_number_last4` (R-S6). | `SafeItem`/`SafeVault`/`SafeUser` views carry the fields the UI needs. No secret-valued field is present. | Error strings are `<code>: <generic message>`; ids/classes only in logs; no path, OS text, parser detail or secret. |
+| **Masking / display** | Masked by default (`type=password`, structural masks). Reveal is explicit, bounded to 10 s or blur/visibility, and drops the reference; the card-number mask may show the last four (R-S6). Never in storage, URL, logs, `aria-label`, `title` or placeholder. | Displayed by design: note bodies, identity PII, usernames, tags and URLs are not masked. The product decision is recorded, not presented as a security property (`secret-lifetime.md` §7). | Not displayed as user content. Dev-only diagnostics never ship; release builds carry no source maps or fixtures. |
+| **Logging** | Never logged, never in an error string, never in a panic message. `SecurityEvent` has no field that can hold a T1 value. | Only ids that are operationally necessary: profile id on login events, vault id on denials. Names, notes, PII, URLs and item payloads are not logged. | Class names only (`io_error`, `serialization_error`, `encryption_failed`, `decryption_failed`, `flush`, `profile_parse`). |
+| **Retention on lock / teardown** | Vaults lock, the cached master password and secret key are zeroized, and secret-field values drop at logout, expiry, profile switch or deletion. The clipboard compare-and-clears at 30 s and on teardown. Renderer refs are dropped, not zeroized (R-S7). | Safe views live for the session/navigation; the encrypted vault stays on disk. Profile metadata is not cleared on lock beyond what the renderer drops. | Build artefacts are regenerated per build; `auth.log` keeps one previous 1 MiB generation. |
+| **Integrity** | AES-GCM tag authenticates the vault and the wrapped secret key. A failed tag is `AuthenticationFailed`; the file is not rewritten. | Same vault blob and tag; profile JSON has no signature (hand-editable by design, sanitised on load). | Coded/generic errors and the log are fail-open for writes, fail-closed for decisions; the log is not tamper-evident. |
+
+Two consequences worth stating plainly:
+
+- **T2 is not “safe”.** A note body or identity record is sensitive to its owner even though the
+  product does not model it as a field-key secret. It is classified T2 so it can be shown and
+  searched, not because disclosure is harmless.
+- **T1 erasure is bounded, not absolute.** The Rust core zeroizes the cached master password, the
+  vault master key and secret-field values. The profile wrapping key and decrypted vault JSON buffer
+  are dropped rather than explicitly scrubbed (`crypto-inventory.md` §6). The renderer can only drop
+  references; JavaScript strings cannot be scrubbed (R-S7). The claim is reachability, not memory
+  residency.
 
 ---
 

@@ -156,8 +156,8 @@ What this log does **not** claim:
 - `static:source-logs` stays green: the renderer's `console.*` allowlist is unchanged.
 - `cargo test`.
 
-**Manual residue (not performed in this environment):** run the desktop build, enter a wrong
-master password once, then the correct one, and inspect `auth.log`. Expected: one
+**Run status (G12, 2026-12-08):** the desktop build was run by the driving dev: a wrong master
+password once, then the correct one, and `auth.log` was inspected. It contained one
 `login_failure user=<id>` and one `login_success user=<id>`, with neither password present. The
-command-body tests exercise the same path through `login_user_impl` against a real file, but not
-the Tauri IPC hop or a live desktop session. Recorded in `compliance-tests.md` §6.
+command-body tests exercise the same path through `login_user_impl` against a real file; the desktop
+run covers the Tauri IPC hop and a live session. Recorded in `compliance-tests.md` §6.
