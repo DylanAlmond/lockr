@@ -15,11 +15,12 @@ Severity follows the map's scheme, not CVSS:
 Each finding follows `threat-model.md` §11: asset (`A#`), entry point (`E#`), adversary (`ADV#`),
 rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-standard.md` §3.
 
-**State: partial.** G2 has closed F-01–F-04, F-06 and F-07; G1 has closed F-12, F-14 and F-30;
+**State: complete.** G2 has closed F-01–F-04, F-06 and F-07; G1 has closed F-12, F-14 and F-30;
 G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed F-15 and F-18; G6 has
 closed F-10 and F-11; G7 has closed F-17; G8 has closed F-28 and F-29; G9 has closed F-27; G10 has
-closed F-24, F-25 and F-26; G11 has closed F-05. The remaining groups' findings are pending their
-sweeps.
+closed F-24, F-25 and F-26; G11 has closed F-05; G12 has closed F-08, F-16, F-22 and F-23. All 30
+findings are fixed. The sweep was re-run at the final code head `15ccb22`; G12 itself is
+documentation-only.
 
 ---
 
@@ -168,8 +169,17 @@ The README claims "no network requests"; the bundle's only external string liter
 `http://www.w3.org` (SVG namespace) and `https://vuejs.org` (Vue error text). There is no written
 inventory of permitted destinations, so the claim cannot be checked against a document.
 
-**Evidence:** `README.md:23`; bundle host scan (`research/bundle-and-dependencies.md` §1).
-**Fix:** add the egress allowlist to the security-level document. **Status:** open.
+**Evidence (post-fix):** `docs/security/security-level.md` §4.1 (the egress allowlist);
+`src-tauri/tauri.conf.json` (`connect-src "ipc: http://ipc.localhost"`, `img-src 'self' data:`,
+`font-src 'self'`, and a dev-only loopback HMR policy); zero `fetch(`/`XMLHttpRequest`/`WebSocket`/
+`EventSource`/`sendBeacon` in `src/`; no `http`, `shell`, `fs` or `opener` plugin or capability. The
+bundle's only external host literals are `www.w3.org` (SVG namespace) and `vuejs.org` (Vue error
+text); neither is a request. *Pre-fix evidence:* `README.md:23`; bundle host scan
+(`research/bundle-and-dependencies.md` §1).
+**Fix:** add the egress allowlist to the security-level document. **Status:** fixed — G12. Pinned by
+`static:csp`, `static:csp-dev`, `static:bundle-external-hosts`, `static:source-url-attrs`,
+`static:source-navigation` and `static:capabilities-opener`; the document itself is a
+`manual:document review` row (13.1.1).
 
 ### Controls that held
 
@@ -488,9 +498,15 @@ There is no written record of which command validates what, which fields a calle
 `vault_ids` is the access-control list. The knowledge exists only in the code, which is why F-12 and
 F-14 were not obvious.
 
-**Evidence:** no validation or authorisation document in `docs/`.
-**Fix:** command→caller matrix and per-command validation rules.
-**Status:** open.
+**Evidence (post-fix):** `docs/security/command-matrix.md` (caller model, enforcement layers, the
+`vault_ids` ACL, and every command's session, ownership, validation and failure rules);
+`docs/security/input-limits.md` (the G7 per-field maxima reproduced in the matrix);
+`src-tauri/src/commands.rs` (`with_session`, `owned_vault`, `require_owned`, the `*_impl` bodies);
+`src-tauri/src/validation.rs`; `src-tauri/src/models.rs` (`allowed_secret_keys`). *Pre-fix
+evidence:* no validation or authorisation document in `docs/`.
+**Fix:** command→caller matrix and per-command validation rules, including the ACL and the G7 limits.
+**Status:** fixed — G12. Pinned by `manual:document review (command matrix)` plus the code checks
+`rust:ownership`, `static:command-validation`, `rust:command-bounds` and `static:command-scope`.
 
 ### F-17 — No length bounds on strings crossing IPC · P3
 
@@ -688,9 +704,15 @@ The file format is `Base64(salt ‖ nonce ‖ ciphertext)` with a `schema_versio
 identifier**. Changing the cipher therefore requires a schema migration, not a per-file tag. That is
 a reasonable choice; it is recorded here rather than in a document a reviewer can find.
 
-**Evidence:** `crypto.rs:43-57,95`; `vault_manager.rs` save/load; `ADR-0001`.
-**Fix:** a crypto inventory section in the security-level document or its own `docs/` file.
-**Status:** open.
+**Evidence (post-fix):** `docs/security/crypto-inventory.md` (key hierarchy, sizes, algorithms,
+parameters, storage, file formats, envelope choice and the no-algorithm-identifier decision);
+`src-tauri/src/crypto.rs:43-57,95`; `vault_manager.rs` save/load; `user_manager.rs` register/login;
+`ADR-0001`. *Pre-fix evidence:* primitives existed only in `crypto.rs`; ADR-0001 covered versioning,
+not an inventory.
+**Fix:** a crypto inventory, including the envelope choice. **Status:** fixed — G12. Pinned by
+`rust:crypto-attrs` (`src-tauri/tests/compliance_crypto.rs`), `rust:format-version`,
+`static:deps-crypto`, `crypto::tests::test_fresh_nonce_each_encryption` and the document review
+(11.1.2/11.2.2 are `manual:document review (crypto inventory)` rows).
 
 ### F-23 — Per-tier protection requirements are incomplete · P3
 
@@ -704,9 +726,14 @@ field-key secrets. There is no single statement of what each tier requires — e
 masked in the UI, never logged, retention and retention on lock — so a future asset has no template
 to follow.
 
-**Evidence:** `threat-model.md` §2; `secret-lifetime.md` §1.
-**Fix:** a per-tier requirements table alongside the asset classification.
-**Status:** open.
+**Evidence (post-fix):** `docs/security/threat-model.md` §2.1 (per-tier table: encryption at rest,
+IPC exposure, masking/display, logging, retention on lock/teardown and integrity for T1/T2/T3);
+`threat-model.md` §2 (asset classification); `secret-lifetime.md` §1; `logging-policy.md`.
+*Pre-fix evidence:* tiers were classified, but handling rules were spread across documents and
+incomplete.
+**Fix:** a per-tier protection table alongside the asset classification. **Status:** fixed — G12.
+Pinned by `manual:document review (threat-model.md §2.1)` plus `rust:secret-surface`,
+`rust:auth-logging` and `renderer:never-hold`.
 
 ### Controls that held
 
@@ -945,22 +972,32 @@ pins the UUID parser boundary, and the session-expiry wire string keeps the rend
 
 ## Complete
 
-All seven sweep groups are recorded. Totals across 106 rows: **35 met, 51 fixed, 9 partial,
-4 deviated, 6 n/a, 1 unchecked**. The full set is 30 findings: one P0 (F-14, fixed in G1), three P1
-(F-09 fixed in G3, F-12 fixed in G1, F-30 fixed in G1), and the rest P2/P3. G2 closed the six Group 1
-findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
-F-21 (upload limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18
-(master-password policy). G6 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains
-secrets); G7 closed F-17 (unbounded IPC strings); G8 closed F-28 (atomic vault writes) and F-29
-(coded, generic error surface); G9 closed F-27 (the local security log); G10 closed F-24 (generated
-SBOM), F-25 (dependency-audit gates) and F-26 (the dead Logo.dev path); G11 closed F-05 (the command
-allowlist). Rows 2.3.2 and 2.4.1 remain partial because the wider validation rules and
-registration/strength monitoring are follow-up work.
+All seven sweep groups are recorded. Totals across 106 rows: **35 met, 58 fixed, 4 partial, 2
+deviated, 6 n/a, 1 unchecked**. The full set is 30 findings, all fixed: one P0 (F-14, G1), three P1
+(F-09 G3, F-12 G1, F-30 G1), and the rest P2/P3. G2 closed the six Group 1 findings that were
+fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and F-21 (upload
+limits). G4 closed F-13, F-19 and F-20. G5 closed F-15 (login throttling) and F-18 (master-password
+policy). G6 closed F-10 (revealed secrets never expire) and F-11 (clipboard retains secrets); G7
+closed F-17 (unbounded IPC strings); G8 closed F-28 (atomic vault writes) and F-29 (coded, generic
+error surface); G9 closed F-27 (the local security log); G10 closed F-24 (generated SBOM), F-25
+(dependency-audit gates) and F-26 (the dead Logo.dev path); G11 closed F-05 (the command allowlist);
+G12 closed F-08 (egress allowlist), F-16 (command/validation matrix), F-22 (crypto inventory) and
+F-23 (per-tier protection table).
 
-Those G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
+The four remaining partial rows are T-09 and 13.4.2 (release-devtools absence), 13.4.1 (installer
+payload contents) — all three blocked on a release artefact or desktop inspection — and 2.4.1
+(registration and the strength meter remain unthrottled). The two deviations are 6.2.12
+(breached-password corpus needs a network call) and 6.3.3 (single-factor authentication). T-15
+(installer code signing) is the remaining unchecked row. These are recorded as deviations or
+partials, not silently fixed.
+
+The G2 closures are pinned by static configuration/source/bundle checks. The desktop checks in
 `tauri-config-baseline.md` §9.1–§9.3 and §9.5–§9.9 were **not run**, so no runtime behaviour is
 claimed; see `audit-checklist.md` §0 and `security-level.md` §5. The G2 review follow-up `e0544cb`
 also restored the drag-region double-click permission, removed the inline SVG style, and tightened
 the CSP, capability and sourcemap pins.
 
-The remaining unchecked row is T-15 (installer code signing), which needs a signed release artefact.
+The G12 close-out was re-run at the final code head `15ccb22` (G11 review follow-up). G12 changed
+documentation only: `security-level.md` §4.1, `command-matrix.md`, `crypto-inventory.md`,
+`threat-model.md` §2.1, this file and the checklist. No application code changed after `15ccb22`.
+The full automated suite and the row-by-row review are recorded in `audit-checklist.md` §0.

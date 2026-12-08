@@ -18,7 +18,7 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `00e27d6` - a claim is valid only for the commit it names |
+| **Pinned to** | commit `15ccb22` (final code head; G12 is documentation-only) - a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -29,9 +29,11 @@ split into a target and a status.
 **Target:** ASVS 5.0 Level 2, client tier, plus the Tauri supplement recorded in
 `docs/security/research/audit-baseline.md`.
 
-**Status:** *assessed against L2.* The conformance sweep is complete against `f3d5c82` on 2026-11-27.
-**No ASVS level is claimed** — a compliance claim needs zero open deviations, and the sweep found one
-P0, two P1 and a long P2/P3 tail.
+**Status:** *assessed against L2.* The conformance sweep is complete against `15ccb22` on
+2026-12-08. **No ASVS level is claimed** — a compliance claim needs zero open deviations, and four
+rows remain partial (three need a release artefact or an environment that cannot be exercised here;
+one records unthrottled registration), two are standing deviations (6.2.12 and 6.3.3), and T-15 is
+unchecked. All 30 findings are fixed.
 
 | Rung | Meaning |
 |---|---|
@@ -57,24 +59,27 @@ re-pinned on every release.
 
 ## 4. Findings
 
-Across **106 checklist rows**: 41 met, 41 fixed, 12 partial, 5 deviated, 6 not applicable, 1
-unobservable (installer signing, which needs a signed release artefact). G2 has closed the six
-Group 1 findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 has closed F-09 (stored icon
-values) and F-21 (upload limits). G4 has closed F-13 (profile switch), F-19 (session timeouts) and
-F-20 (auth policy). G5 has closed F-15 (login throttling) and F-18 (master-password policy). G6 has
-closed F-10 (revealed secrets never expire) and F-11 (clipboard retains secrets). G7 has closed F-17
-(unbounded strings crossing IPC). G8 has closed F-28 (non-atomic vault writes) and F-29 (raw error
-detail over IPC). G9 has closed F-27 (no security log).
+Across **106 checklist rows**: 35 met, 58 fixed, 4 partial, 2 deviated, 6 not applicable, 1
+unchecked (installer signing, which needs a signed release artefact). G2 closed the six Group 1
+findings that were fix-specified: F-01-F-04, F-06 and F-07. G3 closed F-09 (stored icon values) and
+F-21 (upload limits). G4 closed F-13 (profile switch), F-19 (session timeouts) and F-20 (auth
+policy). G5 closed F-15 (login throttling) and F-18 (master-password policy). G6 closed F-10
+(revealed secrets never expire) and F-11 (clipboard retains secrets). G7 closed F-17 (unbounded
+strings crossing IPC). G8 closed F-28 (non-atomic vault writes) and F-29 (raw error detail over IPC).
+G9 closed F-27 (no security log). G10 closed F-24, F-25 and F-26 (SBOM, dependency gates, dead
+Logo.dev path). G11 closed F-05 (the command allowlist). G12 closed the four documentation findings:
+F-08 (egress allowlist), F-16 (command/validation matrix), F-22 (crypto inventory) and F-23
+(per-tier protection requirements). G1 closed F-12, F-14 and F-30.
 
-The deviated and fixed rows resolve into **30 findings**, in the project's severity scheme, not
-CVSS:
+The deviated and fixed rows resolve into **30 findings**, all fixed, in the project's severity
+scheme, not CVSS:
 
 | Severity | Count | Findings |
 |---|---|---|
-| **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (fixed in G1) |
-| **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09 (fixed in G3), F-12 (fixed in G1), F-30 (fixed in G1) |
-| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (fixed in G2), F-10 (fixed in G6), F-11 (fixed in G6), F-13 (fixed in G4), F-15 (fixed in G5), F-18 (fixed in G5), F-19 (fixed in G4), F-28 (fixed in G8) |
-| **P3** — hygiene | 15 | F-05, F-06, F-07 (F-06/F-07 fixed in G2), F-08, F-16, F-17 (fixed in G7), F-20–F-27 (F-20 fixed in G4, F-21 fixed in G3, F-27 fixed in G9), F-29 (fixed in G8) |
+| **P0** — renderer compromise → vault read/write/exfiltration | 1 | F-14 (G1) |
+| **P1** — secret exposure to a local observer, or vault-derived data leaving the machine | 3 | F-09 (G3), F-12 (G1), F-30 (G1) |
+| **P2** — hardening gap that raises the likelihood of P0/P1 | 11 | F-01–F-04 (G2), F-10 (G6), F-11 (G6), F-13 (G4), F-15 (G5), F-18 (G5), F-19 (G4), F-28 (G8) |
+| **P3** — hygiene | 15 | F-05 (G11), F-06/F-07 (G2), F-08 (G12), F-16 (G12), F-17 (G7), F-20 (G4), F-21 (G3), F-22 (G12), F-23 (G12), F-24/F-25/F-26 (G10), F-27 (G9), F-29 (G8) |
 
 The four that mattered most at audit close:
 
@@ -144,6 +149,48 @@ log is local: it is not tamper-evident and not off-host, and a local attacker wi
 access can edit or delete it. The desktop failed-login run was not performed; the command-body
 tests read a real log through `login_user_impl`. See `logging-policy.md` and F-27.
 
+**Documentation close-out (G12):** the remaining policy and inventory documents are written and
+cross-linked. The command surface and its authorisation rules are in `command-matrix.md`; every
+command names its caller, the session and ACL gates, the per-field bounds from `input-limits.md`,
+the item-kind rules and the failure surface. The cryptographic inventory is in
+`crypto-inventory.md`: keys, sizes, algorithms, parameters, storage, the envelope choice (a single
+vault data key derived from the master password plus secret key, with the secret key wrapped under a
+password-derived key), the file formats and the absence of a per-file algorithm identifier. The
+per-tier protection table is `threat-model.md` §2.1: for each of T1/T2/T3 it states at-rest
+encryption, IPC exposure, masking, logging and retention on lock. The egress allowlist is §4.1.
+These close F-08, F-16, F-22 and F-23.
+
+### 4.1 Permitted communication (egress allowlist)
+
+F-08 / ASVS 13.1.1. The README says "no network requests". This is the written inventory that makes
+the claim checkable against a document instead of only against the bundle.
+
+| Destination | Build | Why it is permitted | Boundary that enforces it |
+|---|---|---|---|
+| Tauri IPC (`ipc:` and `http://ipc.localhost`) | production and dev | The only renderer↔core transport; every vault operation uses it | `connect-src "ipc: http://ipc.localhost"`; the 35-command capability allowlist; typed arguments and the ACL in `command-matrix.md` |
+| The app's own origin (`'self'`) | production and dev | Bundled HTML, CSS, JavaScript, fonts and local images | `default-src`, `script-src`, `style-src`, `font-src` are `'self'` |
+| `data:` images | production and dev | Inline PNG/WebP icons written by the icon pipeline | `img-src 'self' data:`; `icon.rs` accepts only a decodable PNG/WebP data URL or an app-relative path |
+| `http://localhost:1420` and `ws://localhost`/`127.0.0.1:1420`/`1421` | **dev only** | Vite dev server and HMR | `devUrl` and `devCsp` only. The production CSP has no `ws:` origin, and the packaged app serves `frontendDist`, not the dev server |
+| OS clipboard | production and dev | Explicit user action: copy a secret | `copy_item_secret` reads and writes in the core, returns no value, and compare-and-clears after 30 s or on teardown |
+
+No other destination is permitted. In particular the shipped app has:
+
+- no external HTTP(S) request — zero `fetch(`, `XMLHttpRequest`, `WebSocket`, `EventSource` or
+  `sendBeacon` calls in `src/`; no `http`, `shell`, `fs` or `opener` plugin or capability;
+- no updater, deep links, sync, network listener or single-instance activation;
+- no renderer-controlled URL binding: the only `:src` bindings are `<img>` and pass through
+  `safeIconUrl`, and there is no `:href`, form action or `window.open`;
+- no source map, fixture or token in the bundle.
+
+The bundle's only external host **literals** are `www.w3.org` (the SVG namespace on bundled assets)
+and `vuejs.org` (Vue error text). Neither is fetched; `static:bundle-external-hosts` allowlists the
+strings, not a request.
+
+**Verified by:** `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`,
+`static:bundle-external-hosts`, `static:source-url-attrs`, `static:source-navigation`,
+`static:capabilities-opener` and `static:bundle-secrets`. Adding any network feature, updater, deep
+link or `opener` call invalidates this table and the threat model's §10 list.
+
 Full detail, evidence and status per finding: `findings.md`. Per-row status: `audit-checklist.md`.
 
 ### 6.3.3 in plain words
@@ -162,7 +209,10 @@ vault. There is no second factor to stop it.
 - **Not a statement about the OS.** Per-user file permissions, installer signing, and the webview
   engine are assumed, not verified here (threat model AS1–AS5).
 - **Not a statement about cryptography.** Use of Argon2id and AES-256-GCM is recorded as a
-  configuration fact; no cryptanalysis was performed.
+  configuration fact in `crypto-inventory.md`; no cryptanalysis was performed.
+- **Not a statement that every checklist row is met.** At this pin 4 rows are partial, 2 are
+  standing deviations (6.2.12 and 6.3.3) and 1 is unchecked (T-15, installer signing). Those are
+  enumerated, not rounded up.
 - **Not a statement about memory.** JavaScript strings cannot be zeroized; renderer secrets are
   reachable-limited, not erased. The Rust core's `zeroize` use is separate and real.
 - **No network surface today.** Absence of sync, updater and deep links is recorded so a future
@@ -176,12 +226,18 @@ vault. There is no second factor to stop it.
   release load/font/icons, devtools absence, `Object.isFrozen`, `fetch` blocking, remote icon
   blocking, opener rejection and drag-region double-click maximize — have **not** been run. They are
   not claimed.
+- **Several manual runs remain unperformed.** The real desktop login-throttle, idle/absolute expiry,
+  reveal/blur, OS-clipboard, oversize-invoke, failed-login logging, release-devtools and installer
+  checks in `compliance-tests.md` §6 were not exercised here. The automated tests cover the
+  predicates; the IPC hop and the signed artefact are not claimed.
 
 ## 6. How to check this document
 
 Each claim cites a checklist row; each row names its evidence, automated where possible. The
 checklist is re-runnable: run it against a commit and the diff shows what changed. If a claim here
-does not lead to a row, the claim is wrong and should be removed.
+does not lead to a row, the claim is wrong and should be removed. The supporting inventories are
+`command-matrix.md` (§4 command/ACL rules), `crypto-inventory.md` (§4 crypto claim), `threat-model.md`
+§2.1 (tier requirements), `input-limits.md` (field maxima) and §4.1 above (egress).
 
 ## 7. Change log
 
@@ -211,3 +267,8 @@ does not lead to a row, the claim is wrong and should be removed.
 | 2026-12-07 | `d080a15` | G8 review follow-up: the UUID parser failure is a coded `invalid_id`, with the parser detail retained in `Debug`/`source()`; totals unchanged |
 | 2026-12-07 | `184181e` | G9: F-27 fixed; local `auth.log` records login/lockout/denial/error-class events with ids and classes only, rotates at 1 MiB with one retained generation, and fails open on write; totals 41 met, 41 fixed, 12 partial, 5 deviated, 6 n/a, 1 unobservable |
 | 2026-12-07 | `eb6f4ba` | G9 review follow-up: success is written only after session adoption, the unexpected-class list lives on `VaultError`, the record-then-return shape is one helper, and the policy states the malformed-id and flood limits; totals unchanged |
+| 2026-12-07 | `c0b3180` | G10: F-24, F-25 and F-26 fixed; generated CycloneDX SBOM, npm/cargo audit gates and the dead Logo.dev path removed; rows 13.3.1, 13.3.2, 15.1.2, 15.2.1, 15.2.3, P-08 closed; totals 35 met, 49 fixed, 10 partial, 5 deviated, 6 n/a, 1 unobservable |
+| 2026-12-07 | `9592d42` | G10 review follow-up: release tag/SBOM root from `tauri.conf.json`, explicit absent-`.env` check, direct audit gate separated from the full-graph review, SBOM floor and glossary terms; no status change |
+| 2026-12-08 | `586fdea` | G11: F-05 fixed; `COMMANDS` feeds `AppManifest::commands`, the capability grants the matching 35 `allow-*` permissions and `static:command-scope` pins all three lists; T-05 fixed; totals 35 met, 51 fixed, 9 partial, 4 deviated, 6 n/a, 1 unobservable |
+| 2026-12-08 | `15ccb22` | G11 review follow-up: handler parsing strips comments, the core-permission check reuses the parity helper, comments say bare `allow-*`, the maintenance rule includes the matrix, and runtime enforcement is labelled a framework citation; no status change |
+| 2026-12-08 | `15ccb22` | G12: F-08, F-16, F-22 and F-23 fixed; egress allowlist (§4.1), `command-matrix.md`, `crypto-inventory.md` and `threat-model.md` §2.1 written; every finding now fixed; totals 35 met, 58 fixed, 4 partial, 2 deviated, 6 n/a, 1 unchecked. Documentation-only change; code head unchanged |
