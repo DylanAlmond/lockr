@@ -3,7 +3,8 @@
 </p>
 
 ![GitHub Build](https://img.shields.io/github/actions/workflow/status/DylanAlmond/lockr/publish.yml)
-![GitHub Release](https://img.shields.io/github/v/release/DylanAlmond/lockr)
+![GitHub Release](https://img.shields.io/github/v/release/DylanAlmond/lockr?logo=github)
+![GitHub Pre-Release](https://img.shields.io/github/v/release/DylanAlmond/lockr?include_prereleases&label=pre-release&logo=github)
 
 ## Introduction
 
