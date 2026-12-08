@@ -14,7 +14,7 @@ by `static:bundle-sourcemaps` and the release build recorded in the PR.
 
 Sources: Tauri 2 CSP docs (<https://v2.tauri.app/security/csp/>), the installed config schema
 (`node_modules/@tauri-apps/cli/config.schema.json`, Tauri CLI for `tauri` 2.11.4), and the
-`baseline`/`bundle`/`opener` evidence documents under `docs/security/research/`.
+`baseline`/`bundle`/`opener` evidence documents under `docs/archive/security/1.2.0/research/`.
 
 ## 1. `src-tauri/tauri.conf.json`
 

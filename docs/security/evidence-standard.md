@@ -102,7 +102,7 @@ signed release, screen capture, OS clipboard history, and the memory-residency l
 
 ### 4.3 The rule for the checklist
 
-Every row in `audit-checklist.md` names either:
+Every row in `../archive/security/1.2.0/audit-checklist.md` names either:
 
 - a **test id** (e.g. `static:csp`, `rust:secret-kind`), or
 - `manual: <reason>`.
@@ -115,7 +115,7 @@ rhetorical, and it is what lets a reader re-run the assessment instead of trusti
 - **Asserting memory safety from source.** No test can prove a JS string was erased. Such claims are
   rejected; the limitation is documented instead.
 - **Counting one control twice.** ASVS rows that a Tauri control discharges are linked, not counted
-  as two passes (`research/audit-baseline.md` §6).
+  as two passes (`../archive/security/1.2.0/research/audit-baseline.md` §6).
 - **A checklist row that only says "reviewed".** It names a test or a manual reason.
 - **A claim pinned to `main`.** Claims cite a commit; `main` moves.
 - **Silent N/A.** Every not-applicable row carries the reason it does not bind.

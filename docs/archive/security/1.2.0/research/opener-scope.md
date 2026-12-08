@@ -1,3 +1,6 @@
+> **Archived 1.2.0 audit snapshot.** Current security documentation:
+> [`../../../../security/README.md`](../../../../security/README.md). Not current state.
+
 # Opener capability scope and renderer URL surfaces
 
 Research ticket: [#66](https://github.com/DylanAlmond/lockr/issues/66) — facts only; the policy decision is out of scope.

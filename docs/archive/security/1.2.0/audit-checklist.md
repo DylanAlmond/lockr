@@ -1,3 +1,7 @@
+> **Archived 1.2.0 audit record.** Current security documentation:
+> [`../../../security/README.md`](../../../security/README.md). This checklist records the audit
+> that led to 1.3.0; it is not current guidance.
+
 # Audit checklist
 
 The repeatable instrument for the renderer security audit. Evidence for

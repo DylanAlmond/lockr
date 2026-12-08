@@ -1,3 +1,6 @@
+> **Archived 1.2.0 audit snapshot.** Current security documentation:
+> [`../../../../security/README.md`](../../../../security/README.md). Not current state.
+
 # Audit baseline: ASVS 5.0 Level 2 (client tier) + Tauri 2 hardening
 
 Research record for [#65](https://github.com/DylanAlmond/lockr/issues/65). This file assembles and

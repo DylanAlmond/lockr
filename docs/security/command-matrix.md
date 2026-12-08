@@ -4,7 +4,7 @@ F-16 / ASVS 2.1.1, 2.3.2 and 8.1.1. This is the written record of every applicat
 call it, what it accepts, what it validates and what authorisation it applies. Before G12 the answer
 lived only in the code, which is why F-12 and F-14 were not obvious.
 
-It is the companion to `input-limits.md` (the G7 field maxima) and `findings.md` F-16.
+It is the companion to `input-limits.md` (the G7 field maxima) and `../archive/security/1.2.0/findings.md` F-16.
 
 ## 1. Caller model
 

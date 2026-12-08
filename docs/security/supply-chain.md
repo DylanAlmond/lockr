@@ -2,7 +2,7 @@
 
 Inventory, audit gates and remediation windows for Lockr's third-party code. This is the fix
 reference for F-24 (SBOM and inventory), F-25 (dependency-audit gate) and F-26 (dead network path and
-token) in `findings.md`.
+token) in `../archive/security/1.2.0/findings.md`.
 
 The rule in one line: **every resolved package has a recorded identity, and a known vulnerability
 blocks a merge rather than waiting for someone to notice it.**
@@ -18,7 +18,7 @@ Lockr resolves two dependency graphs:
 
 The lockfiles are the authoritative inventory. They are committed, reviewed in every dependency PR
 and resolved with no git, URL, file or portal sources (see
-`research/bundle-and-dependencies.md` §2). The generated SBOM is the same inventory in a format an
+`../archive/security/1.2.0/research/bundle-and-dependencies.md` §2). The generated SBOM is the same inventory in a format an
 assessor can consume.
 
 ## 2. SBOM

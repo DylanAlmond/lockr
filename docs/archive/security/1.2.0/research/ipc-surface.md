@@ -1,3 +1,6 @@
+> **Archived 1.2.0 audit snapshot.** Current security documentation:
+> [`../../../../security/README.md`](../../../../security/README.md). Not current state.
+
 # Renderer IPC surface inventory
 
 Research for #64 (parent #63). Factual inventory only; no fixes proposed.

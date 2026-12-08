@@ -1,3 +1,7 @@
+> **Archived 1.2.0 audit record.** Current security documentation:
+> [`../../../security/README.md`](../../../security/README.md). This file records the audit that led
+> to 1.3.0; it is not current guidance.
+
 # Findings
 
 Prioritised findings from the renderer security audit. One section per sweep group; this document
