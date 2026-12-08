@@ -33,7 +33,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 
 | Field | Value |
 |---|---|
-| Commit | `15ccb22` app code (G11 review follow-up; final code head; G12 is documentation-only) |
+| Commit | `572fd8b` app code (G12 close-out plus the 1.3.0 version bump) |
 | Date | 2026-12-08 |
 | Runner | OpenCode session |
 | Toolchain | Node 24.19 · Rust stable · Tauri 2.11.4 |
@@ -59,9 +59,9 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | T-09 | Devtools unavailable in release builds | `manual:launch release build, attempt inspector` | ⚠️ | No `devtools` Cargo feature; release artefact not inspected |
 | T-10 | No source maps in the release bundle | `static:bundle-sourcemaps` + `static:sourcemap-config` | 🛠️ | F-07 fixed (`abd37db`, follow-up `e0544cb`) — `build.sourcemap` is exactly `TAURI_ENV_DEBUG === 'true'`; release `dist/` has zero maps and zero `sourceMappingURL` |
 | T-11 | `withGlobalTauri` is `false` | `static:config-global-tauri` | ✅ | unset → default `false` |
-| T-12 | Single-instance plugin first, `argv`/`cwd` treated as untrusted | `manual:not present in 1.2.0` | ➖ | No single-instance plugin; row stays for a future addition |
-| T-13 | Deep links statically configured; URL shape validated | `manual:not present in 1.2.0` | ➖ | No deep-link plugin |
-| T-14 | Updater artifacts signed, key pinned, HTTPS endpoints | `manual:not present in 1.2.0` | ➖ | No updater |
+| T-12 | Single-instance plugin first, `argv`/`cwd` treated as untrusted | `manual:not present in 1.3.0` | ➖ | No single-instance plugin; row stays for a future addition |
+| T-13 | Deep links statically configured; URL shape validated | `manual:not present in 1.3.0` | ➖ | No deep-link plugin |
+| T-14 | Updater artifacts signed, key pinned, HTTPS endpoints | `manual:not present in 1.3.0` | ➖ | No updater |
 | T-15 | Installers code-signed per platform | `manual:signtool/codesign on release artifact` | ❌ | No signing pipeline or signed release artefact in this project; recorded as a standing deviation (`security-level.md` §4–§5 and the map's out-of-scope), not silently fixed |
 | T-16 | Headers supply nosniff and the supported security set | `static:headers` | 🛠️ | F-06 fixed (`abd37db`) — nosniff, CORP, COOP and Permissions-Policy set. **Runtime unverified** (response headers not observed on a running webview) |
 | T-17 | Opener scope narrower than `opener:default` | `static:capabilities-opener` | 🛠️ | F-02 fixed (`abd37db`, follow-up `e0544cb`) — opener permission, Cargo plugin, JS package and `lib.rs` registration removed. **Runtime unverified** (baseline §9.8 opener rejection) |
@@ -155,7 +155,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 5.1.1 | Permitted file types, extensions and max sizes documented | `static:source-upload-accept` + `renderer:upload-rasterisation` | 🛠️ | F-21 fixed (`485357f`, follow-up `b8939a2`) — `upload-spec.md` documents PNG/JPEG/WebP input, a 5 MiB maximum checked before `FileReader`/decode, and 128×128 PNG output; the static check pins the list, limit and the upload pipeline's guard ordering, the renderer test pins the re-encode contract |
 | 5.2.2 | Accepted files checked so content matches extension | `renderer:upload-rasterisation` | ✅ | The file is decoded as an image, drawn to canvas and re-encoded PNG; a non-image polyglot fails to decode. The renderer test mocks the decode/draw boundary and covers pipeline order, not real pixel output |
 | 5.3.2 | File paths built from trusted/internal data | `rust:uuid-traversal` | ✅ | Every id is parsed to `Uuid` before `vault_path()` formats it; free-text fields never reach a path |
-| 5.4.1 | Download filenames validated or app-generated | `manual:no export/download feature in 1.2.0` | ➖ | Import/export are disabled "coming soon" in Settings |
+| 5.4.1 | Download filenames validated or app-generated | `manual:no export/download feature in 1.3.0` | ➖ | Import/export are disabled "coming soon" in Settings |
 | 11.1.2 | Cryptographic inventory lists keys, algorithms, uses | `manual:document review (crypto-inventory.md)` | 🛠️ | F-22 fixed (`6f9917a`) — `crypto-inventory.md` records the key hierarchy and sizes, Argon2id/AES-256-GCM parameters, salts and nonces, storage, file formats, envelope choice and verification ids. `rust:crypto-attrs` and `static:deps-crypto` pin the implementation side |
 | 11.2.1 | Industry-validated crypto implementations | `static:deps-crypto` | ✅ | `argon2` 0.5 and `aes-gcm` 0.11, both maintained RustCrypto crates |
 | 11.2.2 | Crypto agility: algorithms/keys can be swapped | `rust:format-version` + `manual:document review (crypto-inventory.md §4)` | 🛠️ | F-22 fixed (`6f9917a`) — `schema_version` enables migration, and `crypto-inventory.md` §4 records the deliberate absence of a per-file algorithm identifier: a cipher/KDF change is a schema migration (ADR-0001), not a per-file tag. `rust:format-version` pins the version field |
@@ -164,7 +164,7 @@ The rule: every row has one, and `manual:` states why automation is not possible
 | 11.4.2 | Passwords stored with a computationally intensive KDF | `rust:crypto-attrs` | ✅ | Argon2id v0x13, m=64 MiB, t=3, p=4 — above the OWASP minimum |
 | 11.5.1 | Non-guessable values from a CSPRNG with ≥128 bits | `rust:crypto-attrs` | ✅ | `OsRng` for the 32-byte salt, 12-byte nonce and 32-byte secret key |
 | 12.2.1 | TLS for all external HTTP, no insecure fallback | `static:bundle-external-hosts` | ✅ | The shipped app makes no external HTTP call; the only `http://` is the dev server |
-| 12.3.2 | TLS clients validate certificates | `manual:no external TLS calls in 1.2.0` | ➖ | Nothing to validate; revisit with any updater or network feature |
+| 12.3.2 | TLS clients validate certificates | `manual:no external TLS calls in 1.3.0` | ➖ | Nothing to validate; revisit with any updater or network feature |
 | 14.1.1 | Sensitive data identified and classified | `manual:document review (threat-model.md §2)` | ✅ | A1–A6 in three tiers; §2.1 now states the per-tier requirements |
 | 14.1.2 | Each protection level has documented requirements | `manual:document review (threat-model.md §2.1)` | 🛠️ | F-23 fixed (`6f9917a`) — `threat-model.md` §2.1 gives T1/T2/T3 requirements for encryption at rest, IPC exposure, masking/display, logging, retention on lock/teardown and integrity, with the note-body T2 decision and the bounded-erasure caveat stated |
 
@@ -259,3 +259,4 @@ AS6).
 | 2026-12-08 | `586fdea` | G11: F-05 fixed; T-05 marked fixed and T-06 reclassified from partial to fixed for F-17 with the correct `static:command-validation` id; `static:command-scope` active and pins `COMMANDS`, the capability `allow-*` set and `generate_handler!`; `command-matrix.md` added as the G12 seed. Totals 35 met / 51 fixed / 9 partial / 4 deviated / 6 n/a / 1 unchecked |
 | 2026-12-08 | `15ccb22` | G11 review follow-up: handler parsing strips comments and accepts paths from any module, the core-permission check reuses the parity helper, the build/capability comments say bare `allow-*`, the maintenance rule includes the matrix, and the runtime enforcement is labelled a framework citation; totals unchanged |
 | 2026-12-08 | `6f9917a` | G12: F-08, F-16, F-22 and F-23 fixed; 13.1.1, 2.1.1, 2.3.2, 8.1.1, 11.1.2, 11.2.2 and 14.1.2 marked fixed; T-15 recorded as a standing deviation; `security-level.md` §4.1, `command-matrix.md`, `crypto-inventory.md` and `threat-model.md` §2.1 added/expanded; full sweep re-run at the `15ccb22` code head. Totals 35 met / 58 fixed / 4 partial / 3 deviated / 6 n/a / 0 unchecked |
+| 2026-12-08 | `572fd8b` | Version bump to 1.3.0; run header re-pinned to this head; current-version rows and product scope updated from 1.2.0 to 1.3.0. Totals unchanged |

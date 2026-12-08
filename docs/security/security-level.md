@@ -14,11 +14,11 @@ Decision record for [#72](https://github.com/DylanAlmond/lockr/issues/72) (paren
 
 | | |
 |---|---|
-| **Product** | Lockr 1.2.0, Tauri 2 desktop application |
+| **Product** | Lockr 1.3.0, Tauri 2 desktop application |
 | **Assessed surface** | The Vue renderer and the renderer↔Rust seam: `invoke`, Tauri configuration, capabilities, and the shipped bundle |
 | **Not assessed** | Rust cryptography and vault-format correctness (ADR-0001), the OS, the webview engine, and anything requiring memory forensics |
 | **Not present** | No sync, no Device pairing, no network listener, no updater, no deep links |
-| **Pinned to** | commit `15ccb22` (final code head; G12 is documentation-only) - a claim is valid only for the commit it names |
+| **Pinned to** | commit `572fd8b` (G12 close-out plus the 1.3.0 version bump) - a claim is valid only for the commit it names |
 | **Method** | OWASP ASVS 5.0 Level 2, client tier, plus a Tauri 2 hardening supplement |
 
 "Level 2" means **all applicable L1 and L2 requirements**, not a subset. That is why the claim is
@@ -29,11 +29,15 @@ split into a target and a status.
 **Target:** ASVS 5.0 Level 2, client tier, plus the Tauri supplement recorded in
 `docs/security/research/audit-baseline.md`.
 
-**Status:** *assessed against L2.* The conformance sweep is complete against `15ccb22` on
+**Status:** *assessed against L2.* The conformance sweep is complete against `572fd8b` on
 2026-12-08. **No ASVS level is claimed** — a compliance claim needs zero open deviations, and four
 rows remain partial (three need a release artefact or an environment that cannot be exercised here;
 one records unthrottled registration) and three are standing deviations (6.2.12, 6.3.3 and T-15
 installer signing). All 30 findings are fixed.
+
+The audit baseline and the research snapshots in `docs/security/research/` were taken on the 1.2.0
+tree. The only application change after `15ccb22` is the 1.3.0 version bump, so the security
+behaviour assessed here is unchanged; the release version is 1.3.0.
 
 | Rung | Meaning |
 |---|---|
@@ -277,3 +281,4 @@ does not lead to a row, the claim is wrong and should be removed. The supporting
 | 2026-12-08 | `586fdea` | G11: F-05 fixed; `COMMANDS` feeds `AppManifest::commands`, the capability grants the matching 35 `allow-*` permissions and `static:command-scope` pins all three lists; T-05 fixed; totals 35 met, 51 fixed, 9 partial, 4 deviated, 6 n/a, 1 unobservable |
 | 2026-12-08 | `15ccb22` | G11 review follow-up: handler parsing strips comments, the core-permission check reuses the parity helper, comments say bare `allow-*`, the maintenance rule includes the matrix, and runtime enforcement is labelled a framework citation; no status change |
 | 2026-12-08 | `6f9917a` | G12: F-08, F-16, F-22 and F-23 fixed; egress allowlist (§4.1), `command-matrix.md`, `crypto-inventory.md` and `threat-model.md` §2.1 written; every finding now fixed; totals 35 met, 58 fixed, 4 partial, 3 deviated, 6 n/a, 0 unchecked. Documentation-only change; code head remains `15ccb22` |
+| 2026-12-08 | `572fd8b` | Release version bumped to 1.3.0; the assessed tree is unchanged after `15ccb22` and the 1.3.0 version bump. G12 close-out remains docs-only |

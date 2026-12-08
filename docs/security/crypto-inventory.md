@@ -78,7 +78,7 @@ base64( salt[32] ‖ nonce[12] ‖ ciphertext ‖ tag[16] )
 | File | Plaintext | Salt | Nonce | Re-encryption |
 |---|---|---|---|---|
 | `<vault-id>.vault` | JSON `Vault` (items, per-field secrets, `schema_version`) | Fresh per vault; reused for every save | Fresh per save | Same salt, new nonce each save |
-| `encrypted_secret_key` in `<user-id>.json` | 32-byte secret key | Fresh per wrap | Fresh per wrap | No password-change path in 1.2.0 |
+| `encrypted_secret_key` in `<user-id>.json` | 32-byte secret key | Fresh per wrap | Fresh per wrap | No password-change path in 1.3.0 |
 
 The vault salt is part of every vault ciphertext rather than a separate header file. `unlock_vault`
 extracts it before deriving the key (`extract_salt`), then derives once and decrypts.
@@ -104,7 +104,7 @@ Consequences, stated rather than hidden:
   the cached vault master key.
 - **Password change is not a re-wrap.** Because the vault key includes the secret key and the vault
   salt, changing the master password would require re-wrapping the secret key and re-encrypting every
-  vault. Lockr 1.2.0 has no password-change command; if one is added it must do both atomically.
+  vault. Lockr 1.3.0 has no password-change command; if one is added it must do both atomically.
 - **A stolen profile plus a stolen vault is enough for an offline attack** once the master password
   is guessed. The secret key raises the work but is not an independent second factor (6.3.3
   deviation, `security-level.md` §4.2).

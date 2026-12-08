@@ -312,9 +312,10 @@ output and are gitignored; the parity check is the automated half. See
 
 G12 adds no automated check. It writes the four remaining documents (`security-level.md` §4.1
 egress allowlist, `command-matrix.md`, `crypto-inventory.md`, `threat-model.md` §2.1) and re-runs
-the full instrument at the final code head `15ccb22`. The documentation rows stay `manual:` because
+the full instrument at the final head `572fd8b` (G11 review plus the 1.3.0 version bump). The
+documentation rows stay `manual:` because
 a script can assert that a file exists but not that its content matches the code; the code side of
-each claim is already pinned by the ids listed in §3–§5. **Suite status: final at `15ccb22`.** All
+each claim is already pinned by the ids listed in §3–§5. **Suite status: final at `572fd8b`.** All
 implemented static, Rust and renderer checks are active; no check is pending. The remaining manual
 residue is in §6, and the three standing deviations (6.2.12, 6.3.3 and T-15 installer signing) are
 recorded in `audit-checklist.md` and `security-level.md` §5.

@@ -19,8 +19,8 @@ rule broken, evidence, fix reference, status. Status vocabulary is in `evidence-
 G3 has closed F-09 and F-21; G4 has closed F-13, F-19 and F-20; G5 has closed F-15 and F-18; G6 has
 closed F-10 and F-11; G7 has closed F-17; G8 has closed F-28 and F-29; G9 has closed F-27; G10 has
 closed F-24, F-25 and F-26; G11 has closed F-05; G12 has closed F-08, F-16, F-22 and F-23. All 30
-findings are fixed. The sweep was re-run at the final code head `15ccb22`; G12 itself is
-documentation-only.
+findings are fixed. The sweep was re-run at the final head `572fd8b` (G11 review follow-up plus the
+1.3.0 version bump); G12 itself is documentation and the version bump.
 
 ---
 
@@ -998,7 +998,8 @@ claimed; see `audit-checklist.md` §0 and `security-level.md` §5. The G2 review
 also restored the drag-region double-click permission, removed the inline SVG style, and tightened
 the CSP, capability and sourcemap pins.
 
-The G12 close-out was re-run at the final code head `15ccb22` (G11 review follow-up). G12 changed
-documentation only: `security-level.md` §4.1, `command-matrix.md`, `crypto-inventory.md`,
-`threat-model.md` §2.1, this file and the checklist. No application code changed after `15ccb22`.
+The G12 close-out was re-run at the final head `572fd8b` (G11 review follow-up plus the 1.3.0
+version bump). G12 changed documentation only: `security-level.md` §4.1, `command-matrix.md`,
+`crypto-inventory.md`, `threat-model.md` §2.1, this file and the checklist. The only application
+change after `15ccb22` is the 1.3.0 version bump; no security code changed.
 The full automated suite and the row-by-row review are recorded in `audit-checklist.md` §0.

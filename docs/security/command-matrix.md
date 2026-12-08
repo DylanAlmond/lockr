@@ -8,7 +8,7 @@ It is the companion to `input-limits.md` (the G7 field maxima) and `findings.md`
 
 ## 1. Caller model
 
-Lockr 1.2.0 has one window, `main`, one capability, `default`, and one renderer. Every one of the 35
+Lockr 1.3.0 has one window, `main`, one capability, `default`, and one renderer. Every one of the 35
 commands is granted to that window, so the **caller is always the renderer in `main`**. The renderer
 is treated as compromisable (threat model R1): it may invoke any command with any arguments. The
 command body, not the UI, is the trust boundary.
@@ -22,7 +22,7 @@ invoke was not performed, see `compliance-tests.md` §6). `static:command-scope`
 **Scope:** the single window is granted all 35 commands. The allowlist does not reduce today's
 renderer-to-command blast radius; it makes the surface explicit and fail-closed for a command added
 without a grant. Narrower per-window surfaces need new windows or capabilities, which are out of
-scope for 1.2.0.
+scope for 1.3.0.
 
 ## 2. Enforcement layers
 
