@@ -5,6 +5,20 @@ const PLUGIN = 'tauri-plugin-wdio-webdriver';
 const PLUGIN_CRATE = 'tauri_plugin_wdio_webdriver';
 const DEBUG_SECTION = /^\[target\.(['"])cfg\(debug_assertions\)\1\.dependencies\]$/;
 
+/** The environment variable that redirects the E2E app data directory. */
+const DATA_DIR_OVERRIDE = 'LOCKR_E2E_DATA_DIR';
+
+/**
+ * Index of the `fn` a line belongs to, or -1 when it is outside every
+ * function body.
+ */
+function enclosingFunction(lines, index) {
+  for (let cursor = index; cursor >= 0; cursor -= 1) {
+    if (/^\s*(pub\s+)?fn\s+/.test(lines[cursor])) return cursor;
+  }
+  return -1;
+}
+
 /**
  * Capability files that git tracks. A test-only capability generated for the
  * E2E run is gitignored, so it must not be inspected: the control is over what
@@ -127,6 +141,44 @@ export const checks = [
         !readText('src-tauri/capabilities/default.json').includes('wdio'),
         'the default capability grants a wdio permission'
       );
+    }
+  }),
+
+  makeCheck({
+    id: 'static:wdio-e2e-data-dir',
+    finding: '#151',
+    owner: '#151',
+    run() {
+      // APPDATA cannot redirect Tauri on Windows (app_data_dir() comes from the
+      // known folder), so debug builds honour LOCKR_E2E_DATA_DIR. The override
+      // is a test affordance: it must be compiled out of release builds, which
+      // is only true while every read sits inside a #[cfg(debug_assertions)]
+      // function.
+      const lines = readText('src-tauri/src/lib.rs').split(/\r?\n/);
+      const reads = lines
+        .map((line, index) => ({ line, index }))
+        .filter(
+          ({ line }) => !line.trim().startsWith('//') && line.includes(DATA_DIR_OVERRIDE)
+        );
+
+      assert(reads.length > 0, `lib.rs never reads ${DATA_DIR_OVERRIDE}`);
+
+      for (const { line, index } of reads) {
+        const fnIndex = enclosingFunction(lines, index);
+        assert(fnIndex !== -1, `${DATA_DIR_OVERRIDE} is read outside a function: ${line.trim()}`);
+        assert(
+          lines[fnIndex - 1]?.trim() === '#[cfg(debug_assertions)]',
+          `lib.rs reads ${DATA_DIR_OVERRIDE} in a function without an adjacent #[cfg(debug_assertions)] gate: ${lines[fnIndex].trim()}`
+        );
+      }
+
+      // The release half of the resolver must stay free of the override.
+      const releaseIndex = lines.findIndex(
+        (line, index) =>
+          lines[index - 1]?.trim() === '#[cfg(not(debug_assertions))]' &&
+          /^\s*fn\s+resolve_app_data_dir/.test(line)
+      );
+      assert(releaseIndex !== -1, 'lib.rs has no release-only resolve_app_data_dir');
     }
   })
 ];
