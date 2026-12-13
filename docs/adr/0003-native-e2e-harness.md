@@ -11,7 +11,8 @@ core, and vitest + jsdom for renderer components. None of them launches a real w
 jsdom does not lay out, so CSS/RTL regressions, long-string overflow, focus and clipboard
 behaviour, and complete user journeys are manual or untested. The compliance suite
 decision (`docs/security/compliance-tests.md` §1) deliberately deferred browser
-automation; #136 (visual regression) needs that layer to exist first.
+automation. #136 (visual regression) is a later followup to the i18n effort (#122) and is
+not part of this decision; it is not what motivates it.
 
 The original proposal was Playwright, run against the built frontend with a mocked Tauri
 IPC layer. That is a good browser harness, but it is not a Tauri harness:
@@ -41,8 +42,9 @@ The embedded provider is chosen over `official` (`tauri-driver`) and `crabnebula
 - It is the only provider that covers all three desktop targets without an external
   driver or a paid macOS key, and macOS is a shipping target whose WKWebView behaviour
   cannot be approximated by another engine.
-- `@wdio/visual-service` is known to break with the `official` provider on Linux
-  (WebKitGTK + `patchedExecute` vs the visual service's `before()` hook).
+- It also keeps a later visual service viable: `@wdio/visual-service` is known to break
+  with the `official` provider on Linux (WebKitGTK + `patchedExecute` vs the visual
+  service's `before()` hook).
 - CrabNebula requires a paid key for macOS and OS-level Screen Recording permission,
   which hosted macOS CI cannot grant.
 
@@ -62,26 +64,24 @@ Each run gets a fresh application data directory through the environment the app
 (`XDG_DATA_HOME` / `APPDATA` / `HOME`), asserted to resolve under a per-run temporary
 root and removed afterwards. No hidden test-only command is added to the app.
 
-### 3. Visual regression is a consumer of the same harness
+### 3. Visual regression is out of scope
 
-`@wdio/visual-service` is added to the same configuration for #136. Because font
-rendering and anti-aliasing differ by OS and webview, baselines are keyed by platform,
-architecture and driver provider; they are not portable. Linux CI pins the display
-server (Xvfb) and OS image, and gates at 0% mismatch; Windows WebView2 needs a 1% floor
-for subpixel noise.
+This ADR does not adopt a visual service and does not commit to screenshot baselines.
+#136 is a separate followup to the i18n effort (#122); neither #122 nor #136 is part of
+this harness change.
 
-RTL and long-string coverage is primarily asserted as layout invariants (computed
-direction, `scrollWidth` vs `clientWidth`, element bounds), which are deterministic on
-every platform. Pixel snapshots are the smaller gate for visual appearance, not the only
-proof.
+The seam is deliberate: when #136 is picked up, it adds `@wdio/visual-service` to this
+runner, config and binary rather than creating a parallel harness. That work owns the
+per-OS baselines, display pinning, thresholds and RTL/long-string assertions. The
+embedded provider is chosen partly so that option remains available.
 
 ### 4. Coverage and CI
 
 The suite covers critical journeys rather than every interaction: first-run/register,
 login/unlock, all items, vault, item details, create/edit, search, settings, about, the
 move/delete/alert modals, and lock. CI runs the embedded provider on Linux under Xvfb,
-builds the debug binary with `--no-bundle`, caches Cargo artefacts, and uploads actual
-and diff images plus logs on failure. The job becomes required only after it is stable.
+builds the debug binary with `--no-bundle`, caches Cargo artefacts, and uploads
+screenshots and logs on failure. The job becomes required only after it is stable.
 
 macOS and Windows runs are local/manual initially. A full three-OS CI matrix is a later
 decision, not a prerequisite.
@@ -95,10 +95,9 @@ decision, not a prerequisite.
 - `tauri-plugin-wdio-webdriver` is a new Rust dependency and must clear `cargo audit`,
   the SBOM, and supply-chain review. It stays debug-only, and a static check pins that
   no `wdio:` permission is committed to the default capability.
-- Visual baselines are per-OS. Linux is the gated baseline; macOS and Windows snapshots
-  are useful locally but unverified in CI until a matrix exists.
-- Windows WebView2 cannot be compared at 0% because of subpixel noise; the 1% floor is
-  deliberate.
+- Visual regression, per-OS baselines and the RTL/long-string matrix are not delivered.
+  #136 remains a separate followup to #122 and will reuse this runner rather than add a
+  second one.
 - Security posture is not re-proven here. CSP, headers, `freezePrototype` and the ACL
   remain static checks; the browser layer does not exercise Tauri's production CSP.
 - `docs/security/compliance-tests.md` §1 must record the new layer, and the "browser
