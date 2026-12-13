@@ -71,3 +71,53 @@ export async function registerProfile(
   await submit.click();
   await waitForPath('/all-items');
 }
+
+/**
+ * Lockr's user-facing teardown. There is no separate in-app "Lock" control:
+ * Logout ends the session, clears the decrypted state and returns to the
+ * profile picker, where the password is required again. Specs for #152 treat
+ * this path as the lock journey.
+ */
+export async function logout(): Promise<void> {
+  const button = await $('header.sidebar button[aria-label="Logout"]');
+  await button.waitForClickable();
+  await button.click();
+  await waitForPath('/auth');
+}
+
+/**
+ * Pick a registered profile on the auth picker. The route gains `?user=<uuid>`
+ * and the password form replaces the tile list, so wait for the form rather
+ * than only for the path (which stays `/auth`).
+ */
+export async function selectProfile(name: string = PROFILE_NAME): Promise<void> {
+  const tile = await $(`button.user-button[aria-label="${name}"]`);
+  await tile.waitForClickable();
+  await tile.click();
+  await $('form.login-form input[name="master_password"]').waitForDisplayed();
+}
+
+/**
+ * Submit a password for the already-selected profile and wait for the shell.
+ * Use this only for a password expected to succeed; a rejected attempt must
+ * assert the inline error instead of waiting for navigation.
+ */
+export async function unlockProfile(password: string = MASTER_PASSWORD): Promise<void> {
+  await $('form.login-form').waitForDisplayed();
+
+  await $('input[name="master_password"]').setValue(password);
+  const submit = await $('form.login-form button[type="submit"]');
+  await submit.waitForClickable();
+  await submit.click();
+
+  await waitForPath('/all-items');
+}
+
+/** The full login journey from the picker: select the profile, then unlock. */
+export async function loginProfile(
+  name: string = PROFILE_NAME,
+  password: string = MASTER_PASSWORD
+): Promise<void> {
+  await selectProfile(name);
+  await unlockProfile(password);
+}
