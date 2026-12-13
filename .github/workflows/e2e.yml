@@ -3,10 +3,12 @@ name: e2e
 # Native end-to-end smoke suite (#156, parent #138, ADR-0003).
 #
 # This is separate from `compliance.yml`: that job runs the static controls,
-# the renderer tests, the SBOM and the Rust audits. This job builds the real
-# debug application, drives its actual WebView and IPC through the embedded
-# WebDriver server, and is the only place a native window is launched. It adds
-# no secrets and does not change the SBOM or audit steps.
+# the renderer tests, the SBOM and the Rust audits. This job type-checks the
+# harness, builds the real debug application, drives its actual WebView and IPC
+# through the embedded WebDriver server, and is the only place a native window
+# is launched. It then builds the release profile and scans the binary for the
+# debug-only driver. It adds no secrets and does not change the SBOM or audit
+# steps.
 #
 # Non-blocking for now. Opening this file does not make the check required:
 # branch protection is a maintainer action outside the workflow. Make it
@@ -76,6 +78,9 @@ jobs:
         #   later runs (warm cache): ~4-7 min. Cargo deps are reused; only the
         #     workspace crate relinks (~1-2 min), then the suite itself is
         #     1-2 min plus the frontend build.
+        #   The release-posture step builds the release profile too. It uses the
+        #     same `src-tauri/target` cache, so the first run compiles release
+        #     dependencies once and later runs reuse them.
         # Cache keys are derived by the action from the Rust toolchain, the
         # Cargo.toml/Cargo.lock inputs and `shared-key: e2e-linux`; the exact
         # primary key is visible in the step log and the Actions cache UI. A
@@ -96,6 +101,11 @@ jobs:
       - name: Install frontend dependencies
         run: yarn install --immutable
 
+      - name: Type-check the native harness
+        # `wdio.conf.ts` and every spec against `tsconfig.e2e.json`. A broken
+        # spec fails fast here, before the expensive debug build and suite run.
+        run: yarn test:e2e:typecheck
+
       - name: Run the E2E smoke suite
         # `yarn test:e2e` builds the debug app itself with
         # `tauri build --debug --no-bundle` (reusing the cache above), then
@@ -110,6 +120,15 @@ jobs:
         # `DISPLAY` and never opens a window. 1920x1080x24 comfortably clears
         # Lockr's 1440x980 window, unlike xvfb-run's 1280x1024 default.
         run: xvfb-run -a -s "-screen 0 1920x1080x24" yarn test:e2e
+
+      - name: Scan the release binary for the debug-only driver
+        # The static checks pin the source; this pins the built artefact. It
+        # runs `cargo build --release` and fails if `target/release/lockr`
+        # contains the embedded WebDriver server. No display is needed, and the
+        # existing `src-tauri/target` cache carries the release dependencies
+        # after the first run. Not a separate job: the release scan is one step
+        # in the same job, so there is no second build matrix.
+        run: yarn test:e2e:release-posture
 
       - name: Upload failure artefacts
         # Screenshots, page source and the service's backend log. `warn` keeps

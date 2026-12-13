@@ -138,8 +138,15 @@ export function itemRow(label: string) {
 }
 
 /** Every item row currently rendered. */
-export function itemRows() {
-  return $$('a.item');
+export async function itemRows(): Promise<WebdriverIO.ElementArray> {
+  return $$('a.item').getElements();
+}
+
+/** Assert a list row is rendered with the label (`h3`) and subtitle a person reads. */
+export async function expectItemRow(label: string, subtitle: string): Promise<void> {
+  const row = await itemRow(label);
+  await expect(row).toBeDisplayed();
+  await expect(row.$('.item-meta > span')).toHaveText(subtitle);
 }
 
 /** A tag chip in a detail or edit panel. */

@@ -1,9 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { readJson, readText, root, assert, makeCheck } from './lib.mjs';
+import { readdirSync } from 'node:fs';
+import { readJson, readText, pathOf, assert, makeCheck } from './lib.mjs';
 
 const PLUGIN = 'tauri-plugin-wdio-webdriver';
 const PLUGIN_CRATE = 'tauri_plugin_wdio_webdriver';
 const DEBUG_SECTION = /^\[target\.(['"])cfg\(debug_assertions\)\1\.dependencies\]$/;
+const CAPABILITIES_DIR = 'src-tauri/capabilities';
 
 /** The environment variable that redirects the E2E app data directory. */
 const DATA_DIR_OVERRIDE = 'LOCKR_E2E_DATA_DIR';
@@ -20,19 +21,16 @@ function enclosingFunction(lines, index) {
 }
 
 /**
- * Capability files that git tracks. A test-only capability generated for the
- * E2E run is gitignored, so it must not be inspected: the control is over what
- * the committed tree ships.
+ * Capability files a release build could ship. Reading the directory keeps the
+ * static suite free of a `git` subprocess. A capability generated for a local
+ * E2E run (`e2e.json`) is deliberately skipped: the control is over what the
+ * committed tree ships, and that generated file is not part of it.
  */
-function trackedCapabilities() {
-  const output = execFileSync('git', ['ls-files', '-z', '--', 'src-tauri/capabilities'], {
-    cwd: root,
-    encoding: 'utf8'
-  });
-  return output
-    .split('\0')
-    .filter((path) => path.endsWith('.json'))
-    .sort();
+function capabilityFiles() {
+  return readdirSync(pathOf(CAPABILITIES_DIR))
+    .filter((name) => name.endsWith('.json') && name !== 'e2e.json')
+    .sort()
+    .map((name) => `${CAPABILITIES_DIR}/${name}`);
 }
 
 function isTomlComment(line) {
@@ -52,6 +50,14 @@ function cargoSectionOf(lines) {
   return sections;
 }
 
+/**
+ * `[target.'cfg(debug_assertions)'.dependencies]` is not profile-aware: Cargo
+ * does not evaluate `debug_assertions` for target-specific dependency selection
+ * the way rustc evaluates it for an item, so the plugin can still be resolved
+ * (and linked) in a release build. The real release guarantee is the
+ * `#[cfg(debug_assertions)]` registration in `lib.rs` plus
+ * `scripts/e2e/release-posture.mjs`, which scans the built release binary.
+ */
 export const checks = [
   makeCheck({
     id: 'static:wdio-release-posture',
@@ -118,8 +124,8 @@ export const checks = [
       }
 
       // No committed capability may grant a wdio: permission.
-      const capabilities = trackedCapabilities();
-      assert(capabilities.length > 0, 'no tracked capability files were found');
+      const capabilities = capabilityFiles();
+      assert(capabilities.length > 0, 'no capability files were found');
       for (const path of capabilities) {
         const text = readText(path);
         assert(

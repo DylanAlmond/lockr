@@ -10,9 +10,9 @@ check.
 |---|---|---|---|
 | Windows 10 22H2+ and Windows 11 | WebView2 (Evergreen) | Windows 10 22H2+ | Local/manual |
 | macOS | WKWebView | macOS 14 Sonoma+ | Local/manual |
-| Linux (Ubuntu 22.04+ and equivalent distributions) | WebKitGTK 4.1 | Ubuntu 22.04+; WebKitGTK 4.1 in CI (the `#122` floor is WebKitGTK 2.36+ with security updates) | Gated Linux CI |
+| Linux (Ubuntu 22.04+ and equivalent distributions) | WebKitGTK 4.1 | Ubuntu 22.04+; WebKitGTK 4.1 in CI (the `#134` floor is WebKitGTK 2.36+ with security updates) | Gated Linux CI |
 
-The minimums follow the support-floor decision in `#122` / `#134`. macOS enforcement
+The minimums follow the support-floor decision in `#134`. macOS enforcement
 (`bundle.macOS.minimumSystemVersion`) and the Linux WebView capability gate are part of that plan,
 not this harness change; until they land, treat the table as the release target and verify the
 oldest supported platform manually.

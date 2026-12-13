@@ -99,9 +99,9 @@ function freePort() {
 /**
  * The service only probes for a free port when one is passed and never checks
  * that it is unused. A stale debug app (or `tauri dev`) answering /status on
- * the same port would be driven instead of the fresh one, so refuse that.
+ * the same port would be driven instead of the fresh one, so reject that.
  */
-async function reservePort() {
+async function findUnusedPort() {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const port = await freePort();
     let held = false;
@@ -118,7 +118,7 @@ async function reservePort() {
     if (!held) return port;
   }
 
-  throw new Error('could not reserve a free WebDriver port');
+  throw new Error('could not find an unused WebDriver port');
 }
 
 async function main() {
@@ -149,7 +149,7 @@ async function main() {
 
     let port;
     try {
-      port = await reservePort();
+      port = await findUnusedPort();
     } catch (error) {
       rmSync(runRoot, { recursive: true, force: true });
       fail(error.message);
