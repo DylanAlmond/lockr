@@ -210,3 +210,21 @@ export function moveVaultSelect() {
 export function panelNoteBody() {
   return $('aside textarea.body-input');
 }
+
+/**
+ * On narrow viewports (`max-width: 1140px`) the detail panel is a slide-over
+ * that covers the item list. Close it before selecting another row, exactly as
+ * a person would. On wide viewports the toggle does not exist and this is a
+ * no-op.
+ */
+export async function closeDetailPanelIfOpen(): Promise<void> {
+  const toggle = await $('button[name="toggle-panel"]');
+  if (!(await toggle.isExisting()) || !(await toggle.isDisplayed())) return;
+  if ((await toggle.getAttribute('aria-label')) !== 'Hide details') return;
+
+  await toggle.click();
+  await browser.waitUntil(
+    async () => (await toggle.getAttribute('aria-label')) === 'Show details',
+    { timeout: 5_000, timeoutMsg: 'The detail panel never closed' }
+  );
+}

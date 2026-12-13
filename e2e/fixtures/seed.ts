@@ -15,6 +15,7 @@
 import { PERSONAL_VAULT, PROFILE_NAME } from './profile';
 import { currentPath, registerProfile, waitForPathMatching } from '../helpers/auth';
 import {
+  closeDetailPanelIfOpen,
   dialogFieldInput,
   dialogNoteBody,
   itemRow,
@@ -292,6 +293,10 @@ export async function createItem(
  * detail panel and return the item id from the route.
  */
 export async function openItem(label: string): Promise<string> {
+  // The panel is a slide-over below 1140px, so it can cover the list after a
+  // create/edit. The CI runners are narrower than a desktop window.
+  await closeDetailPanelIfOpen();
+
   const row = await itemRow(label);
   await row.waitForClickable();
   await row.click();
