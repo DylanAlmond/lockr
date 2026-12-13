@@ -16,17 +16,23 @@ manual reason.** This document defines what each id actually runs.
 | Static (config, source, built artefact) | Plain Node scripts, no dependencies | Runs anywhere, no install step, easy to read in review |
 | Rust | `cargo test` integration tests under `src-tauri/tests/` | The existing 45 unit tests already live in-tree; integration tests get the public API |
 | Renderer | **Add vitest + `@vue/test-utils` + jsdom as devDependencies** | Component behaviour (timers, blur, clipboard) cannot be checked statically, and the alternative is permanent manual rows |
+| Native E2E | **WebdriverIO + `@wdio/tauri-service` (embedded provider), real debug build** | jsdom cannot lay out or exercise the real webview/IPC; critical journeys and webview-only behaviour need a native run. Playwright is not used ([ADR-0003](../adr/0003-native-e2e-harness.md)) |
 
-The renderer decision is the only dependency change (vitest, `@vue/test-utils`, jsdom and their
-support packages), and it is deliberate: F-10 and F-11 are behavioural, so without a DOM test
-runner they stay manual forever.
+The renderer and native E2E decisions are the dependency changes: vitest, `@vue/test-utils`, jsdom
+and their support packages for component behaviour, and the pinned WebdriverIO 9.31 train plus
+`@wdio/tauri-service` and the debug-only `tauri-plugin-wdio-webdriver` for the native layer. Both
+are deliberate: F-10 and F-11 are behavioural, and the native layer is the only automated check that
+sees the real webview, IPC and app data. Browser automation is therefore no longer deferred; the
+native harness is documented in [`../native-e2e.md`](../native-e2e.md) and its platform coverage in
+[`../platform-support.md`](../platform-support.md).
 
 Additions to `package.json`:
 
 ```json
 "scripts": {
   "test": "vitest run",
-  "test:compliance": "node scripts/compliance/run.mjs"
+  "test:compliance": "node scripts/compliance/run.mjs",
+  "test:e2e": "node scripts/e2e/run.mjs"
 }
 ```
 
@@ -202,6 +208,13 @@ The runner and the checks below are implemented. `yarn test:compliance` runs the
 checks (after a `yarn build`, because the bundle checks inspect `dist/`); `yarn test:compliance
 --all` also runs the pending static checks as a diagnostic. Pending checks are printed on every
 run, so the gap is visible rather than silently skipped.
+
+The native E2E suite is a separate layer, not part of the compliance runner: `yarn test:e2e`
+builds the real debug app and runs WebdriverIO under `@wdio/tauri-service` (see
+[`../native-e2e.md`](../native-e2e.md)). It is intentionally absent from the static/Rust/renderer
+tables above. Its release posture is pinned by `static:wdio-release-posture` and
+`static:wdio-e2e-data-dir`, so the plugin stays debug-only and the data-directory override is
+compiled out of release builds.
 
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
