@@ -167,3 +167,39 @@ export function panelToolbarButton(label: string) {
       `//button[.//span[normalize-space()="${label}"]]`
   );
 }
+
+/**
+ * The `Vault Options` trigger inside a sidebar vault row. The top app menu
+ * carries the same aria-label, and the per-row button is hover-revealed, so
+ * always address it by the row's name (and hover the row first).
+ */
+export function vaultMenu(name: string) {
+  return vaultRow(name).$('button[aria-label="Vault Options"]');
+}
+
+/** A detail panel's per-kind menu trigger (`Account Menu`, `Card Menu`, ...). */
+export function kindMenu(kind: 'Account' | 'Card' | 'Identity' | 'Note') {
+  return $(`button[aria-label="${kind} Menu"]`);
+}
+
+/**
+ * A button in the open modal's footer, matched by its visible label. Unlike
+ * `modalSubmit`, this finds `type="button"` controls such as the alert
+ * modal's `Cancel`/`Delete`, which never submit a form.
+ */
+export function modalButton(label: string) {
+  return $(
+    `//div[@role="dialog"]//footer` +
+      `//button[.//span[normalize-space()="${label}"]]`
+  );
+}
+
+/** The vault `Select` trigger inside the `Move to Vault` modal. */
+export function moveVaultSelect() {
+  return $('button[aria-labelledby="move-vault-label"]');
+}
+
+/** The note body textarea while the open detail panel is in edit mode. */
+export function panelNoteBody() {
+  return $('aside textarea.body-input');
+}
