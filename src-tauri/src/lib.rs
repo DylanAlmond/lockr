@@ -42,7 +42,15 @@ fn expire_once(state: &Mutex<ManagerState>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // #150: embedded WebDriver server, debug-only. `init()` listens only when
+    // TAURI_WEBDRIVER_PORT is set, and release builds compile this registration
+    // out, so they cannot open the port.
+    #[cfg(debug_assertions)]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+
+    builder
         .setup(|app| {
             let app_data_dir = app
                 .path()

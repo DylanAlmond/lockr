@@ -1,0 +1,132 @@
+import { execFileSync } from 'node:child_process';
+import { readJson, readText, root, assert, makeCheck } from './lib.mjs';
+
+const PLUGIN = 'tauri-plugin-wdio-webdriver';
+const PLUGIN_CRATE = 'tauri_plugin_wdio_webdriver';
+const DEBUG_SECTION = /^\[target\.(['"])cfg\(debug_assertions\)\1\.dependencies\]$/;
+
+/**
+ * Capability files that git tracks. A test-only capability generated for the
+ * E2E run is gitignored, so it must not be inspected: the control is over what
+ * the committed tree ships.
+ */
+function trackedCapabilities() {
+  const output = execFileSync('git', ['ls-files', '-z', '--', 'src-tauri/capabilities'], {
+    cwd: root,
+    encoding: 'utf8'
+  });
+  return output
+    .split('\0')
+    .filter((path) => path.endsWith('.json'))
+    .sort();
+}
+
+function isTomlComment(line) {
+  return line.trim().startsWith('#');
+}
+
+function cargoSectionOf(lines) {
+  const sections = [];
+  let current = null;
+
+  lines.forEach((line, index) => {
+    const header = line.trim().match(/^\[[^\]]+\]$/);
+    if (header) current = { name: header[0], start: index };
+    sections.push(current);
+  });
+
+  return sections;
+}
+
+export const checks = [
+  makeCheck({
+    id: 'static:wdio-release-posture',
+    finding: '#150',
+    owner: '#150',
+    run() {
+      // The embedded WebDriver server is a debug-only build input. A release
+      // build must not resolve the plugin, register it, or grant it a
+      // permission.
+      const cargo = readText('src-tauri/Cargo.toml');
+      const cargoLines = cargo.split(/\r?\n/);
+      const sections = cargoSectionOf(cargoLines);
+      const debugDependencyLines = cargoLines.filter((_, index) =>
+        DEBUG_SECTION.test(sections[index]?.name ?? '')
+      );
+
+      assert(
+        debugDependencyLines.length > 0,
+        `Cargo.toml has no [target.'cfg(debug_assertions)'.dependencies] section`
+      );
+      assert(
+        debugDependencyLines.some((line) => line.includes(PLUGIN)),
+        `${PLUGIN} is not a debug-only target dependency`
+      );
+
+      const outsideDebug = cargoLines.filter(
+        (line, index) =>
+          !isTomlComment(line) &&
+          line.includes(PLUGIN) &&
+          !DEBUG_SECTION.test(sections[index]?.name ?? '')
+      );
+      assert(
+        outsideDebug.length === 0,
+        `${PLUGIN} appears outside the debug-only dependency section: ${outsideDebug
+          .map((line) => line.trim())
+          .join('; ')}`
+      );
+
+      assert(
+        !/tauri-plugin-wdio(?!-webdriver)/.test(cargo.replace(/^#.*$/gm, '')),
+        'tauri-plugin-wdio must not be a Cargo dependency'
+      );
+
+      // The registration is gated, not merely commented about.
+      const lib = readText('src-tauri/src/lib.rs');
+      const libLines = lib.split(/\r?\n/);
+      const runIndex = libLines.findIndex((line) => /^pub fn run\(\)/.test(line));
+      assert(runIndex !== -1, 'lib.rs has no run()');
+
+      const registrations = libLines
+        .map((line, index) => ({ line, index }))
+        .filter(({ line }) => !line.trim().startsWith('//') && line.includes(PLUGIN_CRATE));
+      assert(registrations.length > 0, `lib.rs does not register ${PLUGIN}`);
+
+      for (const { line, index } of registrations) {
+        assert(
+          index > runIndex,
+          `lib.rs registers ${PLUGIN} outside run(): ${line.trim()}`
+        );
+        assert(
+          libLines[index - 1]?.trim() === '#[cfg(debug_assertions)]',
+          `lib.rs registers ${PLUGIN} without an adjacent #[cfg(debug_assertions)] gate: ${line.trim()}`
+        );
+      }
+
+      // No committed capability may grant a wdio: permission.
+      const capabilities = trackedCapabilities();
+      assert(capabilities.length > 0, 'no tracked capability files were found');
+      for (const path of capabilities) {
+        const text = readText(path);
+        assert(
+          !/\bwdio[-a-z]*:/.test(text),
+          `${path} grants a wdio: permission`
+        );
+      }
+
+      // The Tauri configuration must stay test-agnostic: no global Tauri
+      // object (the wdio guest shim needs it) and no plugin entry.
+      const config = readJson('src-tauri/tauri.conf.json');
+      assert(config.app?.withGlobalTauri !== true, 'tauri.conf.json enables withGlobalTauri');
+      assert(
+        !JSON.stringify(config).toLowerCase().includes('wdio'),
+        'tauri.conf.json references the wdio plugin'
+      );
+
+      assert(
+        !readText('src-tauri/capabilities/default.json').includes('wdio'),
+        'the default capability grants a wdio permission'
+      );
+    }
+  })
+];
