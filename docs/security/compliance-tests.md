@@ -101,6 +101,12 @@ the first failure, printing the row id and the observed value.
 | `static:deps-crypto` | Lockfile resolves `argon2` and `aes-gcm` |
 | `static:command-validation` | (static half) every `#[tauri::command]` argument is a concrete type, not `serde_json::Value` |
 
+### `e2e.mjs`
+
+| Id | Assertion |
+|---|---|
+| `static:wdio-release-posture` | `tauri-plugin-wdio-webdriver` appears only under `[target.'cfg(debug_assertions)'.dependencies]`; `lib.rs` registers it only in `run()` under an adjacent `#[cfg(debug_assertions)]`; every tracked `src-tauri/capabilities/*.json` grants no `wdio:` permission; `tauri.conf.json` neither enables `withGlobalTauri` nor references the plugin. The embedded server is a backend listener, not an invoke command, so the default capability needs no `wdio:` entry and stays unchanged. |
+
 ## 4. Rust suite
 
 `src-tauri/tests/compliance_*.rs`. Each test names its checklist id in a comment and asserts one
@@ -198,7 +204,7 @@ run, so the gap is visible rather than silently skipped.
 
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
-| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, `static:command-scope`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:deps-audit`, `static:deps-inventory`, `static:command-validation` | — |
+| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, `static:command-scope`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:deps-audit`, `static:deps-inventory`, `static:command-validation`, `static:wdio-release-posture` | — |
 | Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds`, `rust:atomic-write`, `rust:error-messages`, `rust:auth-logging` | — |
 | Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle`, `renderer:input-limits` | — |
 
