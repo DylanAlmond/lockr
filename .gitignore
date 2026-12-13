@@ -23,6 +23,9 @@ sbom/
 *.cdx.json
 *.spdx.json
 
+# End-to-end run artefacts (failure screenshots, page source, backend logs)
+e2e/.artifacts/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
