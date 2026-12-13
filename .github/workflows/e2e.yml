@@ -1,0 +1,124 @@
+name: e2e
+
+# Native end-to-end smoke suite (#156, parent #138, ADR-0003).
+#
+# This is separate from `compliance.yml`: that job runs the static controls,
+# the renderer tests, the SBOM and the Rust audits. This job builds the real
+# debug application, drives its actual WebView and IPC through the embedded
+# WebDriver server, and is the only place a native window is launched. It adds
+# no secrets and does not change the SBOM or audit steps.
+#
+# Non-blocking for now. Opening this file does not make the check required:
+# branch protection is a maintainer action outside the workflow. Make it
+# required only after it is green on repeated pull-request runs (#138 §5).
+#
+# `workflow_dispatch` exists so the stability criterion ("passes twice in a row
+# on the same commit") can run the same sha twice without an empty commit.
+# GitHub only dispatches a workflow that exists on the default branch, so
+# `gh workflow run e2e.yml --ref <branch>` becomes usable once this file is on
+# `main`; before that, repeat the same commit with `gh run rerun <run-id>`.
+# There is deliberately no `concurrency` cancellation: both of those runs must
+# be allowed to finish, and a queued (not cancelled) run is the right default.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    # Generous enough for a cold cache: the first run compiles every Rust
+    # dependency, the Tauri debug app, and the frontend before the suite runs.
+    timeout-minutes: 75
+
+    env:
+      CI: "true"
+      GDK_BACKEND: x11
+      # WebKitGTK >= 2.42 fails in its DMA-BUF path on a headless display; this
+      # is required for the suite (and its in-webview screenshots) to work
+      # under Xvfb.
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      RUST_BACKTRACE: "1"
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Enable Corepack
+        run: |
+          corepack enable
+          corepack prepare yarn@4.18.1 --activate
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo and the debug target directory
+        uses: Swatinem/rust-cache@v2
+        with:
+          # The workspace lives in `src-tauri`; cache its `target` directory
+          # together with the Cargo registry and git checkouts.
+          workspaces: src-tauri -> target
+          shared-key: e2e-linux
+        # Runtime expectation:
+        #   first run (cold cache): ~12-18 min, dominated by compiling every
+        #     Rust dependency and the debug binary.
+        #   later runs (warm cache): ~4-7 min. Cargo deps are reused; only the
+        #     workspace crate relinks (~1-2 min), then the suite itself is
+        #     1-2 min plus the frontend build.
+        # Cache keys are derived by the action from the Rust toolchain, the
+        # Cargo.toml/Cargo.lock inputs and `shared-key: e2e-linux`; the exact
+        # primary key is visible in the step log and the Actions cache UI. A
+        # lockfile or toolchain change intentionally misses the cache.
+
+      - name: Install Tauri system dependencies
+        # The same WebKitGTK 4.1 set the passing `compliance.yml` uses (plus
+        # the X11 helpers and Xvfb this job needs), so the two jobs cannot
+        # drift apart.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl wget file \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+            libxdo-dev libssl-dev \
+            xvfb
+
+      - name: Install frontend dependencies
+        run: yarn install --immutable
+
+      - name: Run the E2E smoke suite
+        # `yarn test:e2e` builds the debug app itself with
+        # `tauri build --debug --no-bundle` (reusing the cache above), then
+        # runs every spec in its own process with a throwaway app data
+        # directory, leaving failure screenshots, page source and the backend
+        # log in `e2e/.artifacts`.
+        #
+        # The whole command is wrapped in Xvfb on purpose. WDIO v9's built-in
+        # Xvfb integration only wraps worker processes, but
+        # `@wdio/tauri-service` spawns the app from the launcher's `onPrepare`,
+        # before workers exist. Without an outer Xvfb the app inherits no
+        # `DISPLAY` and never opens a window. 1920x1080x24 comfortably clears
+        # Lockr's 1440x980 window, unlike xvfb-run's 1280x1024 default.
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" yarn test:e2e
+
+      - name: Upload failure artefacts
+        # Screenshots, page source and the service's backend log. `warn` keeps
+        # a failure before the suite started (nothing written yet) from hiding
+        # the actual test failure behind a missing-artefact error.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: e2e/.artifacts
+          if-no-files-found: warn
+          retention-days: 7
