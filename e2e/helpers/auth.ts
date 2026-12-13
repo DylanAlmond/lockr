@@ -34,6 +34,29 @@ export async function waitForPath(pathname: string, timeout = 30_000): Promise<v
 }
 
 /**
+ * Wait for a route whose pathname matches a pattern. Vault and item routes
+ * carry generated UUIDs, so an exact path is not knowable up front.
+ */
+export async function waitForPathMatching(
+  pattern: RegExp,
+  timeout = 30_000
+): Promise<void> {
+  let last = '';
+
+  try {
+    await browser.waitUntil(
+      async () => {
+        last = await currentPath();
+        return pattern.test(last);
+      },
+      { timeout }
+    );
+  } catch {
+    throw new Error(`Expected the app to navigate to ${pattern}, but it stayed on ${last}`);
+  }
+}
+
+/**
  * The full first-run path, starting from the profile picker at `/auth`:
  * pick "New User", fill the form, wait for the live policy evaluation to
  * accept the password, then submit. Ends on `/all-items` with the new session
