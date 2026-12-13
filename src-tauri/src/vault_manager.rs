@@ -2344,6 +2344,54 @@ mod tests {
         assert!(matches!(matches_account[0], crate::SafeItem::Account(_)));
     }
 
+    #[test]
+    fn test_item_search_matches_tags() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let note = add_test_note(&mut manager, vault.id, "Recipe", "Pasta carbonara for two");
+        let note_id = match &note {
+            SafeItem::Note(note) => note.id,
+            _ => unreachable!(),
+        };
+        manager
+            .update_item(
+                vault.id,
+                note_id,
+                None,
+                None,
+                None,
+                Some(vec!["E2E-Tag".to_string()]),
+                None,
+                None,
+            )
+            .unwrap();
+
+        let search = |query: &str| {
+            manager
+                .get_all_items(ItemFilter {
+                    vault_id: Some(vault.id),
+                    search_query: Some(query.to_string()),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+
+        // A lower-case query matches a tag stored in mixed case: tag search is
+        // case-insensitive, like every other search field.
+        let by_tag = search("e2e-tag");
+        assert_eq!(by_tag.len(), 1, "tags must be searchable");
+        assert!(matches!(by_tag[0], SafeItem::Note(_)));
+
+        // Non-tag search behaviour is unchanged: fields still match...
+        assert_eq!(search("recipe").len(), 1, "the title must still match");
+        // ...and a query matching neither fields nor tags still finds nothing.
+        assert!(search("unrelated-tag").is_empty());
+    }
+
     // ============ Card items (per-field secrets) ============
 
     fn add_test_card(manager: &mut VaultManager, vault_id: VaultId) -> SafeItem {

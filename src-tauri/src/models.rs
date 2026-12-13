@@ -162,9 +162,11 @@ pub struct VaultItem {
 }
 
 impl VaultItem {
-    /// Lowercased text of the kind's searchable fields, used by list search.
+    /// Lowercased text of the kind's searchable fields and tags, used by list
+    /// search.
     pub fn search_text(&self) -> Vec<String> {
         let mut texts = vec![self.display_name.clone().unwrap_or_default().to_lowercase()];
+        texts.extend(self.tags.iter().map(|tag| tag.to_lowercase()));
         match &self.kind {
             ItemKind::Account(data) => {
                 texts.push(data.username.to_lowercase());
