@@ -87,10 +87,12 @@ _The compiled installer/binary will be located in `src-tauri/target/release/bund
 ## Testing
 
 ```bash
-yarn test              # vitest + @vue/test-utils + jsdom
-yarn build             # required before the bundle checks
-yarn test:compliance   # static compliance checks
-yarn test:e2e          # native WebdriverIO suite; builds the debug app
+yarn test                     # vitest + @vue/test-utils + jsdom
+yarn build                    # required before the bundle checks
+yarn test:compliance          # static compliance checks
+yarn test:e2e:typecheck       # type-check the native harness and specs
+yarn test:e2e                 # native WebdriverIO suite; builds the debug app
+yarn test:e2e:release-posture # build the release profile and scan it for the debug-only driver
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 

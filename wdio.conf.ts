@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,9 +15,11 @@ if (!existsSync(binary)) {
 
 /**
  * `scripts/e2e/run.mjs` gives every spec its own temp root, app data directory
- * and WebDriver port. A direct `wdio run` gets a throwaway root and the
- * plugin's default port so it still works for debugging.
+ * and WebDriver port. A direct `wdio run` gets a throwaway root, the plugin's
+ * default port, and removes the root in `onComplete` so debugging does not
+ * leave one behind per run.
  */
+const createdDataRoot = !process.env.LOCKR_E2E_DATA_ROOT;
 const dataRoot =
   process.env.LOCKR_E2E_DATA_ROOT ?? mkdtempSync(path.join(tmpdir(), 'lockr-e2e-direct-'));
 const dataDir = process.env.LOCKR_E2E_DATA_DIR ?? path.join(dataRoot, 'appdata');
@@ -125,5 +127,16 @@ export const config: WebdriverIO.Config = {
     } catch {
       /* ignore */
     }
+  },
+
+  /**
+   * Only a throwaway root this config created is removed. The orchestrator owns
+   * the per-spec root and its cleanup, so a run started by `run.mjs` must not
+   * delete it first.
+   */
+  onComplete: () => {
+    if (!createdDataRoot) return;
+
+    rmSync(dataRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 };

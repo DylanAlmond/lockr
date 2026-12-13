@@ -16,8 +16,8 @@ import {
 } from '../fixtures/seed';
 import { waitForPath } from '../helpers/auth';
 import {
+  expectItemRow,
   fieldValue,
-  itemRow,
   itemRows,
   navLink,
   panelHeading,
@@ -38,12 +38,6 @@ import {
  */
 const CARD_SUBTITLE = `ending in ${CARD.number.slice(-4)}`;
 const NOTE_SUBTITLE = NOTE.body.split('\n')[0].trim();
-
-async function expectItemRow(label: string, subtitle: string): Promise<void> {
-  const row = await itemRow(label);
-  await expect(row).toBeDisplayed();
-  await expect(row.$('.item-meta > span')).toHaveText(subtitle);
-}
 
 async function expectAllSeededRows(): Promise<void> {
   await expectItemRow(ACCOUNT.displayName, ACCOUNT.email);

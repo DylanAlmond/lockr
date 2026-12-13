@@ -1,11 +1,12 @@
+import { MASTER_PASSWORD, PERSONAL_VAULT } from '../fixtures/profile';
 import {
   ACCOUNT,
   CARD,
   IDENTITY,
-  MASTER_PASSWORD,
   NOTE,
-  PERSONAL_VAULT,
   TARGET_VAULT,
+  UUID_PATTERN,
+  lastIdOf,
   openItem,
   openVault,
   seedProfile,
@@ -14,6 +15,7 @@ import {
 import { currentPath, waitForPath, waitForPathMatching } from '../helpers/auth';
 import {
   dialogNoteBody,
+  expectItemRow,
   fieldInput,
   fieldValue,
   itemRow,
@@ -46,8 +48,6 @@ import {
  * silent write failure surfaces as a stale row. Secrets are never revealed or
  * asserted here.
  */
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-
 const EDITED_ACCOUNT = {
   displayName: 'E2E Account Edited',
   email: 'edited.account@example.test'
@@ -67,21 +67,6 @@ const EDITED_IDENTITY = {
 
 const CARD_SUBTITLE = `ending in ${CARD.number.slice(-4)}`;
 const EDITED_NOTE_SUBTITLE = EDITED_NOTE.body.split('\n')[0].trim();
-
-function lastIdOf(pathname: string): string {
-  const match = pathname.match(new RegExp(`${UUID}$`, 'i'));
-  if (!match) {
-    throw new Error(`Expected a UUID at the end of ${pathname}`);
-  }
-  return match[0];
-}
-
-/** The list row's label (`h3`) and subtitle, as a person reads them. */
-async function expectRow(label: string, subtitle: string): Promise<void> {
-  const row = await itemRow(label);
-  await expect(row).toBeDisplayed();
-  await expect(row.$('.item-meta > span')).toHaveText(subtitle);
-}
 
 async function startEditing(): Promise<void> {
   const edit = await panelToolbarButton('Edit');
@@ -113,10 +98,10 @@ describe('item authoring and destructive actions', () => {
     const personalId = await openVault(PERSONAL_VAULT);
     expect(personalId).toBe(seed.vaults.personal.id);
 
-    await expectRow(ACCOUNT.displayName, ACCOUNT.email);
-    await expectRow(CARD.cardholder, CARD_SUBTITLE);
-    await expectRow(NOTE.title, NOTE.body.split('\n')[0].trim());
-    await expectRow(IDENTITY.fullName, IDENTITY.email);
+    await expectItemRow(ACCOUNT.displayName, ACCOUNT.email);
+    await expectItemRow(CARD.cardholder, CARD_SUBTITLE);
+    await expectItemRow(NOTE.title, NOTE.body.split('\n')[0].trim());
+    await expectItemRow(IDENTITY.fullName, IDENTITY.email);
     expect((await itemRows()).length).toBe(4);
   });
 
@@ -133,7 +118,7 @@ describe('item authoring and destructive actions', () => {
     await expect(fieldValue('username')).toHaveText(ACCOUNT.username);
     await expect(fieldValue('email')).toHaveText(EDITED_ACCOUNT.email);
 
-    await expectRow(EDITED_ACCOUNT.displayName, EDITED_ACCOUNT.email);
+    await expectItemRow(EDITED_ACCOUNT.displayName, EDITED_ACCOUNT.email);
     await expect(itemRow(ACCOUNT.displayName)).not.toBeExisting();
   });
 
@@ -150,7 +135,7 @@ describe('item authoring and destructive actions', () => {
     await expect(fieldValue('cardholder')).toHaveText(EDITED_CARD.cardholder);
     await expect(fieldValue('brand')).toHaveText(EDITED_CARD.brand);
 
-    await expectRow(EDITED_CARD.cardholder, CARD_SUBTITLE);
+    await expectItemRow(EDITED_CARD.cardholder, CARD_SUBTITLE);
     await expect(itemRow(CARD.cardholder)).not.toBeExisting();
   });
 
@@ -168,7 +153,7 @@ describe('item authoring and destructive actions', () => {
       /Edited note body\.[\s\S]*Second edited line\./
     );
 
-    await expectRow(EDITED_NOTE.title, EDITED_NOTE_SUBTITLE);
+    await expectItemRow(EDITED_NOTE.title, EDITED_NOTE_SUBTITLE);
     await expect(itemRow(NOTE.title)).not.toBeExisting();
   });
 
@@ -197,7 +182,7 @@ describe('item authoring and destructive actions', () => {
     await expect(fieldValue('phone')).toHaveText(EDITED_IDENTITY.phone);
     await expect(fieldValue('city')).toHaveText(EDITED_IDENTITY.city);
 
-    await expectRow(IDENTITY.fullName, EDITED_IDENTITY.phone);
+    await expectItemRow(IDENTITY.fullName, EDITED_IDENTITY.phone);
   });
 
   it('blocks an empty note body with native required-field validation', async () => {
@@ -228,13 +213,19 @@ describe('item authoring and destructive actions', () => {
       ) as HTMLTextAreaElement | null;
 
       return textarea
-        ? { invalid: textarea.matches(':invalid'), valueMissing: textarea.validity.valueMissing }
+        ? {
+            invalid: textarea.matches(':invalid'),
+            valueMissing: textarea.validity.valueMissing,
+            validationMessage: textarea.validationMessage
+          }
         : null;
     });
 
     expect(validity).not.toBeNull();
     expect(validity?.invalid).toBe(true);
     expect(validity?.valueMissing).toBe(true);
+    // The browser's own message is what the user sees on the blocked submit.
+    expect(validity?.validationMessage.trim().length).toBeGreaterThan(0);
 
     // No route change and no silent create: the form is still on screen.
     expect(await currentPath()).toBe(pathBefore);
@@ -263,7 +254,7 @@ describe('item authoring and destructive actions', () => {
     await dialog.waitForExist({ reverse: true });
 
     await waitForPathMatching(
-      new RegExp(`^/vault/${seed.vaults.target.id}/${UUID}$`, 'i')
+      new RegExp(`^/vault/${seed.vaults.target.id}/${UUID_PATTERN}$`, 'i')
     );
 
     const movedId = lastIdOf(await currentPath());
@@ -271,7 +262,7 @@ describe('item authoring and destructive actions', () => {
 
     await expect(panelHeading()).toHaveText(EDITED_ACCOUNT.displayName);
     await expect(panelVaultName()).toHaveText(TARGET_VAULT);
-    await expectRow(EDITED_ACCOUNT.displayName, EDITED_ACCOUNT.email);
+    await expectItemRow(EDITED_ACCOUNT.displayName, EDITED_ACCOUNT.email);
 
     // The source vault no longer lists it.
     await openVault(PERSONAL_VAULT);

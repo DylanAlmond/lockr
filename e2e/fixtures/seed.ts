@@ -12,7 +12,7 @@
  * reproducible. #154 and #155 are expected to import these constants and
  * helpers rather than inventing their own fixture.
  */
-import { MASTER_PASSWORD, PERSONAL_VAULT, PROFILE_NAME } from './profile';
+import { PERSONAL_VAULT, PROFILE_NAME } from './profile';
 import { currentPath, registerProfile, waitForPathMatching } from '../helpers/auth';
 import {
   dialogFieldInput,
@@ -108,14 +108,15 @@ export const CARD_NUMBER_MASK = `•••• •••• •••• ${CARD.n
 export const CARD_SECURITY_CODE_MASK = '•••';
 export const CARD_PIN_MASK = '••••';
 
-const UUID_SOURCE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** A UUID as routes render it; shared by both specs and the fixture. */
+export const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
 /**
  * `/vault/<vaultId>` and `/vault/<vaultId>/<itemId>` both end in a UUID; the
  * last segment is therefore whichever id the route is about.
  */
-function lastIdOf(pathname: string): string {
-  const match = pathname.match(new RegExp(`${UUID_SOURCE}$`, 'i'));
+export function lastIdOf(pathname: string): string {
+  const match = pathname.match(new RegExp(`${UUID_PATTERN}$`, 'i'));
   if (!match) {
     throw new Error(`Expected a UUID at the end of ${pathname}`);
   }
@@ -173,7 +174,7 @@ export async function createVault(name: string): Promise<string> {
   await modalSubmit().click();
 
   await dialog.waitForExist({ reverse: true });
-  await waitForPathMatching(new RegExp(`^/vault/${UUID_SOURCE}$`, 'i'));
+  await waitForPathMatching(new RegExp(`^/vault/${UUID_PATTERN}$`, 'i'));
   await (await vaultRow(name)).waitForDisplayed();
 
   return lastIdOf(await currentPath());
@@ -185,7 +186,7 @@ export async function openVault(name: string): Promise<string> {
   await link.waitForClickable();
   await link.click();
 
-  await waitForPathMatching(new RegExp(`^/vault/${UUID_SOURCE}/?$`, 'i'));
+  await waitForPathMatching(new RegExp(`^/vault/${UUID_PATTERN}/?$`, 'i'));
   return lastIdOf(await currentPath());
 }
 
@@ -280,7 +281,7 @@ export async function createItem(
   await modalSubmit().click();
   await dialog.waitForExist({ reverse: true });
   await waitForPathMatching(
-    new RegExp(`^/vault/${UUID_SOURCE}/${UUID_SOURCE}$`, 'i')
+    new RegExp(`^/vault/${UUID_PATTERN}/${UUID_PATTERN}$`, 'i')
   );
 
   return lastIdOf(await currentPath());
@@ -295,7 +296,7 @@ export async function openItem(label: string): Promise<string> {
   await row.waitForClickable();
   await row.click();
 
-  await waitForPathMatching(new RegExp(`/${UUID_SOURCE}$`, 'i'));
+  await waitForPathMatching(new RegExp(`/${UUID_PATTERN}$`, 'i'));
 
   const heading = await $('aside h1.display-name');
   await browser.waitUntil(async () => (await heading.getText()).trim() === label, {
@@ -373,6 +374,3 @@ export async function seedProfile(): Promise<SeededProfile> {
     }
   };
 }
-
-/** The fixture's master password, re-exported for specs that log in again. */
-export { MASTER_PASSWORD, PERSONAL_VAULT, PROFILE_NAME };

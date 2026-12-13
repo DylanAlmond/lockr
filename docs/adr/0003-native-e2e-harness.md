@@ -64,6 +64,18 @@ Each run gets a fresh application data directory through the environment the app
 (`XDG_DATA_HOME` / `APPDATA` / `HOME`), asserted to resolve under a per-run temporary
 root and removed afterwards. No hidden test-only command is added to the app.
 
+**Correction (2026-12-13, #151).** The environment-only assumption above did not hold on Windows.
+Tauri resolves `app_data_dir()` from the shell's known roaming-app-data folder, not from `APPDATA`,
+so setting the variable did not redirect the app and a spec could have written to a developer's
+real profile. The implementation therefore adds a second deliberate, debug-only test seam: a
+`LOCKR_E2E_DATA_DIR` override read inside a `#[cfg(debug_assertions)]` function in `lib.rs`. Release
+builds use a separate `#[cfg(not(debug_assertions))]` resolver and never read it;
+`static:wdio-e2e-data-dir` pins that gate, and `yarn test:e2e:release-posture` scans the built
+release binary. It is an environment variable, not an IPC command, so the "no hidden test-only
+command" part of the decision is unchanged. The decision stands; only its claim that the platform
+variables were sufficient was wrong. The harness is still black-box, and there are exactly two
+test-only additions: the debug-only driver plugin and this debug-only data-directory override.
+
 ### 3. Visual regression is out of scope
 
 This ADR does not adopt a visual service and does not commit to screenshot baselines.
@@ -95,6 +107,10 @@ decision, not a prerequisite.
 - `tauri-plugin-wdio-webdriver` is a new Rust dependency and must clear `cargo audit`,
   the SBOM, and supply-chain review. It stays debug-only, and a static check pins that
   no `wdio:` permission is committed to the default capability.
+- The debug-only `LOCKR_E2E_DATA_DIR` override is the second test seam (see the §2 correction).
+  It is an environment variable read only inside a `#[cfg(debug_assertions)]` function, so
+  release builds do not contain or honour it; `static:wdio-e2e-data-dir` and the release-posture
+  scan keep that true.
 - Visual regression, per-OS baselines and the RTL/long-string matrix are not delivered.
   #136 remains a separate followup to #122 and will reuse this runner rather than add a
   second one.

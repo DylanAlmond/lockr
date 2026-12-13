@@ -1,5 +1,6 @@
 import { PERSONAL_VAULT, PROFILE_NAME } from '../fixtures/profile';
 import { registerProfile, waitForPath } from '../helpers/auth';
+import { vaultRow } from '../helpers/ui';
 
 /**
  * #151: the complete first-run path against the real debug app. The suite
@@ -21,9 +22,7 @@ describe('first run: register', () => {
     //    the core created the Personal vault for it.
     await expect($('.user-name')).toHaveText(PROFILE_NAME);
 
-    const personalVault = await $(
-      `//li[contains(concat(" ", normalize-space(@class), " "), " vault-item ")][.//a[contains(concat(" ", normalize-space(@class), " "), " nav-link ")][.//span[normalize-space()="${PERSONAL_VAULT}"]]]`
-    );
+    const personalVault = await vaultRow(PERSONAL_VAULT);
     await expect(personalVault).toBeDisplayed();
 
     // The first run has nothing in the vault yet.

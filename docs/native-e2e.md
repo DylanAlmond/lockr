@@ -41,6 +41,9 @@ yarn test:e2e
 Useful variants:
 
 ```bash
+# Type-check wdio.conf.ts and the specs without launching anything
+yarn test:e2e:typecheck
+
 # One spec (repeat --spec for more than one)
 yarn test:e2e --spec e2e/specs/login.spec.ts
 
@@ -49,6 +52,9 @@ yarn test:e2e --no-build
 
 # Force a rebuild even after --no-build was used
 yarn test:e2e --build
+
+# Build the release profile and scan the binary for the debug-only driver
+yarn test:e2e:release-posture
 ```
 
 `--no-build` fails if the debug binary is missing. Unknown arguments are rejected rather than
@@ -68,7 +74,7 @@ DMA-BUF setting is required by WebKitGTK >= 2.42 on a headless display, includin
 screenshots.
 
 For a single debugging session you can bypass the per-spec orchestrator and let WebdriverIO run
-the config directly. It creates a throwaway data root (not removed afterwards) and uses the
+the config directly. It creates a throwaway data root, removes it in `onComplete`, and uses the
 service's default port:
 
 ```bash
@@ -81,6 +87,7 @@ yarn wdio run wdio.conf.ts --spec e2e/specs/register.spec.ts
 |---|---|
 | `wdio.conf.ts` | WebdriverIO configuration: embedded provider, real debug binary, serial execution, per-run environment, failure artefacts |
 | `scripts/e2e/run.mjs` | Per-spec orchestrator: build once, then one WDIO process, temp root, data directory and port per spec |
+| `scripts/e2e/release-posture.mjs` | Builds the release profile and scans the binary for the debug-only driver |
 | `e2e/specs/` | The critical user journeys |
 | `e2e/helpers/` | Authentication, routing and selector helpers |
 | `e2e/fixtures/` | Deterministic profile constants and the UI-only seed recipe |
@@ -184,9 +191,16 @@ entry, the `#[cfg(debug_assertions)]` registration and the unchanged `withGlobal
 One Cargo caveat matters: `[target.'cfg(debug_assertions)'.dependencies]` is not profile-aware.
 Cargo's target cfg table does not distinguish `cargo build` from `cargo build --release` the way a
 `#[cfg(debug_assertions)]` item does, so the Cargo section alone is not a release guarantee. The
-real gate is the `#[cfg(debug_assertions)]` registration in `lib.rs`. The #150 verification scanned
-the release binary and found no WDIO plugin and no listener; the static checks keep the source
-posture in place.
+real source gate is the `#[cfg(debug_assertions)]` registration in `lib.rs`. The static checks keep
+that source posture in place; `scripts/e2e/release-posture.mjs` pins the artefact they claim to
+produce. It builds the release profile and fails if the binary contains `TAURI_WEBDRIVER_PORT`, the
+crate under either spelling, or the server's `tauri-plugin-webdriver is ready` line. #150 first
+scanned the release binary by hand and found no driver; the script makes that check repeatable, and
+`.github/workflows/e2e.yml` runs it after the suite.
+
+The two halves are deliberate: `static:wdio-release-posture` and `static:wdio-e2e-data-dir` prove
+the source cannot register the driver or read the E2E data override in a release build, and the
+release scan proves the compiled binary actually omits it.
 
 ## Fixtures and helpers
 
@@ -218,11 +232,12 @@ Everything in the fixture goes through controls a person uses. There is no IPC s
 `browser.tauri`, and no hidden app command. Do not import `src/seed.ts`: it calls IPC directly,
 uses a different password and creates a large developer fixture rather than an E2E profile.
 
-`e2e/helpers/ui.ts` holds the selectors. Lockr has no `data-testid` hooks, so the helpers use the
-accessibility surface and stable component classes: `fieldRow` / `fieldInput` /
+`e2e/helpers/ui.ts` holds the shared selectors. Lockr has no `data-testid` hooks, so the helpers use
+the accessibility surface and stable component classes: `fieldRow` / `fieldInput` /
 `dialogFieldInput`, `modal`, `modalSubmit`, `modalButton`, `openMenu`, `vaultRow` / `vaultLink`,
-`itemRow`, `tagItem`, `panelToolbarButton`, `kindMenu`, `moveVaultSelect` and the note-body
-helpers.
+`itemRow` / `expectItemRow`, `tagItem`, `panelToolbarButton`, `kindMenu`, `moveVaultSelect` and the
+note-body helpers. A one-off selector may be inline in the spec that needs it; move it here once a
+second spec uses it.
 
 ## What the suite covers
 
@@ -250,9 +265,10 @@ structural masks. The stored plaintext is never read back or asserted, and no te
   firing the `input` event Vue's `v-model` listens for in WebView2. To clear, type a character and
   press Backspace, or select all and press Backspace.
 - **Native validation.** The empty note body is blocked by the browser's `required` validation, not
-  by an in-app message. Assert `:invalid` / `validity.valueMissing` through `browser.execute`, and
-  assert that the modal and route did not change. Other invalid item forms can return silently
-  without an inline message; assert that no item was created, not that an error appeared.
+  by an in-app message. Assert `:invalid` / `validity.valueMissing` and a non-empty
+  `validationMessage` through `browser.execute`, and assert that the modal and route did not change.
+  Other invalid item forms can return silently without an inline message; assert that no item was
+  created, not that an error appeared.
 - **`cargo test` and the debug binary.** `cargo test` can leave a test/dev build at
   `src-tauri/target/debug/lockr[.exe]` that is not the E2E binary: it loads the dev URL, so the
   harness lands on `chrome-error://chromewebdata/` and every spec waits for `/auth` in vain. Run
@@ -298,7 +314,10 @@ added). Treat the screenshot and page source as the primary diagnosis.
 
 - **Lock is Logout.** There is no separate in-app lock control. Logout ends the session, drops the
   decrypted state and returns to the profile picker, where the master password is required again.
-  The suite tests that real path; it does not invent a hidden lock command.
+  The suite tests that real path; it does not invent a hidden lock command. The automatic idle and
+  absolute session lock is covered by the renderer `tests/compliance/idle-lock.test.ts` and the
+  Rust `session-termination` tests instead: a spec cannot wait out the 15-minute / 8-hour deadlines,
+  and there is no manual lock control to trigger.
 - **Linux is the gated CI platform.** The workflow runs Ubuntu with Xvfb and WebKitGTK 4.1. Windows
   (WebView2) and macOS (WKWebView) native runs are local and manual. Hosted macOS CI cannot grant
   the screen-recording permission a full OS-window capture would need, and offscreen WKWebView in
@@ -329,14 +348,19 @@ added). Treat the screenshot and page source as the primary diagnosis.
 - runs one Ubuntu job with a 75-minute timeout, Node 24, Corepack/Yarn 4.18.1, Rust stable and the
   same WebKitGTK 4.1 apt set as the compliance job, plus `xvfb`;
 - caches Cargo and `src-tauri/target` with `Swatinem/rust-cache@v2`;
+- runs `yarn test:e2e:typecheck` before launching anything, so a broken harness or spec fails fast;
 - runs `xvfb-run -a -s "-screen 0 1920x1080x24" yarn test:e2e` with
   `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `GDK_BACKEND=x11`;
+- runs `yarn test:e2e:release-posture` after the suite. It builds the release profile with
+  `cargo build --release` and scans `src-tauri/target/release/lockr[.exe]`, reusing the same
+  `src-tauri/target` cache; the first run compiles the release profile (slower), later runs reuse it;
 - uploads `e2e/.artifacts` on failure with a 7-day retention;
 - adds no secrets and does not change the SBOM or audit jobs.
 
 A cold cache is roughly 12–18 minutes, dominated by compiling the Rust dependency graph and the
 debug binary. A warm cache is roughly 4–7 minutes: Cargo dependencies are reused, the workspace
-crate relinks, then the suite runs.
+crate relinks, then the suite runs. The release scan is a second profile, so its first run pays the
+release compile once; afterwards the cached `target/release` makes it a build-and-scan step.
 
 The job is **non-blocking** for now. Opening the workflow file does not make the check required;
 branch protection is a maintainer action. Make it required only after it is green on repeated

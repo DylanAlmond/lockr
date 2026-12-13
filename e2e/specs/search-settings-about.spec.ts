@@ -21,6 +21,7 @@ import {
   itemRow,
   itemRows,
   modal,
+  modalButton,
   navLink,
   openMenu
 } from '../helpers/ui';
@@ -111,20 +112,6 @@ function appMenuButton() {
   return $('.logo-container button[aria-label="Vault Options"]');
 }
 
-/** A footer action inside the open modal, matched by its rendered label. */
-async function modalFooterButton(
-  dialog: ReturnType<typeof $>,
-  label: string
-): Promise<ReturnType<typeof $>> {
-  const buttons = await dialog.$$('footer button');
-
-  for (const button of buttons) {
-    if ((await button.getText()).trim() === label) return button;
-  }
-
-  throw new Error(`The modal footer has no "${label}" button`);
-}
-
 describe('search, settings and about', () => {
   it('searches by name and tag, persists a rename and reports the built version', async () => {
     // 1. Seed through the UI. Ends on the tagged note's detail panel, inside
@@ -204,7 +191,7 @@ describe('search, settings and about', () => {
     );
 
     const confirmation = await dialog.$('#alert-confirmation-input');
-    const confirmDelete = await modalFooterButton(dialog, 'Delete');
+    const confirmDelete = await modalButton('Delete');
 
     // A wrong value keeps Delete disabled.
     await confirmation.setValue('E2E Profile');
@@ -214,7 +201,7 @@ describe('search, settings and about', () => {
     await confirmation.setValue(RENAMED_PROFILE);
     await expect(confirmDelete).toBeEnabled();
 
-    const cancel = await modalFooterButton(dialog, 'Cancel');
+    const cancel = await modalButton('Cancel');
     await cancel.click();
     await dialog.waitForExist({ reverse: true });
     await expect($('.user-name')).toHaveText(RENAMED_PROFILE);
@@ -239,7 +226,7 @@ describe('search, settings and about', () => {
     );
     await expect(version).toHaveText(`Version Beta ${APP_VERSION}`);
 
-    const close = await modalFooterButton(aboutDialog, 'Close');
+    const close = await modalButton('Close');
     await close.click();
     await aboutDialog.waitForExist({ reverse: true });
 

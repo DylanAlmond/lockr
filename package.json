@@ -11,6 +11,8 @@
     "test": "vitest run",
     "test:compliance": "node scripts/compliance/run.mjs",
     "test:e2e": "node scripts/e2e/run.mjs",
+    "test:e2e:typecheck": "tsc -p tsconfig.e2e.json --noEmit",
+    "test:e2e:release-posture": "node scripts/e2e/release-posture.mjs",
     "audit": "yarn npm audit",
     "audit:all": "yarn npm audit --recursive --all",
     "audit:rust": "cargo audit --file src-tauri/Cargo.lock",

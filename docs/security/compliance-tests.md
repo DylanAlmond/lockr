@@ -86,6 +86,7 @@ the first failure, printing the row id and the observed value.
 | `static:source-zeroization` | Zero `.fill(0)`, `zeroize(`, or overwrite-then-drop patterns in `src/` |
 | `static:source-logs` | Every `console.*` call site is in the allowlist (dev fixture, error labels); none interpolates a value from a variable named `password`/`secret`/`value` |
 | `static:source-password-inputs` | `LoginView` and `RegisterView` pass `type="password"` |
+| `static:about-version-source` | `src/components/ui/AboutAppModal.vue` imports `getVersion` from `@tauri-apps/api/app`, calls it, and contains no hardcoded `Version Beta <x.y.z>` literal; the native E2E spec compares the displayed text with `tauri.conf.json` |
 | `static:source-upload-accept` | `ACCEPTED_IMAGE_TYPES` is PNG/JPEG/WebP, `MAX_UPLOAD_BYTES` is 5 MiB, `input.accept` derives from the list, and **both** upload pipelines call `assertUploadAllowed` before `readAsDataURL` |
 
 ### `bundle.mjs` (runs after `vite build`)
@@ -212,13 +213,15 @@ run, so the gap is visible rather than silently skipped.
 The native E2E suite is a separate layer, not part of the compliance runner: `yarn test:e2e`
 builds the real debug app and runs WebdriverIO under `@wdio/tauri-service` (see
 [`../native-e2e.md`](../native-e2e.md)). It is intentionally absent from the static/Rust/renderer
-tables above. Its release posture is pinned by `static:wdio-release-posture` and
-`static:wdio-e2e-data-dir`, so the plugin stays debug-only and the data-directory override is
-compiled out of release builds.
+tables above. Its release posture has two halves: `static:wdio-release-posture` and
+`static:wdio-e2e-data-dir` pin the source (the plugin stays debug-only and the data-directory
+override is compiled out), and `yarn test:e2e:release-posture` builds the release profile and scans
+`src-tauri/target/release/lockr[.exe]` for the driver. The `e2e` workflow runs that scan after the
+suite, so the built release binary, not only the source, is pinned.
 
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
-| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, `static:command-scope`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:deps-audit`, `static:deps-inventory`, `static:command-validation`, `static:wdio-release-posture`, `static:wdio-e2e-data-dir` | — |
+| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, `static:command-scope`, the source checks (including `static:about-version-source`), `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:deps-audit`, `static:deps-inventory`, `static:command-validation`, `static:wdio-release-posture`, `static:wdio-e2e-data-dir` | — |
 | Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds`, `rust:atomic-write`, `rust:error-messages`, `rust:auth-logging` | — |
 | Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle`, `renderer:input-limits` | — |
 
