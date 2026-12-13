@@ -8,9 +8,9 @@ check.
 
 | Platform | Webview | Minimum | Native E2E |
 |---|---|---|---|
-| Windows 10 22H2+ and Windows 11 | WebView2 (Evergreen) | Windows 10 22H2+ | Local/manual |
-| macOS | WKWebView | macOS 14 Sonoma+ | Local/manual |
-| Linux (Ubuntu 22.04+ and equivalent distributions) | WebKitGTK 4.1 | Ubuntu 22.04+; WebKitGTK 4.1 in CI (the `#134` floor is WebKitGTK 2.36+ with security updates) | Gated Linux CI |
+| Windows 10 22H2+ and Windows 11 | WebView2 (Evergreen) | Windows 10 22H2+ | CI (`windows-latest`) |
+| macOS | WKWebView | macOS 14 Sonoma+ | CI (`macos-latest`) |
+| Linux (Ubuntu 22.04+ and equivalent distributions) | WebKitGTK 4.1 | Ubuntu 22.04+; WebKitGTK 4.1 in CI (the `#134` floor is WebKitGTK 2.36+ with security updates) | CI (`ubuntu-latest`, Xvfb) |
 
 The minimums follow the support-floor decision in `#134`. macOS enforcement
 (`bundle.macOS.minimumSystemVersion`) and the Linux WebView capability gate are part of that plan,
@@ -23,10 +23,11 @@ prerequisites.
 
 ## What the native E2E suite runs on
 
-Linux is the gated platform: the `e2e` workflow runs on Ubuntu with Xvfb and the WebKitGTK 4.1
-development packages. Windows (WebView2) and macOS (WKWebView) runs are local and manual; hosted
-macOS CI cannot grant the OS permissions a full window capture needs, and offscreen WKWebView is a
-known weak spot.
+All three desktop targets run in the `e2e` workflow: Linux on `ubuntu-latest` with Xvfb and the
+WebKitGTK 4.1 packages, Windows on `windows-latest` with WebView2, and macOS on `macos-latest` with
+WKWebView. The Linux job is the cheapest and fastest; the Windows and macOS jobs are slower and cost
+more. They are non-blocking until stable. Hosted macOS CI cannot grant the OS permission a full
+window capture needs, so E2E screenshots remain webview captures.
 
 ## Manual and out of scope
 

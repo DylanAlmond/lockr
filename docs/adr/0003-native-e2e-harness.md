@@ -92,11 +92,14 @@ embedded provider is chosen partly so that option remains available.
 The suite covers critical journeys rather than every interaction: first-run/register,
 login/unlock, all items, vault, item details, create/edit, search, settings, about, the
 move/delete/alert modals, and lock. CI runs the embedded provider on Linux under Xvfb,
-builds the debug binary with `--no-bundle`, caches Cargo artefacts, and uploads
-screenshots and logs on failure. The job becomes required only after it is stable.
+Windows on the hosted WebView2 desktop and macOS on the hosted WKWebView desktop; it
+builds the debug binary with `--no-bundle`, caches Cargo artefacts per OS, and uploads
+screenshots and logs on failure. The jobs become required only after they are stable.
 
-macOS and Windows runs are local/manual initially. A full three-OS CI matrix is a later
-decision, not a prerequisite.
+**Follow-up (2026-12-13).** The initial Linux-only gate was a cost/scope choice, not a
+harness limitation. The CI matrix now runs `ubuntu-latest`, `windows-latest` and
+`macos-latest`; the Windows and macOS jobs use the same runner/config and remain
+non-blocking until stable. This supersedes the "local/manual initially" sentence above.
 
 ## Consequences
 

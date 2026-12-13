@@ -93,7 +93,7 @@ yarn wdio run wdio.conf.ts --spec e2e/specs/register.spec.ts
 | `e2e/fixtures/` | Deterministic profile constants and the UI-only seed recipe |
 | `src-tauri/src/lib.rs` | Debug-only driver registration and the debug-only app-data override |
 | `src-tauri/Cargo.toml` | The debug-only driver crate |
-| `.github/workflows/e2e.yml` | The Linux CI job |
+| `.github/workflows/e2e.yml` | The three-OS CI matrix |
 
 The suite launches the real debug binary (`src-tauri/target/debug/lockr`, or `lockr.exe` on
 Windows) through `@wdio/tauri-service@1.5.1`'s **embedded** provider. The provider starts the app
@@ -318,10 +318,11 @@ added). Treat the screenshot and page source as the primary diagnosis.
   absolute session lock is covered by the renderer `tests/compliance/idle-lock.test.ts` and the
   Rust `session-termination` tests instead: a spec cannot wait out the 15-minute / 8-hour deadlines,
   and there is no manual lock control to trigger.
-- **Linux is the gated CI platform.** The workflow runs Ubuntu with Xvfb and WebKitGTK 4.1. Windows
-  (WebView2) and macOS (WKWebView) native runs are local and manual. Hosted macOS CI cannot grant
-  the screen-recording permission a full OS-window capture would need, and offscreen WKWebView in
-  CI is a known weak spot.
+- **All three desktop targets run in CI.** The matrix runs Ubuntu with Xvfb and WebKitGTK 4.1,
+  Windows with WebView2, and macOS with WKWebView on the hosted runners. The Linux job is the
+  cheapest and fastest; the Windows and macOS jobs are slower and cost more. Native window chrome,
+  installers and the updater remain manual. Hosted macOS CI cannot grant the screen-recording
+  permission a full OS-window capture would need, so screenshots remain webview captures.
 - **Native window chrome is not covered.** Titlebar controls, drag regions, double-click maximize,
   OS window focus, minimize and close behaviour are manual checks.
 - **Installers, signing and the updater are not covered.** `--no-bundle` builds no installer, and
@@ -341,29 +342,35 @@ added). Treat the screenshot and page source as the primary diagnosis.
 
 ## CI
 
-`.github/workflows/e2e.yml` is a separate job from `compliance.yml`:
+`.github/workflows/e2e.yml` is a separate job from `compliance.yml`. It runs a three-OS matrix:
 
 - triggers on pull requests, pushes to `main`, and `workflow_dispatch` (so the same commit can be
   dispatched twice for the stability check);
-- runs one Ubuntu job with a 75-minute timeout, Node 24, Corepack/Yarn 4.18.1, Rust stable and the
-  same WebKitGTK 4.1 apt set as the compliance job, plus `xvfb`;
-- caches Cargo and `src-tauri/target` with `Swatinem/rust-cache@v2`;
+- runs `ubuntu-latest`, `windows-latest` and `macos-latest`, each with a 90-minute timeout, Node 24,
+  Corepack/Yarn 4.18.1 and Rust stable; `fail-fast: false` keeps the other OS results if one fails;
+- installs the WebKitGTK 4.1 apt set plus `xvfb` only on Linux; Windows and macOS use the hosted
+  runner's desktop and preinstalled webview toolchain;
+- caches Cargo and `src-tauri/target` per OS with `Swatinem/rust-cache@v2`
+  (`shared-key: e2e-<os>`);
 - runs `yarn test:e2e:typecheck` before launching anything, so a broken harness or spec fails fast;
-- runs `xvfb-run -a -s "-screen 0 1920x1080x24" yarn test:e2e` with
-  `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `GDK_BACKEND=x11`;
-- runs `yarn test:e2e:release-posture` after the suite. It builds the release profile with
-  `cargo build --release` and scans `src-tauri/target/release/lockr[.exe]`, reusing the same
+- runs `xvfb-run -a -s "-screen 0 1920x1080x24" yarn test:e2e` on Linux with
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `GDK_BACKEND=x11`, and plain `yarn test:e2e` on
+  Windows/macOS;
+- runs `yarn test:e2e:release-posture` on every OS after the suite. It builds the release profile
+  with `cargo build --release` and scans `src-tauri/target/release/lockr[.exe]`, reusing the same
   `src-tauri/target` cache; the first run compiles the release profile (slower), later runs reuse it;
-- uploads `e2e/.artifacts` on failure with a 7-day retention;
+- uploads `e2e/.artifacts` per OS on failure with a 7-day retention;
 - adds no secrets and does not change the SBOM or audit jobs.
 
-A cold cache is roughly 12–18 minutes, dominated by compiling the Rust dependency graph and the
-debug binary. A warm cache is roughly 4–7 minutes: Cargo dependencies are reused, the workspace
-crate relinks, then the suite runs. The release scan is a second profile, so its first run pays the
-release compile once; afterwards the cached `target/release` makes it a build-and-scan step.
+A cold cache is roughly 12–18 minutes on Ubuntu and 15–25 minutes on Windows/macOS, dominated by
+compiling the Rust dependency graph and the debug binary. A warm cache is roughly 4–8 minutes on
+Ubuntu and 8–15 minutes on Windows/macOS: Cargo dependencies are reused, the workspace crate
+relinks, then the suite runs. The release scan is a second profile, so its first run pays the
+release compile once per OS; afterwards the cached `target/release` makes it a build-and-scan step.
+Windows and macOS hosted runners cost more than Ubuntu.
 
-The job is **non-blocking** for now. Opening the workflow file does not make the check required;
-branch protection is a maintainer action. Make it required only after it is green on repeated
+The jobs are **non-blocking** for now. Opening the workflow file does not make the checks required;
+branch protection is a maintainer action. Make them required only after they are green on repeated
 pull-request runs.
 
 ## Release checklist
