@@ -341,8 +341,11 @@ main {
   .vault-name {
     font-size: 1.125rem;
     font-weight: 350;
-    text-box-trim: trim-both;
-    text-box-edge: cap alphabetic;
+
+    @supports (text-box-trim: trim-both) {
+      text-box-trim: trim-both;
+      text-box-edge: cap alphabetic;
+    }
   }
 }
 
@@ -447,8 +450,11 @@ main {
   gap: 0.75rem;
   padding: 1.5rem;
   padding-right: 0rem;
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
+
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
 
   > svg {
     color: var(--color-text-muted);

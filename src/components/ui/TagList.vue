@@ -121,8 +121,10 @@ function removeTag(index: number) {
 
   font-size: 0.875rem;
 
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
 
   > svg {
     color: var(--color-text-muted);

@@ -459,8 +459,10 @@ onMounted(refreshVaults);
   transition: all 0.2s ease;
 
   > span {
-    text-box-trim: trim-both;
-    text-box-edge: cap alphabetic;
+    @supports (text-box-trim: trim-both) {
+      text-box-trim: trim-both;
+      text-box-edge: cap alphabetic;
+    }
   }
 
   &:hover {

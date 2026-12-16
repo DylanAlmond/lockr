@@ -55,6 +55,20 @@ This project is built around a strict separation of concerns to minimize the att
 
 ## Installation
 
+### Requirements
+
+| Platform | Minimum requirement |
+|---|---|
+| macOS | macOS 14 Sonoma or later (enforced by the bundle's `minimumSystemVersion`) |
+| Windows | Windows 10 22H2 or later with WebView2 (Evergreen) |
+| Linux | Ubuntu 22.04 or later / WebKitGTK 2.36+ (security-updated; requires CSS `:has()` support) |
+
+Lockr's renderer targets Safari 15.4 / Chromium 105 CSS and uses `:has()` as its hard CSS floor.
+On Linux, a boot capability gate shows a static English unsupported screen instead of starting the
+app when the WebKitGTK runtime lacks `:has()` support. See
+[docs/platform-support.md](docs/platform-support.md) for the support matrix, native E2E coverage
+and the manual oldest-platform release checklist.
+
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) (v16+)
