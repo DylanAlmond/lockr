@@ -7,6 +7,7 @@ pub mod logging;
 pub mod login_throttle;
 mod models;
 pub mod password_policy;
+pub mod search;
 pub mod session;
 pub mod user_manager;
 pub mod validation;
