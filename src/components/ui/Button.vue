@@ -220,8 +220,11 @@ const attrs = useAttrs();
 
 .button__label {
   white-space: nowrap;
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
+
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
 }
 
 /* ---------- States ---------- */

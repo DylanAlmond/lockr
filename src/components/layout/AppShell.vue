@@ -8,7 +8,7 @@ import Titlebar from './Titlebar.vue';
     <Sidebar />
 
     <div class="main-wrapper">
-      <Titlebar>
+      <Titlebar with-sidebar>
         <slot name="titlebar" />
       </Titlebar>
 

@@ -264,8 +264,10 @@ function handleNativeInvalid() {
 
   text-align: left;
 
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
 }
 
 .select-trigger--placeholder .select-trigger__label {
