@@ -40,14 +40,44 @@ fn expire_once(state: &Mutex<ManagerState>) {
     }
 }
 
+/// Resolve the application data directory used by every manager.
+///
+/// #151: the native E2E harness gives each spec its own throwaway root. Setting
+/// `APPDATA` is not enough on Windows, where Tauri resolves `app_data_dir()`
+/// from the shell's known folder rather than the environment, so a debug build
+/// honours `LOCKR_E2E_DATA_DIR` instead. Release builds compile this override
+/// out; `static:wdio-e2e-data-dir` pins it to the debug-only gate.
+#[cfg(debug_assertions)]
+fn resolve_app_data_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
+    if let Some(dir) = std::env::var_os("LOCKR_E2E_DATA_DIR").filter(|dir| !dir.is_empty()) {
+        return std::path::PathBuf::from(dir);
+    }
+
+    app.path()
+        .app_data_dir()
+        .expect("Failed to resolve app data dir")
+}
+
+#[cfg(not(debug_assertions))]
+fn resolve_app_data_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
+    app.path()
+        .app_data_dir()
+        .expect("Failed to resolve app data dir")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // #150: embedded WebDriver server, debug-only. `init()` listens only when
+    // TAURI_WEBDRIVER_PORT is set, and release builds compile this registration
+    // out, so they cannot open the port.
+    #[cfg(debug_assertions)]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+
+    builder
         .setup(|app| {
-            let app_data_dir = app
-                .path()
-                .app_data_dir()
-                .expect("Failed to resolve app data dir");
+            let app_data_dir = resolve_app_data_dir(app.handle());
 
             // Initialize both managers
             let vault_manager =

@@ -170,6 +170,29 @@ export const checks = [
   }),
 
   makeCheck({
+    id: 'static:about-version-source',
+    finding: '#154',
+    owner: '#154',
+    run() {
+      // The About modal must report the version the binary was built with.
+      // A hardcoded literal would pass a UI check while drifting from
+      // `tauri.conf.json`, so pin the API source and reject a baked-in value.
+      const path = 'src/components/ui/AboutAppModal.vue';
+      const text = readText(path);
+
+      assert(
+        /import\s*\{[^}]*\bgetVersion\b[^}]*\}\s*from\s*['"]@tauri-apps\/api\/app['"]/.test(text),
+        `${path} does not import getVersion from @tauri-apps/api/app`
+      );
+      assert(/\bgetVersion\s*\(\s*\)/.test(text), `${path} imports getVersion but never calls it`);
+      assert(
+        !/Version Beta\s+\d+\.\d+\.\d+/.test(text),
+        `${path} hardcodes a version literal; the version must come from getVersion()`
+      );
+    }
+  }),
+
+  makeCheck({
     id: 'static:source-upload-accept',
     owner: 'G3',
     run() {

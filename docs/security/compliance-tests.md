@@ -16,17 +16,23 @@ manual reason.** This document defines what each id actually runs.
 | Static (config, source, built artefact) | Plain Node scripts, no dependencies | Runs anywhere, no install step, easy to read in review |
 | Rust | `cargo test` integration tests under `src-tauri/tests/` | The existing 45 unit tests already live in-tree; integration tests get the public API |
 | Renderer | **Add vitest + `@vue/test-utils` + jsdom as devDependencies** | Component behaviour (timers, blur, clipboard) cannot be checked statically, and the alternative is permanent manual rows |
+| Native E2E | **WebdriverIO + `@wdio/tauri-service` (embedded provider), real debug build** | jsdom cannot lay out or exercise the real webview/IPC; critical journeys and webview-only behaviour need a native run. Playwright is not used ([ADR-0003](../adr/0003-native-e2e-harness.md)) |
 
-The renderer decision is the only dependency change (vitest, `@vue/test-utils`, jsdom and their
-support packages), and it is deliberate: F-10 and F-11 are behavioural, so without a DOM test
-runner they stay manual forever.
+The renderer and native E2E decisions are the dependency changes: vitest, `@vue/test-utils`, jsdom
+and their support packages for component behaviour, and the pinned WebdriverIO 9.31 train plus
+`@wdio/tauri-service` and the debug-only `tauri-plugin-wdio-webdriver` for the native layer. Both
+are deliberate: F-10 and F-11 are behavioural, and the native layer is the only automated check that
+sees the real webview, IPC and app data. Browser automation is therefore no longer deferred; the
+native harness is documented in [`../native-e2e.md`](../native-e2e.md) and its platform coverage in
+[`../platform-support.md`](../platform-support.md).
 
 Additions to `package.json`:
 
 ```json
 "scripts": {
   "test": "vitest run",
-  "test:compliance": "node scripts/compliance/run.mjs"
+  "test:compliance": "node scripts/compliance/run.mjs",
+  "test:e2e": "node scripts/e2e/run.mjs"
 }
 ```
 
@@ -80,6 +86,7 @@ the first failure, printing the row id and the observed value.
 | `static:source-zeroization` | Zero `.fill(0)`, `zeroize(`, or overwrite-then-drop patterns in `src/` |
 | `static:source-logs` | Every `console.*` call site is in the allowlist (dev fixture, error labels); none interpolates a value from a variable named `password`/`secret`/`value` |
 | `static:source-password-inputs` | `LoginView` and `RegisterView` pass `type="password"` |
+| `static:about-version-source` | `src/components/ui/AboutAppModal.vue` imports `getVersion` from `@tauri-apps/api/app`, calls it, and contains no hardcoded `Version Beta <x.y.z>` literal; the native E2E spec compares the displayed text with `tauri.conf.json` |
 | `static:source-upload-accept` | `ACCEPTED_IMAGE_TYPES` is PNG/JPEG/WebP, `MAX_UPLOAD_BYTES` is 5 MiB, `input.accept` derives from the list, and **both** upload pipelines call `assertUploadAllowed` before `readAsDataURL` |
 
 ### `bundle.mjs` (runs after `vite build`)
@@ -100,6 +107,13 @@ the first failure, printing the row id and the observed value.
 | `static:deps-inventory` | `scripts/sbom.mjs` generates a CycloneDX 1.5 SBOM from `yarn.lock` and `src-tauri/Cargo.lock`; every component has a unique purl and the root version matches the Tauri app; the output is gitignored; CI generates and uploads it and the release attaches it under the Tauri version tag |
 | `static:deps-crypto` | Lockfile resolves `argon2` and `aes-gcm` |
 | `static:command-validation` | (static half) every `#[tauri::command]` argument is a concrete type, not `serde_json::Value` |
+
+### `e2e.mjs`
+
+| Id | Assertion |
+|---|---|
+| `static:wdio-release-posture` | `tauri-plugin-wdio-webdriver` appears only under `[target.'cfg(debug_assertions)'.dependencies]`; `lib.rs` registers it only in `run()` under an adjacent `#[cfg(debug_assertions)]`; every tracked `src-tauri/capabilities/*.json` grants no `wdio:` permission; `tauri.conf.json` neither enables `withGlobalTauri` nor references the plugin. The embedded server is a backend listener, not an invoke command, so the default capability needs no `wdio:` entry and stays unchanged. |
+| `static:wdio-e2e-data-dir` | `lib.rs` reads `LOCKR_E2E_DATA_DIR` only inside a function with an adjacent `#[cfg(debug_assertions)]`, so release builds neither contain nor honour the E2E data-directory override; the release-only `resolve_app_data_dir` twin exists and does not read it. |
 
 ## 4. Rust suite
 
@@ -196,9 +210,18 @@ checks (after a `yarn build`, because the bundle checks inspect `dist/`); `yarn 
 --all` also runs the pending static checks as a diagnostic. Pending checks are printed on every
 run, so the gap is visible rather than silently skipped.
 
+The native E2E suite is a separate layer, not part of the compliance runner: `yarn test:e2e`
+builds the real debug app and runs WebdriverIO under `@wdio/tauri-service` (see
+[`../native-e2e.md`](../native-e2e.md)). It is intentionally absent from the static/Rust/renderer
+tables above. Its release posture has two halves: `static:wdio-release-posture` and
+`static:wdio-e2e-data-dir` pin the source (the plugin stays debug-only and the data-directory
+override is compiled out), and `yarn test:e2e:release-posture` builds the release profile and scans
+`src-tauri/target/release/lockr[.exe]` for the driver. The `e2e` workflow runs that scan after the
+suite, so the built release binary, not only the source, is pinned.
+
 | Layer | Active now | Pending, with the enabling group |
 |---|---|---|
-| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, `static:command-scope`, the source checks, `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:deps-audit`, `static:deps-inventory`, `static:command-validation` | — |
+| Static | `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`, `static:freeze-prototype`, `static:config-global-tauri`, `static:capabilities`, `static:capabilities-opener`, `static:command-scope`, the source checks (including `static:about-version-source`), `static:bundle-sourcemaps`, `static:sourcemap-config`, `static:bundle-secrets`, `static:bundle-dead-code`, `static:bundle-external-hosts`, `static:deps-crypto`, `static:deps-audit`, `static:deps-inventory`, `static:command-validation`, `static:wdio-release-posture`, `static:wdio-e2e-data-dir` | — |
 | Rust | `rust:secret-surface`, `rust:secret-kind`, `rust:ownership`, `rust:copy-item-secret`, `rust:clipboard-expiry`, `rust:profile-switch-lock`, `rust:session-termination`, `rust:update-allowlist`, `rust:uuid-traversal`, `rust:serde-targets`, `rust:format-version`, `rust:crypto-attrs`, `rust:no-rotation`, `rust:password-verbatim`, `rust:icon-scheme`, `rust:password-policy`, `rust:login-rate-limit`, `rust:command-bounds`, `rust:atomic-write`, `rust:error-messages`, `rust:auth-logging` | — |
 | Renderer | `renderer:masking`, `renderer:idle-lock`, `renderer:reveal-timeout`, `renderer:clipboard-expiry`, `renderer:never-hold`, `renderer:editor-draft-teardown`, `renderer:upload-rasterisation`, `renderer:icon-scheme`, `renderer:password-policy`, `renderer:login-throttle`, `renderer:input-limits` | — |
 

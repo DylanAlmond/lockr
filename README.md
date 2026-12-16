@@ -84,6 +84,24 @@ yarn tauri build
 
 _The compiled installer/binary will be located in `src-tauri/target/release/bundle/`._
 
+## Testing
+
+```bash
+yarn test                     # vitest + @vue/test-utils + jsdom
+yarn build                    # required before the bundle checks
+yarn test:compliance          # static compliance checks
+yarn test:e2e:typecheck       # type-check the native harness and specs
+yarn test:e2e                 # native WebdriverIO suite; builds the debug app
+yarn test:e2e:release-posture # build the release profile and scan it for the debug-only driver
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+The native suite drives the real debug application through WebdriverIO and Tauri's embedded
+WebDriver provider. CI runs it on Windows (WebView2), macOS (WKWebView) and Linux (WebKitGTK).
+See [docs/native-e2e.md](docs/native-e2e.md) for prerequisites, coverage and limitations, and
+[docs/platform-support.md](docs/platform-support.md) for supported targets and what remains
+manual. Playwright is not used; see [ADR-0003](docs/adr/0003-native-e2e-harness.md).
+
 ## Project Structure
 
 ```
