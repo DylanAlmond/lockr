@@ -14,7 +14,9 @@ import DeleteVaultModal from '../ui/DeleteVaultModal.vue';
 import useAppStore from '../../stores/appStore.ts';
 import AboutAppModal from '../ui/AboutAppModal.vue';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import { detectPlatform } from '../../util/platform.ts';
 
+const platform = detectPlatform();
 const route = useRoute();
 const router = useRouter();
 const { user, logout } = useUser();
@@ -101,8 +103,12 @@ onMounted(refreshVaults);
 </script>
 
 <template>
-  <header class="sidebar">
-    <div class="logo-container" data-tauri-drag-region>
+  <header class="sidebar" :data-platform="platform">
+    <div
+      class="logo-container"
+      :class="{ 'logo-container--controls-left': platform === 'macos' }"
+      data-tauri-drag-region
+    >
       <Logo />
 
       <Dropdown :list="topMenu" #trigger="{ triggerProps }">
@@ -230,6 +236,22 @@ onMounted(refreshVaults);
 
   padding: 0.75rem;
   padding-right: 0.5rem;
+}
+
+/* macOS traffic lights are pinned to the physical top-left, over the sidebar
+   header in LTR. RTL moves the sidebar to the right edge, so the reservation
+   moves to the titlebar instead. */
+.logo-container--controls-left {
+  padding-left: 4.75rem;
+}
+
+[dir='rtl'] .logo-container--controls-left {
+  padding-left: 0.75rem;
+}
+
+/* Windows/Linux controls stay top-right; in RTL the sidebar is under them. */
+[dir='rtl'] .sidebar:not([data-platform='macos']) .logo-container {
+  padding-right: 9.75rem;
 }
 
 .user-profile {

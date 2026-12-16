@@ -55,7 +55,7 @@ const router = useRouter();
   border: none;
 }
 
-.titlebar :deep(.window-button) {
+.titlebar:not([data-platform='macos']) :deep(.window-button) {
   color: var(--color-accent-hover) !important;
   background-color: transparent !important;
 }
