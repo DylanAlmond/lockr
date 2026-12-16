@@ -57,7 +57,14 @@ export const checks = [
     id: 'static:source-storage',
     owner: 'G2',
     run() {
-      const hits = matchesInSources(sources, /localStorage|sessionStorage|indexedDB/);
+      // The device-level locale choice is the only browser storage allowed in
+      // src/ (lockr.locale in src/i18n/locale.ts); access is wrapped so a
+      // disabled/throwing store degrades to detection-only.
+      const STORAGE_ALLOWLIST = new Set(['src/i18n/locale.ts']);
+      const hits = matchesInSources(
+        sources,
+        /localStorage|sessionStorage|indexedDB/
+      ).filter((hit) => !STORAGE_ALLOWLIST.has(hit.path));
       assertNoHits(hits, 'browser storage use in src/');
     }
   }),

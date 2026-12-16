@@ -1,0 +1,6 @@
+{
+  "auth.language.switch": "Change language",
+  "common.probe": "Probe: <strong>{language}</strong> ({date})",
+  "settings.language.beta": "Beta",
+  "settings.language.label": "Language"
+}

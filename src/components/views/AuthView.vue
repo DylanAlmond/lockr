@@ -5,6 +5,8 @@ import Titlebar from '../layout/Titlebar.vue';
 import { ArrowLeft } from '@lucide/vue';
 import { useRouter } from 'vue-router';
 import Button from '../ui/Button.vue';
+import LocaleSwitcher from '../ui/LocaleSwitcher.vue';
+import { authMessages, t } from '../../i18n';
 
 const router = useRouter();
 </script>
@@ -21,6 +23,11 @@ const router = useRouter();
         :icon-component="ArrowLeft"
         icon-only
         @click="router.replace('/auth')"
+      />
+      <LocaleSwitcher
+        compact
+        class="auth-language"
+        :title="t(authMessages.languageSwitch)"
       />
     </Titlebar>
 
@@ -39,6 +46,10 @@ const router = useRouter();
 .back-button {
   --button-icon-color: var(--color-bg);
   margin-right: auto;
+}
+
+.auth-language {
+  margin-inline-end: 0.5rem;
 }
 
 .wrapper {

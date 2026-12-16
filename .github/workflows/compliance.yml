@@ -38,8 +38,17 @@ jobs:
       - name: Install frontend dependencies
         run: yarn install --immutable
 
+      - name: Lint
+        run: yarn lint
+
+      - name: Check i18n catalogues
+        run: yarn i18n:check
+
       - name: Build frontend
         run: yarn build
+
+      - name: Generate pseudo-locale
+        run: yarn i18n:pseudo
 
       - name: Generate SBOM
         run: yarn sbom
