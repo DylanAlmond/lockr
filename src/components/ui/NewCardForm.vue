@@ -18,6 +18,8 @@ import ItemField from './ItemField.vue';
 import Button from './Button.vue';
 import IconUpload from './IconUpload.vue';
 import Select from './Select.vue';
+import { locale } from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 
 const { getUnlockedVaults } = useVault();
 
@@ -71,7 +73,9 @@ function secretDisplay(key: 'card_number' | 'security_code' | 'pin'): string {
   return cardSecretMask(key, true, last4) ?? '';
 }
 
-const displayInitial = computed(() => (form.value.cardholder_name || 'C')[0].toUpperCase());
+const displayInitial = computed(() =>
+  toLocaleUpperCase((form.value.cardholder_name || 'C')[0] ?? '', locale.value)
+);
 
 function cardSecrets(): SecretInput[] {
   const secrets: SecretInput[] = [];

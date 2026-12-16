@@ -5,7 +5,8 @@ import { Account, Entropy } from '../../types';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import { getIntl, locale } from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
@@ -114,8 +115,13 @@ watch(passwordInput, async (val) => {
 });
 
 const displayInitial = computed(() => {
-  return (form.value.display_name || form.value.username || '')[0]?.toUpperCase() || '?';
+  const label = form.value.display_name || form.value.username || '';
+  return label ? toLocaleUpperCase(label[0] ?? '', locale.value) : '?';
 });
+
+const lastEdited = computed(() =>
+  account.value ? formatDateTime(getIntl(), account.value.updated_at) : ''
+);
 
 // Sync local form state whenever the globally active item changes
 watch(
@@ -286,7 +292,7 @@ async function handleSave() {
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(account.updated_at)} ` }}</span>
+        <span>{{ `Last edited ${lastEdited} ` }}</span>
       </section>
     </main>
   </div>

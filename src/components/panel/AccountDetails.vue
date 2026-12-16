@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Eye, EyeOff, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import { getIntl, locale } from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import { PASSWORDSTRENGTHS, VAULT_COLORS } from '../../util/constants.ts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
@@ -27,6 +28,15 @@ const { openModal } = useModal();
 
 // Narrowed on the account kind, like the other per-kind views
 const account = computed(() => (state.activeItem?.kind === 'account' ? state.activeItem : null));
+
+const displayInitial = computed(() => {
+  const label = account.value?.display_name || account.value?.username || '';
+  return label ? toLocaleUpperCase(label[0] ?? '', locale.value) : '?';
+});
+
+const lastEdited = computed(() =>
+  account.value ? formatDateTime(getIntl(), account.value.updated_at) : ''
+);
 
 const passwordEntropy = ref<Entropy | null>(null);
 
@@ -206,7 +216,7 @@ watch(
             class="icon-image"
           />
           <span v-else class="icon-text">
-            {{ (account.display_name || account.username)[0].toUpperCase() }}
+            {{ displayInitial }}
           </span>
           <Star
             v-if="account.favourite"
@@ -276,7 +286,7 @@ watch(
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(account.updated_at)} ` }}</span>
+        <span>{{ `Last edited ${lastEdited} ` }}</span>
       </section>
     </main>
   </div>
