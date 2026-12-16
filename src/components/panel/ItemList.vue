@@ -19,6 +19,8 @@ import Select from '../ui/Select.vue';
 import { useModal } from '../../composables/useModal.ts';
 import NewItemModal from '../ui/NewItemModal.vue';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import { getIntl, locale } from '../../i18n';
+import { compareText, formatMonth, toLocaleUpperCase } from '../../util/format.ts';
 
 type Props = ItemFilter & {
   recently_accessed: boolean;
@@ -67,20 +69,11 @@ const items = ref<SafeItem[]>([]);
 const sortCategory = ref<SortCategory>('alphabetical');
 const sortAsc = ref(sortCategory.value === 'alphabetical');
 
-const monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December'
-];
+function itemInitial(item: SafeItem): string {
+  const label = itemLabel(item);
+  const first = label[0] ?? '?';
+  return toLocaleUpperCase(first, locale.value);
+}
 
 const categories = [
   { value: 'date', label: 'Date Updated' },
@@ -96,7 +89,7 @@ const filteredItems = computed(() => {
       comparison = new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime();
     }
     if (sortCategory.value === 'alphabetical') {
-      comparison = itemLabel(a).localeCompare(itemLabel(b));
+      comparison = compareText(itemLabel(a), itemLabel(b), locale.value);
     }
     return sortAsc.value ? comparison : -comparison;
   });
@@ -115,10 +108,9 @@ const groupedItems = computed<ItemGroup[]>(() => {
   for (const item of filteredItems.value) {
     let label: string;
     if (sortCategory.value === 'date') {
-      const d = new Date(item.updated_at);
-      label = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+      label = formatMonth(getIntl(), item.updated_at);
     } else {
-      label = itemLabel(item)[0].toUpperCase();
+      label = itemInitial(item);
     }
 
     if (!groups.has(label)) groups.set(label, []);
@@ -248,7 +240,7 @@ watch(
               <div class="item-icon">
                 <img v-if="safeIconUrl(item.icon)" :src="safeIconUrl(item.icon) ?? undefined" alt="Item icon" class="icon-image" />
                 <span v-else class="icon-text">
-                  {{ itemLabel(item)[0].toUpperCase() }}
+                  {{ itemInitial(item) }}
                 </span>
                 <Star
                   v-if="item.favourite"

@@ -14,6 +14,8 @@ import {
 } from '../../util/limits.ts';
 import Select from './Select.vue';
 import IconUpload from './IconUpload.vue';
+import { locale } from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 
 const { getPasswordStrength, getUnlockedVaults } = useVault();
 
@@ -47,7 +49,8 @@ function secretType(key: string): 'text' | 'password' {
 }
 
 const displayInitial = computed(() => {
-  return (form.value.displayName || form.value.username || '')[0]?.toUpperCase() || '?';
+  const label = form.value.displayName || form.value.username || '';
+  return label ? toLocaleUpperCase(label[0] ?? '', locale.value) : '?';
 });
 
 const emit = defineEmits<{

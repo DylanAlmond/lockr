@@ -15,6 +15,8 @@ import useAppStore from '../../stores/appStore.ts';
 import AboutAppModal from '../ui/AboutAppModal.vue';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { detectPlatform } from '../../util/platform.ts';
+import { locale } from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 
 const platform = detectPlatform();
 const route = useRoute();
@@ -25,6 +27,11 @@ const { openModal } = useModal();
 const { state } = useAppStore();
 
 const vaults = ref<Vault[]>([]);
+
+function userInitial(name?: string | null): string {
+  const label = name || 'No User';
+  return toLocaleUpperCase(label[0] ?? '', locale.value);
+}
 
 const navItems = [
   { icon: KeyRound, title: 'All Items', filter: undefined },
@@ -127,7 +134,7 @@ onMounted(refreshVaults);
       <div class="user-info">
         <div class="user-icon">
           <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
-          <span v-else class="icon-text"> {{ (user?.name || 'No User ')[0] }} </span>
+          <span v-else class="icon-text"> {{ userInitial(user?.name) }} </span>
         </div>
         <span class="user-name">{{ user?.name || 'No User' }}</span>
       </div>

@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import { getIntl, locale } from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
@@ -23,7 +24,13 @@ const note = computed(() =>
 
 const displayLabel = computed(() => note.value?.display_name || note.value?.title || 'Untitled');
 
-const displayInitial = computed(() => displayLabel.value[0].toUpperCase());
+const displayInitial = computed(() =>
+  toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
+);
+
+const lastEdited = computed(() =>
+  note.value ? formatDateTime(getIntl(), note.value.updated_at) : ''
+);
 
 const form = ref<{
   icon: string | null;
@@ -142,7 +149,7 @@ async function handleSave() {
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(note.updated_at)} ` }}</span>
+        <span>{{ `Last edited ${lastEdited} ` }}</span>
       </section>
     </main>
   </div>

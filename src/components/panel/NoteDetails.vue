@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import { getIntl, locale } from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import { VAULT_COLORS } from '../../util/constants.ts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
 import AlertModal from '../ui/AlertModal.vue';
@@ -30,7 +31,13 @@ const note = computed(() =>
 
 const displayLabel = computed(() => note.value?.display_name || note.value?.title || 'Untitled');
 
-const displayInitial = computed(() => displayLabel.value[0].toUpperCase());
+const displayInitial = computed(() =>
+  toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
+);
+
+const lastEdited = computed(() =>
+  note.value ? formatDateTime(getIntl(), note.value.updated_at) : ''
+);
 
 async function toggleFavourite() {
   if (!note.value) return;
@@ -195,7 +202,7 @@ watch(
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(note.updated_at)} ` }}</span>
+        <span>{{ `Last edited ${lastEdited} ` }}</span>
       </section>
     </main>
   </div>
