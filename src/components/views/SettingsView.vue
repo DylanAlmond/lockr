@@ -12,6 +12,17 @@ import { useModal } from '../../composables/useModal.ts';
 import { useUser } from '../../composables/useUser.ts';
 import { VAULT_COLORS } from '../../util/constants.ts';
 import { MAX_PROFILE_NAME_LENGTH } from '../../util/limits.ts';
+import LocaleSwitcher from '../ui/LocaleSwitcher.vue';
+import {
+  IntlText,
+  commonMessages,
+  getIntl,
+  locale,
+  localeDisplayName,
+  settingsMessages as messages,
+  t
+} from '../../i18n';
+import { formatDateTime } from '../../util/format.ts';
 
 const router = useRouter();
 const { user, isLoading, updateProfile, deleteUser } = useUser();
@@ -24,6 +35,12 @@ const form = ref<{ name: string; color: string; icon: string | null }>({
 });
 
 const displayInitial = computed(() => (form.value.name || 'U')[0]?.toUpperCase() || '?');
+
+const probeDate = new Date();
+const probeValues = computed(() => ({
+  language: localeDisplayName(locale.value),
+  date: formatDateTime(getIntl(), probeDate)
+}));
 
 const hasChanges = computed(() => {
   if (!user.value) return false;
@@ -122,6 +139,14 @@ watch(
               </Button>
             </div>
           </form>
+        </section>
+
+        <section class="settings-section">
+          <h2>{{ t(messages.languageLabel) }}</h2>
+          <LocaleSwitcher />
+          <p class="section-hint language-probe">
+            <IntlText :message="commonMessages.probe" :values="probeValues" />
+          </p>
         </section>
 
         <section class="settings-section">
