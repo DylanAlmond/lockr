@@ -12,6 +12,7 @@ use crate::crypto::{
     decrypt_with_key, derive_master_key, encrypt_with_key, generate_salt, MasterKey, SALT_LEN,
 };
 use crate::icon::{icon_for_write, sanitize_icon};
+use crate::search;
 use crate::validation;
 use crate::{
     ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemSecrets,
@@ -762,7 +763,14 @@ impl VaultManager {
             self.unlocked_vaults.values().map(|uv| &uv.vault).collect()
         };
 
-        let query = filter.search_query.map(|q| q.to_lowercase());
+        // Fold the trimmed query once per request; an empty fold (whitespace,
+        // marks or format characters only) means no free-text filter. Fields
+        // are folded at query time per item/field, with no cache or logging.
+        let folded_query = filter
+            .search_query
+            .as_deref()
+            .map(|query| search::fold_for_search(query.trim()))
+            .filter(|query| !query.is_empty());
 
         for vault in vaults_to_scan {
             for item in &vault.items {
@@ -783,10 +791,8 @@ impl VaultManager {
                     }
                 }
 
-                if let Some(ref q) = query {
-                    let matches_search =
-                        item.search_text().iter().any(|text| text.contains(q));
-                    if !matches_search {
+                if let Some(ref query) = folded_query {
+                    if !search::matches_query(item.search_fields(), query) {
                         continue;
                     }
                 }
@@ -2390,6 +2396,555 @@ mod tests {
         assert_eq!(search("recipe").len(), 1, "the title must still match");
         // ...and a query matching neither fields nor tags still finds nothing.
         assert!(search("unrelated-tag").is_empty());
+    }
+
+    #[test]
+    fn test_search_matches_international_text_case_accent_and_script_insensitively() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let account = manager
+            .add_item(
+                vault.id,
+                Some("Café Œuvre".to_string()),
+                None,
+                crate::NewItemData::Account(crate::AccountData {
+                    username: "octocat".to_string(),
+                    email: Some("octo@example.com".to_string()),
+                }),
+                Some(vec![crate::SecretInput::new(
+                    SECRET_FIELD_PASSWORD,
+                    "pw".to_string(),
+                )]),
+            )
+            .unwrap();
+        let account_id = match &account {
+            SafeItem::Account(view) => view.id,
+            _ => unreachable!(),
+        };
+        manager
+            .update_item(
+                vault.id,
+                account_id,
+                None,
+                None,
+                None,
+                Some(vec!["Groß-Tag".to_string()]),
+                None,
+                None,
+            )
+            .unwrap();
+
+        let note = add_test_note(
+            &mut manager,
+            vault.id,
+            "Йога",
+            "ひらがな ١٢٣ مرحبا\u{200F} Ægir",
+        );
+        let note_id = match &note {
+            SafeItem::Note(view) => view.id,
+            _ => unreachable!(),
+        };
+
+        let card = manager
+            .add_item(
+                vault.id,
+                Some("Travel card".to_string()),
+                None,
+                crate::NewItemData::Card(crate::CardData {
+                    cardholder_name: "İstanbul Kullanıcı".to_string(),
+                    expiry_month: 11,
+                    expiry_year: 2030,
+                    brand: Some("Visa".to_string()),
+                }),
+                None,
+            )
+            .unwrap();
+        let card_id = match &card {
+            SafeItem::Card(view) => view.id,
+            _ => unreachable!(),
+        };
+
+        let identity = manager
+            .add_item(
+                vault.id,
+                Some("Me".to_string()),
+                None,
+                crate::NewItemData::Identity(crate::IdentityData {
+                    full_name: "أحمد".to_string(),
+                    email: Some("ahmed@example.com".to_string()),
+                    phone: Some("۴۵۶".to_string()),
+                    address_line1: Some("Straße 1".to_string()),
+                    address_line2: Some("Wohnung œ".to_string()),
+                    city: Some("Zürich".to_string()),
+                    postal_code: Some("٧٨٩".to_string()),
+                    country: Some("Österreich".to_string()),
+                }),
+                None,
+            )
+            .unwrap();
+        let identity_id = match &identity {
+            SafeItem::Identity(view) => view.id,
+            _ => unreachable!(),
+        };
+
+        let search = |query: &str| {
+            manager
+                .get_all_items(ItemFilter {
+                    vault_id: Some(vault.id),
+                    search_query: Some(query.to_string()),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+        let only_id = |query: &str| {
+            let items = search(query);
+            assert_eq!(items.len(), 1, "query {query:?} matched {items:?}");
+            match &items[0] {
+                SafeItem::Account(view) => view.id,
+                SafeItem::Note(view) => view.id,
+                SafeItem::Card(view) => view.id,
+                SafeItem::Identity(view) => view.id,
+            }
+        };
+
+        for query in [
+            "cafe",
+            "cafe\u{0301}",
+            "  CAFÉ  ",
+            "oeuvre",
+            "gross-tag",
+            "octocat",
+            "octo@example.com",
+        ] {
+            assert_eq!(only_id(query), account_id, "account query {query:?}");
+        }
+
+        for query in [
+            "иога",
+            "ヒラカナ",
+            "ひらがな",
+            "123",
+            "مرحبا",
+            "\u{200F}مرحبا",
+            "aegir",
+        ] {
+            assert_eq!(only_id(query), note_id, "note query {query:?}");
+        }
+
+        for query in ["istanbul", "ıstanbul", "İSTANBUL", "visa"] {
+            assert_eq!(only_id(query), card_id, "card query {query:?}");
+        }
+
+        for query in [
+            "احمد",
+            "ahmed@example.com",
+            "456",
+            "789",
+            "strasse 1",
+            "wohnung oe",
+            "zurich",
+            "osterreich",
+        ] {
+            assert_eq!(only_id(query), identity_id, "identity query {query:?}");
+        }
+
+        assert!(search("does-not-exist").is_empty());
+    }
+
+    #[test]
+    fn test_search_empty_whitespace_and_marks_only_queries_are_no_filter() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        add_test_account_item(&mut manager, vault.id, "octocat", "pw");
+        add_test_note(&mut manager, vault.id, "Recipe", "Pasta carbonara");
+
+        let queries: [Option<&str>; 6] = [
+            None,
+            Some(""),
+            Some("   "),
+            Some("\u{0301}\u{0308}"),
+            Some("\u{200F}\u{200D}\u{FEFF}"),
+            Some(" \u{200F} "),
+        ];
+        for query in queries {
+            let items = manager
+                .get_all_items(ItemFilter {
+                    vault_id: Some(vault.id),
+                    search_query: query.map(str::to_string),
+                    ..Default::default()
+                })
+                .unwrap();
+            assert_eq!(items.len(), 2, "query {query:?} must not filter items");
+        }
+    }
+
+    #[test]
+    fn test_free_text_search_folds_tags_but_tag_chip_filter_stays_exact() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let note = add_test_note(&mut manager, vault.id, "Recipe", "Pasta carbonara");
+        let note_id = match &note {
+            SafeItem::Note(view) => view.id,
+            _ => unreachable!(),
+        };
+        manager
+            .update_item(
+                vault.id,
+                note_id,
+                None,
+                None,
+                None,
+                Some(vec!["Café".to_string(), "E2E-Tag".to_string()]),
+                None,
+                None,
+            )
+            .unwrap();
+
+        let run = |tags: Option<Vec<&str>>, query: Option<&str>| {
+            manager
+                .get_all_items(ItemFilter {
+                    vault_id: Some(vault.id),
+                    tags: tags.map(|tags| tags.into_iter().map(str::to_string).collect()),
+                    search_query: query.map(str::to_string),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+
+        assert_eq!(run(None, Some("cafe")).len(), 1);
+        assert_eq!(run(None, Some("CAFÉ")).len(), 1);
+        assert_eq!(run(None, Some("e2e-tag")).len(), 1);
+
+        // Chip filtering is exact: case and folding are not applied.
+        assert_eq!(run(Some(vec!["Café"]), None).len(), 1);
+        assert!(run(Some(vec!["cafe"]), None).is_empty());
+        assert_eq!(run(Some(vec!["E2E-Tag"]), None).len(), 1);
+        assert!(run(Some(vec!["e2e-tag"]), None).is_empty());
+
+        // Free-text and chip filters combine.
+        assert!(run(Some(vec!["missing"]), Some("cafe")).is_empty());
+        assert_eq!(run(Some(vec!["Café"]), Some("cafe")).len(), 1);
+    }
+
+    #[test]
+    fn test_search_never_matches_secrets_icons_ids_or_vault_names() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault(
+                "VaultNameToken".to_string(),
+                "#6240BF".to_string(),
+                MASTER_PW,
+                &KEY,
+            )
+            .unwrap();
+
+        let account = manager
+            .add_item(
+                vault.id,
+                Some("Safe Login".to_string()),
+                Some("/icons/github.png".to_string()),
+                crate::NewItemData::Account(crate::AccountData {
+                    username: "octocat".to_string(),
+                    email: Some("safe@example.com".to_string()),
+                }),
+                Some(vec![crate::SecretInput::new(
+                    SECRET_FIELD_PASSWORD,
+                    "TopSecretPassword123".to_string(),
+                )]),
+            )
+            .unwrap();
+        let account_id = match &account {
+            SafeItem::Account(view) => view.id,
+            _ => unreachable!(),
+        };
+
+        let card = manager
+            .add_item(
+                vault.id,
+                Some("Travel card".to_string()),
+                None,
+                crate::NewItemData::Card(crate::CardData {
+                    cardholder_name: "Card Holder".to_string(),
+                    expiry_month: 11,
+                    expiry_year: 2030,
+                    brand: Some("Visa".to_string()),
+                }),
+                Some(vec![
+                    crate::SecretInput::new(
+                        crate::SECRET_FIELD_CARD_NUMBER,
+                        "4111 1111 1111 1234".to_string(),
+                    ),
+                    crate::SecretInput::new(
+                        crate::SECRET_FIELD_SECURITY_CODE,
+                        "789".to_string(),
+                    ),
+                    crate::SecretInput::new(SECRET_FIELD_PIN, "4321".to_string()),
+                ]),
+            )
+            .unwrap();
+
+        let search = |query: &str| {
+            manager
+                .get_all_items(ItemFilter {
+                    vault_id: Some(vault.id),
+                    search_query: Some(query.to_string()),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+
+        // The search path is active for ordinary metadata.
+        assert_eq!(search("octocat").len(), 1);
+        assert_eq!(search("card holder").len(), 1);
+
+        let account_id = account_id.to_string();
+        let vault_id = vault.id.to_string();
+        for query in [
+            "TopSecretPassword123",
+            "4111 1111 1111 1234",
+            "4111",
+            "security_code",
+            "789",
+            "4321",
+            "github",
+            "VaultNameToken",
+            account_id.as_str(),
+            vault_id.as_str(),
+        ] {
+            assert!(
+                search(query).is_empty(),
+                "query {query:?} matched a non-searchable value"
+            );
+        }
+        let _ = card;
+    }
+
+    #[test]
+    fn test_search_spans_unlocked_vaults_and_respects_other_filters() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault_a = manager
+            .create_vault("A".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+        let vault_b = manager
+            .create_vault("B".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let note_a = add_test_note(&mut manager, vault_a.id, "SharedTerm Alpha", "body");
+        let note_a_id = match &note_a {
+            SafeItem::Note(view) => view.id,
+            _ => unreachable!(),
+        };
+        manager
+            .update_item(
+                vault_a.id,
+                note_a_id,
+                None,
+                None,
+                Some(true),
+                Some(vec!["alpha".to_string()]),
+                None,
+                None,
+            )
+            .unwrap();
+
+        let note_b = add_test_note(&mut manager, vault_b.id, "SharedTerm Beta", "body");
+        let note_b_id = match &note_b {
+            SafeItem::Note(view) => view.id,
+            _ => unreachable!(),
+        };
+        manager
+            .update_item(
+                vault_b.id,
+                note_b_id,
+                None,
+                None,
+                None,
+                Some(vec!["beta".to_string()]),
+                None,
+                None,
+            )
+            .unwrap();
+
+        let search = |vault_id: Option<VaultId>,
+                      favourite_only: Option<bool>,
+                      tags: Option<Vec<&str>>,
+                      query: Option<&str>| {
+            manager
+                .get_all_items(ItemFilter {
+                    vault_id,
+                    favourite_only,
+                    tags: tags.map(|tags| tags.into_iter().map(str::to_string).collect()),
+                    search_query: query.map(str::to_string),
+                })
+                .unwrap()
+        };
+
+        // No vault filter scans every unlocked vault.
+        assert_eq!(search(None, None, None, Some("sharedterm")).len(), 2);
+        assert_eq!(
+            search(Some(vault_a.id), None, None, Some("sharedterm")).len(),
+            1
+        );
+        assert_eq!(
+            search(None, Some(true), None, Some("sharedterm")).len(),
+            1
+        );
+        assert_eq!(
+            search(None, None, Some(vec!["beta"]), Some("sharedterm")).len(),
+            1
+        );
+        assert_eq!(
+            search(
+                None,
+                Some(true),
+                Some(vec!["alpha"]),
+                Some("sharedterm")
+            )
+            .len(),
+            1
+        );
+        assert!(search(
+            Some(vault_b.id),
+            None,
+            Some(vec!["alpha"]),
+            Some("sharedterm")
+        )
+        .is_empty());
+
+        // An empty folded query is still subject to the other filters.
+        assert_eq!(
+            search(Some(vault_a.id), Some(true), Some(vec!["alpha"]), Some("  ")).len(),
+            1
+        );
+        assert!(search(None, Some(true), Some(vec!["beta"]), Some(" \u{200F} ")).is_empty());
+    }
+
+    #[test]
+    fn test_search_stays_within_performance_budget() {
+        use std::time::Instant;
+
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Perf".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+        let now = Utc::now();
+
+        let make_note = |i: usize, body: String| VaultItem {
+            id: Uuid::new_v4(),
+            vault_id: vault.id,
+            display_name: Some(format!("Notebook {i}")),
+            favourite: false,
+            tags: vec!["kitchen".to_string()],
+            icon: None,
+            color: String::new(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Note(crate::NoteData {
+                title: Some(format!("Recipe {i}")),
+                body,
+            }),
+        };
+
+        let make_typical_items = |count: usize| -> Vec<VaultItem> {
+            (0..count)
+                .map(|i| {
+                    make_note(
+                        i,
+                        "Pasta carbonara for two, with parmesan and black pepper.".to_string(),
+                    )
+                })
+                .collect()
+        };
+
+        // Worst case: a non-matching query folds every searchable field.
+        let measure_median_ms = |manager: &mut VaultManager| -> f64 {
+            let filter = || ItemFilter {
+                vault_id: Some(vault.id),
+                search_query: Some("zzzz-not-present".to_string()),
+                ..Default::default()
+            };
+            // Warm-up so the measurement is not the first call.
+            let _ = manager.get_all_items(filter()).unwrap();
+            let mut times = Vec::new();
+            for _ in 0..3 {
+                let start = Instant::now();
+                let items = manager.get_all_items(filter()).unwrap();
+                assert!(items.is_empty());
+                times.push(start.elapsed().as_secs_f64() * 1000.0);
+            }
+            times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            times[1]
+        };
+
+        // Debug builds are unoptimized; still catch order-of-magnitude
+        // regressions while the optimized build enforces the documented
+        // budgets (10 ms for 1k typical items, 50 ms for 10k items).
+        let budget_scale = if cfg!(debug_assertions) { 20.0 } else { 1.0 };
+
+        manager.unlocked_vaults.get_mut(&vault.id).unwrap().vault.items =
+            make_typical_items(1_000);
+        let typical_ms = measure_median_ms(&mut manager);
+        assert!(
+            typical_ms < 10.0 * budget_scale,
+            "1,000-item search took {typical_ms:.2} ms (budget 10 ms)"
+        );
+
+        // A 10,000-item vault with long note bodies, including the maximum
+        // 100,000-character note body in both ASCII and multilingual text.
+        let mut items = make_typical_items(9_994);
+        let long_ascii: String = "lorem ipsum dolor sit amet consectetur adipiscing elit "
+            .chars()
+            .cycle()
+            .take(100_000)
+            .collect();
+        let long_multilingual: String = "café naïve Straße ".chars().cycle().take(100_000).collect();
+        for i in 0..5 {
+            items.push(make_note(10_000 + i, long_ascii.clone()));
+        }
+        items.push(make_note(10_005, long_multilingual));
+        assert_eq!(items.len(), 10_000);
+        manager.unlocked_vaults.get_mut(&vault.id).unwrap().vault.items = items;
+        let large_ms = measure_median_ms(&mut manager);
+        assert!(
+            large_ms < 50.0 * budget_scale,
+            "10,000-item search with long notes took {large_ms:.2} ms (budget 50 ms)"
+        );
+    }
+
+    #[test]
+    fn test_search_finds_text_deep_inside_a_long_note_body() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir.clone()).unwrap();
+        let vault = manager
+            .create_vault("Test".to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+            .unwrap();
+
+        let body = format!("{} Café Needle at the end", "filler ".repeat(5_000));
+        add_test_note(&mut manager, vault.id, "Long note", &body);
+
+        let matches = manager
+            .get_all_items(ItemFilter {
+                vault_id: Some(vault.id),
+                search_query: Some("cafe\u{0301} needle".to_string()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(matches.len(), 1);
     }
 
     // ============ Card items (per-field secrets) ============
