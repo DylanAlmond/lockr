@@ -3418,6 +3418,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"baseline-browser-mapping@npm:^2.11.37":
+  version: 2.11.44
+  resolution: "baseline-browser-mapping@npm:2.11.44"
+  bin:
+    baseline-browser-mapping: dist/cli.cjs
+  checksum: 10c0/7dbbcc320456277c27212645bad35913271d06346de6aa79ae245c900db992feb7935814d922c1ddb24dfca0756187a27ec15306b7fff58d625da1877e85937d
+  languageName: node
+  linkType: hard
+
 "basic-ftp@npm:^5.0.2":
   version: 5.3.1
   resolution: "basic-ftp@npm:5.3.1"
@@ -3517,6 +3526,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"browserslist@npm:^4.29.6":
+  version: 4.29.6
+  resolution: "browserslist@npm:4.29.6"
+  dependencies:
+    baseline-browser-mapping: "npm:^2.11.37"
+    caniuse-lite: "npm:^1.0.30001826"
+    electron-to-chromium: "npm:^1.5.486"
+    node-releases: "npm:^2.0.64"
+    update-browserslist-db: "npm:^1.4.0"
+  bin:
+    browserslist: cli.js
+  checksum: 10c0/ee0469b488aa66af1b97bb1042eadcca06f6c4823358a9eb3da8dd567b28aeccf3e5c8e58ebbf0cbada2af98df5f60b37d82ca555a1529216ba94aa8518133ec
+  languageName: node
+  linkType: hard
+
 "buffer-crc32@npm:^1.0.0":
   version: 1.0.0
   resolution: "buffer-crc32@npm:1.0.0"
@@ -3590,6 +3614,13 @@ __metadata:
   version: 6.3.0
   resolution: "camelcase@npm:6.3.0"
   checksum: 10c0/0d701658219bd3116d12da3eab31acddb3f9440790c0792e0d398f0a520a6a4058018e546862b6fba89d7ae990efaeb97da71e1913e9ebf5a8b5621a3d55c710
+  languageName: node
+  linkType: hard
+
+"caniuse-lite@npm:^1.0.30001826":
+  version: 1.0.30001834
+  resolution: "caniuse-lite@npm:1.0.30001834"
+  checksum: 10c0/d31cec9464c46efc25b070143b1436cc842a6b80e2f6e5785177b911d007f42d847df07c2015e3019432c61ad6429e965a79a1c078740b7044df90bf76d52cbb
   languageName: node
   linkType: hard
 
@@ -4242,6 +4273,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"electron-to-chromium@npm:^1.5.486":
+  version: 1.5.510
+  resolution: "electron-to-chromium@npm:1.5.510"
+  checksum: 10c0/d1f0991a6d613d20223c4d28b29fbf76bd66ac2d01e30afec48d8a665f4007bb41e7fef6d1371498ee481eb0f0d0920634191e9acb014c50931e03afc44b1e68
+  languageName: node
+  linkType: hard
+
 "emoji-regex@npm:^8.0.0":
   version: 8.0.0
   resolution: "emoji-regex@npm:8.0.0"
@@ -4527,7 +4565,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"escalade@npm:^3.1.1":
+"escalade@npm:^3.1.1, escalade@npm:^3.2.0":
   version: 3.2.0
   resolution: "escalade@npm:3.2.0"
   checksum: 10c0/ced4dd3a78e15897ed3be74e635110bbf3b08877b0a41be50dcb325ee0e0b5f65fc2d50e9845194d7c4633f327e2e1c6cce00a71b617c5673df0374201d67f65
@@ -6074,10 +6112,12 @@ __metadata:
     "@wdio/mocha-framework": "npm:9.31.9"
     "@wdio/spec-reporter": "npm:9.31.2"
     "@wdio/tauri-service": "npm:1.5.1"
+    browserslist: "npm:^4.29.6"
     eslint: "npm:^10.16.0"
     eslint-plugin-formatjs: "npm:^8.5.0"
     intl-messageformat: "npm:12.2.1"
     jsdom: "npm:^27"
+    lightningcss: "npm:^1.33.0"
     tsx: "npm:^4.23.16"
     typescript: "npm:~5.6.2"
     vite: "npm:^6.4.6"
@@ -6429,6 +6469,13 @@ __metadata:
   bin:
     node-gyp: bin/node-gyp.js
   checksum: 10c0/e7525c427db2d16aa368b8947187de83083d2a8dda23e3e096a71c22ae637ac5bb8ed7cf6c871f1b9118cd2729dbfee4ff3a4245e2b79226900227b15831b492
+  languageName: node
+  linkType: hard
+
+"node-releases@npm:^2.0.64":
+  version: 2.0.69
+  resolution: "node-releases@npm:2.0.69"
+  checksum: 10c0/1350ab5d7dc1be4e7e62b3c279e532ca0e94c8c40381df6377e5c9a01a75b94f54f537774d03b763116f102f77c9c3a83839fb995ab9b1300e2ed8e4cf6e721a
   languageName: node
   linkType: hard
 
@@ -8138,6 +8185,20 @@ __metadata:
     webpack:
       optional: true
   checksum: 10c0/86ee7c7fde40ffa8260ddeba5da51800e35c6cdd41ee8a556ec3827357b5d2ee13dcbe4ea6820451bc6c2b05b35165f96c7bf20662114af5ed52183a74886404
+  languageName: node
+  linkType: hard
+
+"update-browserslist-db@npm:^1.4.0":
+  version: 1.4.0
+  resolution: "update-browserslist-db@npm:1.4.0"
+  dependencies:
+    escalade: "npm:^3.2.0"
+    picocolors: "npm:^1.1.1"
+  peerDependencies:
+    browserslist: ">= 4.21.0"
+  bin:
+    update-browserslist-db: cli.js
+  checksum: 10c0/9ae7bb9d6c830e338e9a5b8e7d197e909467b8906df0cfcfe573da10fc96e4d5756260c3597efb00f7b5f515de5a613051b77b0dc8688d80e4c1b5c6b7ad4595
   languageName: node
   linkType: hard
 

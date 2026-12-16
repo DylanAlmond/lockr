@@ -157,7 +157,9 @@ function togglePassword() {
   font-weight: 300;
   line-height: 1;
 
-  text-box-trim: trim-both;
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+  }
 
   /* color: var(--color-text-tertiary); */
 }
