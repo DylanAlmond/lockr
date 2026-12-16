@@ -1,4 +1,4 @@
-# ADR-0003: Structured error codes over IPC
+# ADR-0005: Structured error codes over IPC
 
 - **Status:** Proposed
 - **Date:** 2026-12-06

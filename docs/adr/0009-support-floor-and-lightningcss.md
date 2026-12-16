@@ -1,4 +1,4 @@
-# ADR-0007: Support floor and Lightning CSS transpilation
+# ADR-0009: Support floor and Lightning CSS transpilation
 
 - **Status:** Proposed
 - **Date:** 2026-12-06
@@ -20,7 +20,7 @@ The choice is between declaring a modern native floor and transpiling to a lower
 - Add `height: 100vh` before each `100dvh` (dvh is Safari 15.5).
 - Guard `text-box-trim` with `@supports`; `corner-shape` is already guarded.
 - Do not use `:dir()`.
-- Enforce and verify: macOS installer setting; a Linux pre-mount capability gate for `:has()` with a static English unsupported screen; `docs/platform-support.md` and a README requirements table; a manual oldest-platform release checklist.
+- Enforce and verify: macOS installer setting; a Linux pre-mount capability gate for `:has()` with a static English unsupported screen; update the existing `docs/platform-support.md` and add a README requirements table; a manual oldest-platform release checklist.
 - Release builds stay on `ubuntu-22.04`.
 
 ## Consequences

@@ -1,4 +1,4 @@
-# ADR-0004: ICU4X folding for search
+# ADR-0006: ICU4X folding for search
 
 - **Status:** Proposed
 - **Date:** 2026-12-06

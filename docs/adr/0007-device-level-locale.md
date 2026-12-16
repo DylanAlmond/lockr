@@ -1,4 +1,4 @@
-# ADR-0005: Device-level locale with live switching
+# ADR-0007: Device-level locale with live switching
 
 - **Status:** Proposed
 - **Date:** 2026-12-06

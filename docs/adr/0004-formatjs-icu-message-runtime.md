@@ -1,4 +1,4 @@
-# ADR-0002: FormatJS with ICU MessageFormat
+# ADR-0004: FormatJS with ICU MessageFormat
 
 - **Status:** Proposed
 - **Date:** 2026-12-06

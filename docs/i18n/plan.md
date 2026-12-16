@@ -22,7 +22,7 @@ Each section states the decision and the implementation shape. Section 13 slices
 | Search integration | [#131](https://github.com/DylanAlmond/lockr/issues/131) |
 | String inventory | [#132](https://github.com/DylanAlmond/lockr/issues/132) |
 | Support floor | [#134](https://github.com/DylanAlmond/lockr/issues/134) |
-| Deferred Playwright QA | [#136](https://github.com/DylanAlmond/lockr/issues/136) |
+| Deferred visual regression | [#136](https://github.com/DylanAlmond/lockr/issues/136) |
 
 Use `GLOSSARY.md` vocabulary throughout: **vault**, **item**, **item kind**, **field key**, **secret field**, **safe view**.
 
@@ -47,7 +47,7 @@ Full internationalisation of the renderer and its boundary with the Rust core:
 - Translating the installer, native menus, clipboard UI, file dialogs, README or website.
 - Fuzzy, typo-tolerant, semantic or highlighted search.
 - CJK locale catalogues; CJK user content still renders through system font fallback.
-- Automated browser visual regression; deferred to [#136](https://github.com/DylanAlmond/lockr/issues/136).
+- Automated browser visual regression; deferred to [#136](https://github.com/DylanAlmond/lockr/issues/136), which extends the existing native WebdriverIO harness with `@wdio/visual-service` rather than adding Playwright.
 - Security-audit remediation sequencing; the security map reconciles after this lands.
 
 ## 2. Architecture at a glance
@@ -107,7 +107,7 @@ Invariants:
 | `eslint-plugin-formatjs` | 8.5.0 | ICU validation and authoring rules |
 | `lightningcss` + `browserslist` | current | CSS flattening/targeting via Vite |
 
-ESLint 10 requires Node 20.19+/22.13+/24+. Local Node is 24.19; CI uses `lts/*`.
+ESLint 10 requires Node 20.19+/22.13+/24+. Local Node is 24.19; CI pins Node 24.
 
 ### Rust
 
@@ -149,10 +149,11 @@ docs/
   i18n/plan.md            # this plan
   i18n/README.md          # contributor/review workflow
   i18n/translation-glossary.md
-  platform-support.md
-  adr/0002..0007-*.md
+  platform-support.md     # existing; add the i18n support notes
+  adr/0004..0009-*.md
 .github/
-  workflows/ci.yml
+  workflows/compliance.yml  # existing; i18n checks added here
+  workflows/e2e.yml         # existing native E2E matrix; unchanged
   ISSUE_TEMPLATE/i18n-locale.yml
 src-tauri/src/
   search.rs               # fold + substring match
@@ -161,7 +162,7 @@ src-tauri/src/
 
 ## 5. Error contract
 
-Decision: [#126](https://github.com/DylanAlmond/lockr/issues/126). ADR-0003.
+Decision: [#126](https://github.com/DylanAlmond/lockr/issues/126). ADR-0005.
 
 ### Wire format
 
@@ -245,7 +246,7 @@ image.context_unavailable
 
 ## 6. Catalogue and messages
 
-Decision: [#127](https://github.com/DylanAlmond/lockr/issues/127). ADR-0002.
+Decision: [#127](https://github.com/DylanAlmond/lockr/issues/127). ADR-0004.
 
 ### Source of truth
 
@@ -352,7 +353,7 @@ JSON format: flat object, sorted by ID, two-space indent, one line per message.
 
 ## 7. Locale, detection and formatting
 
-Decision: [#128](https://github.com/DylanAlmond/lockr/issues/128). ADR-0005.
+Decision: [#128](https://github.com/DylanAlmond/lockr/issues/128). ADR-0007.
 
 ### Registry
 
@@ -411,7 +412,7 @@ export const LOCALES: readonly LocaleEntry[] = [
 
 ## 8. RTL, bidi, icons and fonts
 
-Decision: [#130](https://github.com/DylanAlmond/lockr/issues/130). ADR-0006.
+Decision: [#130](https://github.com/DylanAlmond/lockr/issues/130). ADR-0008.
 
 ### Direction and authoring
 
@@ -485,7 +486,7 @@ No bundled fonts. No `letter-spacing`/`text-transform` exists; verify Arabic lin
 
 ## 9. Search
 
-Decision: [#131](https://github.com/DylanAlmond/lockr/issues/131). ADR-0004.
+Decision: [#131](https://github.com/DylanAlmond/lockr/issues/131). ADR-0006.
 
 ### Pipeline
 
@@ -522,7 +523,7 @@ Tag chip filtering stays exact; free-text search includes folded tags.
 
 ## 10. Support floor and build
 
-Decision: [#134](https://github.com/DylanAlmond/lockr/issues/134). ADR-0007.
+Decision: [#134](https://github.com/DylanAlmond/lockr/issues/134). ADR-0009.
 
 | Platform | Minimum |
 | --- | --- |
@@ -543,18 +544,20 @@ Enforcement:
 
 - macOS installer config.
 - Linux boot capability gate for `CSS.supports('selector(:has(*))')`, static English unsupported screen, stop before Vue mount.
-- `docs/platform-support.md` + README requirements table.
+- Update the existing `docs/platform-support.md` (add the Linux `:has()` gate and any i18n additions) and add a README requirements table; keep its existing Native E2E column intact.
 - Manual oldest-platform release checklist (macOS 14, Windows 10 22H2, Ubuntu 22.04 updated): unlock, login, dates, Arabic RTL, search, long strings, sidebar, modals.
 
 ## 11. CI and guardrails
 
-New `.github/workflows/ci.yml` on `pull_request` and `push` to `main`:
+Existing workflows on `main`: `.github/workflows/compliance.yml` (static checks, vitest renderer tests, Rust checks; Node 24 pinned) and `.github/workflows/e2e.yml` (the three-OS native WebdriverIO matrix from #158). Neither should be duplicated.
 
-- **web:** checkout, Node LTS, Corepack/Yarn, `yarn install --immutable`, `yarn lint`, `yarn i18n:check`, `yarn build` (`vue-tsc --noEmit && vite build`), `yarn i18n:pseudo`.
+Add the new i18n checks to `.github/workflows/compliance.yml` (as new jobs/steps or an extension of the existing verify job) on `pull_request` and `push` to `main`:
+
+- **web:** checkout, Node 24, Corepack/Yarn, `yarn install --immutable`, `yarn lint`, `yarn i18n:check`, `yarn build` (`vue-tsc --noEmit && vite build`), `yarn i18n:pseudo`.
 - **rust:** Rust stable, Linux WebKit packages, `cargo test --manifest-path src-tauri/Cargo.toml`.
 - **privacy/licence:** DCO trailer check on PRs touching `src/i18n/locales/**`.
 - Caches for Yarn and Cargo.
-- Note: the security map's G0 also introduces CI (`vitest` + jsdom + a custom compliance runner). If it lands first, merge the jobs instead of creating a parallel workflow.
+- Note: `.github/workflows/e2e.yml` remains the separate, non-blocking native WebdriverIO layer; this effort does not replace, merge or duplicate it.
 
 Guardrails:
 
@@ -563,8 +566,8 @@ Guardrails:
 - Catalogue checks as in section 6.
 - `scripts/rtl-check.mjs` for physical-property regressions.
 - `scripts/dco-check.mjs` for catalogue PRs.
-- Vitest/jsdom tests only if the security harness provides the setup; otherwise plain TS unit tests.
-- No Playwright in this effort; [#136](https://github.com/DylanAlmond/lockr/issues/136) owns it.
+- Renderer tests use the existing vitest + jsdom setup from the compliance harness (no new test runner).
+- Automated browser visual regression is out of scope; [#136](https://github.com/DylanAlmond/lockr/issues/136) owns it and extends the existing native WebdriverIO harness with `@wdio/visual-service` rather than adding Playwright (ADR-0003).
 
 ## 12. Translation workflow and launch locales
 
@@ -629,7 +632,7 @@ Slices are independently reviewable. Dependencies are explicit; parallel where n
 
 ### P1 - Build foundation and CI
 
-- Add Lightning CSS + targets, `docs/platform-support.md`, base ESLint 10 config, `ci.yml` (web build, Rust tests), caches.
+- Add Lightning CSS + targets, the base ESLint 10 config, and the i18n CI steps in the existing `compliance.yml` (web build, Rust tests, caches); update the existing `docs/platform-support.md` for the support floor and add the README requirements table.
 - No application behaviour change.
 - Acceptance: build output has no nested rules; CI green; support matrix documented.
 
@@ -710,6 +713,8 @@ Slices are independently reviewable. Dependencies are explicit; parallel where n
 - Oldest platforms: macOS 14, Windows 10 22H2, Ubuntu 22.04 updated.
 - Translation review per the workflow ticket.
 
+The native WebdriverIO E2E harness (`yarn test:e2e`, `.github/workflows/e2e.yml`) exercises the real webviews and app data, but it does not assert layout or locale behaviour; this effort does not add native E2E specs. Browser/visual coverage stays with [#136](https://github.com/DylanAlmond/lockr/issues/136), which extends that harness with `@wdio/visual-service` (ADR-0003).
+
 ## 15. Risks and mitigations
 
 | Risk | Mitigation |
@@ -724,8 +729,8 @@ Slices are independently reviewable. Dependencies are explicit; parallel where n
 | Lightning CSS scoped-style regressions | verify `:deep()`/`&` output; fallback to PostCSS nesting if needed |
 | macOS chrome prerequisite slips | P0 gate before P6 |
 | Beta translations in security copy | critical-key policy + Beta label + review prioritisation |
-| No browser visual tests | manual screenshots; #136 |
-| CI duplication with security G0 | merge workflows if it lands first |
+| No browser visual tests | manual screenshots; #136 extends the native WebdriverIO harness with `@wdio/visual-service` |
+| CI duplication with existing compliance/e2e workflows | add i18n steps to `compliance.yml`; leave `e2e.yml` separate |
 | DCO legal ambiguity | policy documented; counsel can review before first external contribution |
 
 ## 16. Definition of done
@@ -739,20 +744,20 @@ Slices are independently reviewable. Dependencies are explicit; parallel where n
 - Lightning CSS output is flat for the floor; support matrix and Linux gate in place.
 - CI runs lint, i18n checks, build and Rust tests; DCO and critical-key gates active.
 - Manual `ar`/`en-XA` and oldest-platform checklists signed off.
-- Docs: this plan, `docs/i18n/README.md`, glossary, platform support, ADRs.
+- Docs: this plan, `docs/i18n/README.md`, glossary, updated `docs/platform-support.md`, ADRs.
 
 ## 17. ADR index
 
-- [ADR-0002: FormatJS with ICU MessageFormat](../adr/0002-formatjs-icu-message-runtime.md)
-- [ADR-0003: Structured error codes over IPC](../adr/0003-structured-error-codes.md)
-- [ADR-0004: ICU4X folding for search](../adr/0004-icu4x-fold-for-search.md)
-- [ADR-0005: Device-level locale with live switching](../adr/0005-device-level-locale.md)
-- [ADR-0006: Logical properties with platform-owned chrome](../adr/0006-logical-properties-and-platform-chrome.md)
-- [ADR-0007: Support floor and Lightning CSS transpilation](../adr/0007-support-floor-and-lightningcss.md)
+- [ADR-0004: FormatJS with ICU MessageFormat](../adr/0004-formatjs-icu-message-runtime.md)
+- [ADR-0005: Structured error codes over IPC](../adr/0005-structured-error-codes.md)
+- [ADR-0006: ICU4X folding for search](../adr/0006-icu4x-fold-for-search.md)
+- [ADR-0007: Device-level locale with live switching](../adr/0007-device-level-locale.md)
+- [ADR-0008: Logical properties with platform-owned chrome](../adr/0008-logical-properties-and-platform-chrome.md)
+- [ADR-0009: Support floor and Lightning CSS transpilation](../adr/0009-support-floor-and-lightningcss.md)
 
 ## 18. Open follow-ups
 
-- [#136](https://github.com/DylanAlmond/lockr/issues/136) Playwright visual regression for RTL and long strings.
+- [#136](https://github.com/DylanAlmond/lockr/issues/136) Visual regression for RTL and long strings, extending the native WebdriverIO harness with `@wdio/visual-service` (ADR-0003).
 - Optional AST catalogue compilation / parser-free runtime, only if profiling justifies it.
 - Per-user language override, if profiles need it.
 - CJK locale catalogues when there is a reviewer.
