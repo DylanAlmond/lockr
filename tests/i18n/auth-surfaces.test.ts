@@ -13,6 +13,7 @@ import {
   masterPasswordSuggestionText,
   masterPasswordWarningText,
   setLocale,
+  settingsMessages,
   t
 } from '../../src/i18n';
 import { navMessages } from '../../src/i18n/messages/nav';
@@ -342,9 +343,24 @@ describe('localized auth surfaces', () => {
     const select = wrapper.get('.locale-select');
     expect(select.attributes('aria-label')).toBe('Language');
     expect(wrapper.get('.auth-language').attributes('title')).toBe('Change language');
-    expect(
-      wrapper.findAll('option').map((option) => option.text())
-    ).toContain(`${isolate(localeDisplayName('en-XA'))} (${isolate('Beta')})`);
+    const options = wrapper.findAll('option');
+    expect(options.slice(0, 4).map((option) => option.element.value)).toEqual([
+      'en-GB',
+      'de',
+      'es',
+      'ar'
+    ]);
+    for (const [index, tag] of ['de', 'es', 'ar'].entries()) {
+      expect(options[index + 1]?.text()).toBe(
+        t(settingsMessages.languageBetaOption, {
+          language: isolate(localeDisplayName(tag)),
+          beta: isolate(t(settingsMessages.languageBeta))
+        })
+      );
+    }
+    expect(options.map((option) => option.text())).toContain(
+      `${isolate(localeDisplayName('en-XA'))} (${isolate('Beta')})`
+    );
 
     await setLocale('en-XA');
     await settle();

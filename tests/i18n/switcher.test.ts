@@ -20,8 +20,9 @@ describe('LocaleSwitcher', () => {
     await setLocale('en-GB');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     clearStoredLocale();
+    await setLocale('en-GB');
   });
 
   it('lists selectable locales in registry order with autonyms and no flags', () => {
@@ -37,6 +38,51 @@ describe('LocaleSwitcher', () => {
     expect(wrapper.find('img').exists()).toBe(false);
     expect(wrapper.text()).not.toMatch(/[\u{1F1E6}-\u{1F1FF}]/u);
   });
+
+  it('lists the launch locales en-GB, de, es and ar with autonyms and Beta labels', () => {
+    const wrapper = mount(LocaleSwitcher);
+    const options = wrapper.findAll('option');
+    const launchTags = selectableLocales()
+      .filter((entry) => entry.tag !== 'en-XA')
+      .map((entry) => entry.tag);
+
+    expect(launchTags).toEqual(['en-GB', 'de', 'es', 'ar']);
+    expect(options.slice(0, 4).map((option) => option.element.value)).toEqual(launchTags);
+    expect(options[0]?.text()).toBe(localeDisplayName('en-GB'));
+    for (const [index, tag] of ['de', 'es', 'ar'].entries()) {
+      expect(options[index + 1]?.text()).toBe(
+        t(settingsMessages.languageBetaOption, {
+          language: isolate(localeDisplayName(tag)),
+          beta: isolate(t(settingsMessages.languageBeta))
+        })
+      );
+    }
+  });
+
+  it.each([
+    { tag: 'de', label: 'Sprache', dir: 'ltr', beta: 'Beta' },
+    { tag: 'es', label: 'Idioma', dir: 'ltr', beta: 'Beta' },
+    { tag: 'ar', label: 'اللغة', dir: 'rtl', beta: 'تجريبية' }
+  ])(
+    'switches to $tag live, persists it and updates lang, dir and the Beta label',
+    async ({ tag, label, dir, beta }) => {
+      const wrapper = mount(LocaleSwitcher);
+      const select = wrapper.get('select');
+
+      await select.setValue(tag);
+      await vi.waitFor(() => expect(locale.value).toBe(tag));
+      await flushPromises();
+      await nextTick();
+
+      expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe(tag);
+      expect((select.element as HTMLSelectElement).value).toBe(tag);
+      expect(document.documentElement.lang).toBe(tag);
+      expect(document.documentElement.dir).toBe(dir);
+      expect(select.attributes('aria-label')).toBe(label);
+      expect(wrapper.get('.locale-beta').text()).toBe(beta);
+      expect(wrapper.get('option:checked').text()).toContain(localeDisplayName(tag));
+    }
+  );
 
   it('uses the translated settings.language.label as its accessible name', () => {
     const wrapper = mount(LocaleSwitcher);

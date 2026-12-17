@@ -6,11 +6,11 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import Titlebar from '../../src/components/layout/Titlebar.vue';
 import Sidebar from '../../src/components/layout/Sidebar.vue';
 import {
-  applyDocumentLocale,
   clearStoredLocale,
   locale,
   setLocale
 } from '../../src/i18n/locale';
+import { settingsMessages, t } from '../../src/i18n';
 import { walk } from '../../scripts/compliance/lib.mjs';
 
 const windowMock = vi.hoisted(() => ({
@@ -96,7 +96,7 @@ afterEach(async () => {
 });
 
 describe('RTL root direction invariants', () => {
-  it('updates root lang and dir through the locale runtime, including an RTL entry', async () => {
+  it('updates root lang and dir through the real Arabic RTL registry entry', async () => {
     await setLocale('en-GB');
     expect(document.documentElement.lang).toBe('en-GB');
     expect(document.documentElement.dir).toBe('ltr');
@@ -105,19 +105,23 @@ describe('RTL root direction invariants', () => {
     expect(document.documentElement.lang).toBe('en-XA');
     expect(document.documentElement.dir).toBe('ltr');
 
-    applyDocumentLocale({ tag: 'ar', dir: 'rtl', status: 'beta' });
+    await setLocale('ar');
+    expect(locale.value).toBe('ar');
     expect(document.documentElement.lang).toBe('ar');
     expect(document.documentElement.dir).toBe('rtl');
+    expect(localStorage.getItem('lockr.locale')).toBe('ar');
+    expect(t(settingsMessages.languageLabel)).toBe('اللغة');
 
     await setLocale('en-GB');
     expect(document.documentElement.lang).toBe('en-GB');
     expect(document.documentElement.dir).toBe('ltr');
     expect(locale.value).toBe('en-GB');
+    expect(t(settingsMessages.languageLabel)).toBe('Language');
   });
 
   it('keeps the platform chrome on its physical side and only overrides dir on the LTR cluster', async () => {
     setNavigator(WINDOWS_UA, 'Win32');
-    applyDocumentLocale({ tag: 'ar', dir: 'rtl', status: 'beta' });
+    await setLocale('ar');
 
     const windows = mount(Titlebar, { props: { withSidebar: true } });
     await settle();
@@ -135,7 +139,7 @@ describe('RTL root direction invariants', () => {
     windows.unmount();
 
     setNavigator(MAC_UA, 'MacIntel');
-    applyDocumentLocale({ tag: 'ar', dir: 'rtl', status: 'beta' });
+    await setLocale('ar');
     const mac = mount(Titlebar, { props: { withSidebar: true } });
     await settle();
     expect(mac.get('nav').attributes('data-window-controls-side')).toBe('left');
@@ -147,7 +151,7 @@ describe('RTL root direction invariants', () => {
   });
 
   it('leaves the sidebar direction to the root and preserves platform header classes in RTL', async () => {
-    applyDocumentLocale({ tag: 'ar', dir: 'rtl', status: 'beta' });
+    await setLocale('ar');
 
     for (const fixture of [
       { ua: MAC_UA, platform: 'MacIntel', controlsLeft: true },

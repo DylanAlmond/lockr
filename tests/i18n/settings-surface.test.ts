@@ -4,7 +4,15 @@ import { defineComponent, h, nextTick, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import SettingsView from '../../src/components/views/SettingsView.vue';
 import { useModal } from '../../src/composables/useModal';
-import { clearStoredLocale, locale, setLocale } from '../../src/i18n';
+import {
+  clearStoredLocale,
+  isolate,
+  locale,
+  localeDisplayName,
+  setLocale,
+  settingsMessages,
+  t
+} from '../../src/i18n';
 
 const userMocks = vi.hoisted(() => ({
   updateProfile: vi.fn(async () => true),
@@ -132,6 +140,21 @@ describe('localized settings surface', () => {
 
     const languageSelect = wrapper.get('.locale-select');
     expect(languageSelect.attributes('aria-label')).toBe('Language');
+    const options = wrapper.findAll('option');
+    expect(options.slice(0, 4).map((option) => option.element.value)).toEqual([
+      'en-GB',
+      'de',
+      'es',
+      'ar'
+    ]);
+    for (const [index, tag] of ['de', 'es', 'ar'].entries()) {
+      expect(options[index + 1]?.text()).toBe(
+        t(settingsMessages.languageBetaOption, {
+          language: isolate(localeDisplayName(tag)),
+          beta: isolate(t(settingsMessages.languageBeta))
+        })
+      );
+    }
   });
 
   it('opens the delete-account confirmation from descriptors', async () => {

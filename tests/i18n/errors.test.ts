@@ -181,6 +181,11 @@ describe('tError and error catalogue coverage', () => {
     const error = apiError('auth.wrong_password');
     expect(tError(error)).toBe('Wrong master password.');
 
+    await setLocale('ar');
+    expect(locale.value).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(tError(error)).toBe('كلمة المرور الرئيسية غير صحيحة.');
+
     await setLocale('en-XA');
     const pseudo = tError(error);
     expect(locale.value).toBe('en-XA');

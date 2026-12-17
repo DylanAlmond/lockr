@@ -144,6 +144,16 @@ describe('FormatJS runtime', () => {
     expect(wrapper.find('strong').exists()).toBe(true);
     expect(intl.value.locale).toBe('en-XA');
 
+    await setLocale('ar');
+    await nextTick();
+    expect(locale.value).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(intl.value.locale).toBe('ar');
+    expect(wrapper.text()).not.toContain('[!!');
+    expect(wrapper.text()).not.toBe(english);
+    expect(wrapper.find('strong').text()).toBe(localeDisplayName('ar'));
+    expect(wrapper.text()).toContain('فحص');
+
     await setLocale('en-GB');
     await nextTick();
     expect(wrapper.text()).toBe(english);
