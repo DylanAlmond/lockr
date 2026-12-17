@@ -3,6 +3,7 @@ import { Minus, Square, SquaresUnite, X } from '@lucide/vue';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { onMounted, onUnmounted, ref, useAttrs } from 'vue';
 import { detectPlatform } from '../../util/platform';
+import { navMessages, t } from '../../i18n';
 
 interface Props {
   /** The app shell's sidebar owns the inline-start edge reservation. */
@@ -72,7 +73,7 @@ onUnmounted(() => {
         type="button"
         class="window-button window-button--minimize"
         data-window-action="minimize"
-        aria-label="Minimize"
+        :aria-label="t(navMessages.windowMinimize)"
         @click="appWindow.minimize()"
       >
         <Minus :size="16" />
@@ -82,7 +83,7 @@ onUnmounted(() => {
         type="button"
         class="window-button window-button--maximize"
         data-window-action="maximize"
-        aria-label="Maximize"
+        :aria-label="t(navMessages.windowMaximize)"
         @click="appWindow.toggleMaximize()"
       >
         <SquaresUnite v-if="isMaximized" :size="16" />
@@ -93,7 +94,7 @@ onUnmounted(() => {
         type="button"
         class="window-button window-button--close"
         data-window-action="close"
-        aria-label="Close"
+        :aria-label="t(navMessages.windowClose)"
         @click="appWindow.close()"
       >
         <X :size="18" />

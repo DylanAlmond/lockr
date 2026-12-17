@@ -8,6 +8,7 @@ import useAppStore from '../../stores/appStore.ts';
 import { VAULT_COLORS } from '../../util/constants.ts';
 import { MAX_VAULT_NAME_LENGTH } from '../../util/limits.ts';
 import { useRouter } from 'vue-router';
+import { commonMessages, fieldMessages, modalMessages, t } from '../../i18n';
 
 const props = defineProps<{
   vault?: Vault | null;
@@ -29,6 +30,13 @@ const form = ref<{ name: string; color: string }>({
 });
 
 const isLoading = ref(false);
+
+const submitLabel = computed(() => {
+  if (isLoading.value) {
+    return isEditMode.value ? t(commonMessages.saving) : t(commonMessages.creating);
+  }
+  return isEditMode.value ? t(commonMessages.save) : t(commonMessages.create);
+});
 
 async function handleConfirm() {
   if (!form.value.name.trim() || isLoading.value) return;
@@ -68,19 +76,19 @@ async function handleConfirm() {
   <form @submit.prevent="handleConfirm" :aria-busy="isLoading">
     <article class="container">
       <header>
-        <h2>{{ isEditMode ? 'Edit Vault' : 'New Vault' }}</h2>
+        <h2>{{ isEditMode ? t(modalMessages.vaultEditTitle) : t(modalMessages.vaultNewTitle) }}</h2>
       </header>
 
       <main>
         <section class="vault-fields-section">
           <ItemField
-            label="name"
+            :label="t(fieldMessages.name)"
             type="text"
             required
             input
             v-model="form.name"
             :maxlength="MAX_VAULT_NAME_LENGTH"
-            placeholder="Vault Name"
+            :placeholder="t(fieldMessages.vaultNamePlaceholder)"
           />
 
           <div class="color-section">
@@ -90,9 +98,11 @@ async function handleConfirm() {
       </main>
 
       <footer>
-        <Button variant="outline" :disabled="isLoading" @click="emit('close')">Cancel</Button>
+        <Button variant="outline" :disabled="isLoading" @click="emit('close')">
+          {{ t(commonMessages.cancel) }}
+        </Button>
         <Button type="submit" :disabled="isLoading">
-          {{ isLoading ? (isEditMode ? 'Saving…' : 'Creating…') : isEditMode ? 'Save' : 'Create' }}
+          {{ submitLabel }}
         </Button>
       </footer>
     </article>

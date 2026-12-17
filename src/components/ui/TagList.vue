@@ -2,6 +2,7 @@
 import { ref, nextTick } from 'vue';
 import { Tag, Plus, X } from '@lucide/vue';
 import { MAX_TAG_LENGTH, MAX_TAGS_PER_ITEM } from '../../util/limits.ts';
+import { commonMessages, fieldMessages, t } from '../../i18n';
 
 interface Props {
   modelValue?: string[];
@@ -56,11 +57,18 @@ function removeTag(index: number) {
 </script>
 
 <template>
-  <span v-if="!editable && modelValue.length < 1" class="empty"> No tags. </span>
+  <span v-if="!editable && modelValue.length < 1" class="empty">
+    {{ t(commonMessages.noTags) }}
+  </span>
 
   <ul v-else class="tag-list">
     <li v-for="(tag, index) in modelValue" :key="tag" class="tag-item">
-      <button v-if="editable" class="remove-btn" @click="removeTag(index)" aria-label="Remove tag">
+      <button
+        v-if="editable"
+        class="remove-btn"
+        @click="removeTag(index)"
+        :aria-label="t(commonMessages.removeTag)"
+      >
         <X :size="14" />
       </button>
 
@@ -76,13 +84,18 @@ function removeTag(index: number) {
         v-model="newTag"
         type="text"
         class="tag-input"
-        placeholder="Tag name..."
+        :placeholder="t(fieldMessages.tagNamePlaceholder)"
         :maxlength="MAX_TAG_LENGTH"
         @keyup.enter="addTag"
         @keyup.esc="cancelAdd"
         @blur="cancelAdd"
       />
-      <button v-else class="add-btn" @click="startAdding" aria-label="Add tag">
+      <button
+        v-else
+        class="add-btn"
+        @click="startAdding"
+        :aria-label="t(commonMessages.addTag)"
+      >
         <Plus :size="16" />
       </button>
     </li>

@@ -2,6 +2,7 @@
 import { ChevronDown, LucideProps } from '@lucide/vue';
 import { computed, ref, useAttrs, watch, type Component } from 'vue';
 import Dropdown, { type DropdownItem } from './Dropdown.vue';
+import { commonMessages, t } from '../../i18n';
 
 export interface SelectOption {
   value: string | number;
@@ -34,7 +35,6 @@ const props = withDefaults(defineProps<Props>(), {
   variant: 'outline',
   size: 'default',
   modelValue: null,
-  placeholder: 'Select an option',
   disabled: false,
   required: false
 });
@@ -60,7 +60,10 @@ const selectedOption = computed(() =>
   props.options.find((option) => option.value === props.modelValue)
 );
 
-const triggerLabel = computed(() => selectedOption.value?.label ?? props.placeholder);
+const resolvedPlaceholder = computed(
+  () => props.placeholder ?? t(commonMessages.selectOptionPlaceholder)
+);
+const triggerLabel = computed(() => selectedOption.value?.label ?? resolvedPlaceholder.value);
 
 const dropdownItems = computed<DropdownItem[]>(() =>
   props.options.map((option) => ({
@@ -149,7 +152,7 @@ function handleNativeInvalid() {
       aria-hidden="true"
       @invalid="handleNativeInvalid"
     >
-      <option v-if="placeholder" value="" disabled hidden>{{ placeholder }}</option>
+      <option v-if="resolvedPlaceholder" value="" disabled hidden>{{ resolvedPlaceholder }}</option>
       <option v-for="option in options" :key="option.value" :value="option.value">
         {{ option.label }}
       </option>

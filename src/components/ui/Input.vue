@@ -2,6 +2,7 @@
 import { Eye, EyeOff } from '@lucide/vue';
 import { computed, useAttrs, type Component } from 'vue';
 import { useSecretReveal } from '../../composables/useSecretReveal.ts';
+import { actionMessages, fieldMessages, t } from '../../i18n';
 
 interface Props {
   modelValue?: string | null;
@@ -55,6 +56,12 @@ const localValue = computed({
 
 const hasPasswordToggle = computed(() => props.type === 'password');
 
+const passwordToggleLabel = computed(() =>
+  reveal.visible.value
+    ? t(actionMessages.hideField, { field: t(fieldMessages.password) })
+    : t(actionMessages.revealField, { field: t(fieldMessages.password) })
+);
+
 function togglePassword() {
   void reveal.toggle();
 }
@@ -86,7 +93,7 @@ function togglePassword() {
       v-if="hasPasswordToggle"
       type="button"
       class="input__action"
-      :aria-label="reveal.visible.value ? 'Hide password' : 'Show password'"
+      :aria-label="passwordToggleLabel"
       :aria-pressed="reveal.visible.value"
       @click="togglePassword"
     >
