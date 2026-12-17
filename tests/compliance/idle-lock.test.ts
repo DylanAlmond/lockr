@@ -134,10 +134,13 @@ describe('renderer:idle-lock', () => {
 
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === 'logout') return undefined;
-      throw 'session expired';
+      throw { code: 'session.expired', params: {} };
     });
 
-    await expect(invoke('get_item_secret')).rejects.toBe('session expired');
+    await expect(invoke('get_item_secret')).rejects.toMatchObject({
+      code: 'session.expired',
+      params: {}
+    });
     await flushPromises();
 
     expect(router.currentRoute.value.path).toBe('/auth');
@@ -251,7 +254,7 @@ describe('renderer:idle-lock', () => {
       if (command === 'get_session_policy') {
         return { idleTimeoutSecs: 900, absoluteLifetimeSecs: 28800 };
       }
-      if (command === 'login_user') throw 'Wrong master password';
+      if (command === 'login_user') throw { code: 'auth.wrong_password', params: {} };
       if (command === 'logout') return undefined;
       return undefined;
     });

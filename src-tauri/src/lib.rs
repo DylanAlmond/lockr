@@ -15,7 +15,7 @@ mod vault_manager;
 
 use std::sync::Mutex;
 
-pub use error::VaultError;
+pub use error::{ApiError, ParamValue, ValidationError, VaultError, ALLOWED_PARAM_KEYS};
 pub use models::*;
 use tauri::Manager;
 

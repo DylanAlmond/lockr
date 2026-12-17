@@ -161,20 +161,14 @@ describe('renderer:password-policy', () => {
     expect(wrapper.text()).toContain('Choose a master password that meets the rules below.');
   });
 
-  it('shows the policy message only when the re-check is a policy rejection', async () => {
+  it('shows the mapped policy rejection when registration fails the policy check', async () => {
     const { wrapper } = await mountRegister();
-    let checks = 0;
     mockedInvoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
       if (command === 'check_master_password') {
-        checks += 1;
-        // The first check lets the form submit; the post-failure check is the
-        // authoritative policy rejection.
-        return checks === 1
-          ? evaluation(STRONG)
-          : { ...evaluation('short'), errorMessage: 'Master password is too weak.' };
+        return evaluation(String(args?.password ?? ''));
       }
       if (command === 'register_user') {
-        throw 'Master password is too weak.';
+        throw { code: 'validation.password_too_weak', params: {} };
       }
       return undefined;
     });

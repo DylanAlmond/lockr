@@ -40,6 +40,7 @@ export {
 export { commonMessages } from './messages/common';
 export { settingsMessages } from './messages/settings';
 export { authMessages } from './messages/auth';
+export { ERROR_MESSAGES, errorBannerMessages, tError } from './errors';
 
 /** Fixed allowlist of rich-text tags supported by IntlText. */
 export const RICH_TEXT_TAGS = ['strong', 'b', 'em', 'code'] as const;

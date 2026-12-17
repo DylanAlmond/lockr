@@ -67,7 +67,10 @@ describe('renderer:upload-rasterisation', () => {
 
     await expect(
       processImageToBase64(fileOf('image/png', MAX_UPLOAD_BYTES + 1))
-    ).rejects.toThrow(/too large/i);
+    ).rejects.toMatchObject({
+      code: 'file.too_large',
+      params: { max: MAX_UPLOAD_BYTES }
+    });
 
     expect(read).not.toHaveBeenCalled();
     expect(drawImage).not.toHaveBeenCalled();
@@ -78,7 +81,17 @@ describe('renderer:upload-rasterisation', () => {
 
     await expect(
       processImageToBase64(fileOf('image/svg+xml', 1024))
-    ).rejects.toThrow(/unsupported/i);
+    ).rejects.toMatchObject({ code: 'file.not_image', params: {} });
+
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty file before any decode with a local code', async () => {
+    const read = vi.spyOn(FakeFileReader.prototype, 'readAsDataURL');
+
+    await expect(
+      processImageToBase64(fileOf('image/png', 0))
+    ).rejects.toMatchObject({ code: 'file.empty', params: {} });
 
     expect(read).not.toHaveBeenCalled();
   });

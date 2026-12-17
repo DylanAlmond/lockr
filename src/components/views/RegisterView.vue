@@ -11,13 +11,17 @@ import {
   MAX_PROFILE_NAME_LENGTH
 } from '../../util/limits.ts';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
+import { apiError, parseAppError, type ApiError } from '../../types/errors.ts';
+import { tError } from '../../i18n/index.ts';
+import { useErrorStore } from '../../stores/errorStore.ts';
 
 const { register, checkMasterPassword } = useUser();
 const router = useRouter();
+const errorStore = useErrorStore();
 
 const name = ref('');
 const masterPassword = ref('');
-const error = ref('');
+const error = ref<ApiError | null>(null);
 const isLoading = ref(false);
 const passwordCheck = ref<MasterPasswordEvaluation | null>(null);
 
@@ -41,35 +45,39 @@ watch([name, masterPassword], ([nextName, nextPassword]) => {
 
 async function handleRegister() {
   if (!name.value || !masterPassword.value) {
-    error.value = 'Please enter a name and a master password.';
+    error.value = apiError('validation.registration_required');
     return;
   }
 
   if (passwordCheck.value && !passwordCheck.value.acceptable) {
-    error.value = 'Choose a master password that meets the rules below.';
+    error.value = apiError('validation.password_policy');
     return;
   }
 
   isLoading.value = true;
-  error.value = '';
+  error.value = null;
+  errorStore.clear();
 
   try {
     const vaults = await register(name.value, masterPassword.value);
     if (vaults && vaults.length > 0) {
       router.push('/all-items');
     } else {
-      // Re-evaluate the same policy before showing anything. Only a policy
-      // rejection gets its rule-specific message; Io/serde and other core
-      // errors stay generic so no path or identifier is echoed (F-29/G8).
-      const check = await checkMasterPassword(name.value, masterPassword.value);
+      // Prefer the structured error set by the failed register call; only
+      // fall back to the generic registration failure when none is present or
+      // the rejection could not be mapped to a specific cause.
+      const current = errorStore.current.value;
       error.value =
-        check && !check.acceptable && check.errorMessage
-          ? check.errorMessage
-          : 'Failed to create a new user.';
+        current && current.code !== 'internal.unexpected'
+          ? current
+          : apiError('auth.registration_failed');
       isLoading.value = false;
     }
-  } catch {
-    error.value = 'Failed to create a new user.';
+  } catch (e) {
+    error.value = parseAppError(e);
+    error.value = error.value.code === 'internal.unexpected'
+      ? apiError('auth.registration_failed')
+      : error.value;
     isLoading.value = false;
   }
 }
@@ -150,7 +158,7 @@ async function handleRegister() {
     </Button>
   </form>
 
-  <p v-if="error" class="error-text">{{ error }}</p>
+  <p v-if="error" class="error-text">{{ tError(error) }}</p>
 </template>
 
 <style scoped>
