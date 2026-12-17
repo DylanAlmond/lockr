@@ -4,7 +4,15 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  getIntl,
+  locale,
+  t
+} from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
@@ -26,7 +34,7 @@ const { getItemSecret, updateItemSecret } = useVault();
 const card = computed(() => (state.activeItem?.kind === 'card' ? state.activeItem : null));
 
 const displayLabel = computed(
-  () => card.value?.display_name || card.value?.cardholder_name || 'Untitled'
+  () => card.value?.display_name || card.value?.cardholder_name || t(commonMessages.untitled)
 );
 const displayInitial = computed(() =>
   toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
@@ -150,8 +158,8 @@ function secretPresent(key: SecretKey): boolean {
 }
 
 /** Input content: the real value while focused (including mid-typing),
- * otherwise the structural mask — or nothing for an absent key, leaving
- * the 'No Value' placeholder visible. */
+ * otherwise the structural mask - or nothing for an absent key, leaving
+ * the no-value placeholder visible. */
 function secretDisplay(key: SecretKey): string {
   const s = secretStates.value[key];
   if (focusedSecret.value === key) return s.input;
@@ -161,11 +169,13 @@ function secretDisplay(key: SecretKey): string {
 
 // Placeholder only surfaces when the displayed content is empty: a stored
 // value shows its mask, a fetched-and-emptied field (the user is clearing
-// it) and absent keys show 'No Value'.
+// it) and absent keys show the no-value placeholder.
 function secretPlaceholder(key: SecretKey): string {
   const s = secretStates.value[key];
-  if (s.fetched && !s.input) return 'No Value';
-  return secretPresent(key) ? cardMask(key, card.value?.card_number_last4 ?? null) : 'No Value';
+  if (s.fetched && !s.input) return t(commonMessages.noValue);
+  return secretPresent(key)
+    ? cardMask(key, card.value?.card_number_last4 ?? null)
+    : t(commonMessages.noValue);
 }
 
 // Sync local form state whenever the globally active card changes
@@ -248,16 +258,18 @@ async function handleSave() {
 
 <template>
   <!-- Empty -->
-  <div v-if="!card" class="wrapper">No card found.</div>
+  <div v-if="!card" class="wrapper">{{ t(formMessages.cardNotFound) }}</div>
 
   <!-- Edit Mode -->
   <div v-else class="wrapper">
     <header>
-      <span class="editmode-label">Editing</span>
+      <span class="editmode-label">{{ t(commonMessages.editing) }}</span>
 
       <nav class="header-toolbar">
-        <Button variant="solid" size="small" @click="navigateToDetails">Cancel</Button>
-        <Button size="small" @click="handleSave">Save</Button>
+        <Button variant="solid" size="small" @click="navigateToDetails">
+          {{ t(commonMessages.cancel) }}
+        </Button>
+        <Button size="small" @click="handleSave">{{ t(commonMessages.save) }}</Button>
       </nav>
     </header>
 
@@ -266,47 +278,47 @@ async function handleSave() {
         <IconUpload
           v-model="form.icon"
           :fallback-text="displayInitial"
-          aria-label="Click to upload card icon"
+          :aria-label="t(actionMessages.uploadCardIcon)"
         />
       </section>
 
       <section class="card-fields-section">
         <!-- Cardholder Name -->
         <ItemField
-          label="cardholder name"
+          :label="t(fieldMessages.cardholderName)"
           type="text"
           required
           input
           v-model="form.cardholder_name"
           :maxlength="MAX_CARDHOLDER_NAME_LENGTH"
-          placeholder="Name on card"
+          :placeholder="t(fieldMessages.cardholderNamePlaceholder)"
         />
 
         <!-- Brand -->
         <ItemField
-          label="brand"
+          :label="t(fieldMessages.brand)"
           type="text"
           input
           v-model="form.brand"
           :maxlength="MAX_CARD_BRAND_LENGTH"
-          placeholder="e.g. Visa"
+          :placeholder="t(fieldMessages.brandPlaceholder)"
         />
 
         <!-- Expiry -->
         <ItemField
-          label="expiry month"
+          :label="t(fieldMessages.expiryMonth)"
           type="text"
           input
           v-model="form.expiry_month"
-          placeholder="e.g. 07"
+          :placeholder="t(fieldMessages.expiryMonthPlaceholder)"
         />
 
         <ItemField
-          label="expiry year"
+          :label="t(fieldMessages.expiryYear)"
           type="text"
           input
           v-model="form.expiry_year"
-          placeholder="e.g. 2030"
+          :placeholder="t(fieldMessages.expiryYearPlaceholder)"
         />
       </section>
 
@@ -314,7 +326,7 @@ async function handleSave() {
       <section class="card-secret-section">
         <!-- Card Number: mask as displayed value, real value while focused -->
         <ItemField
-          label="card number"
+          :label="t(fieldMessages.cardNumber)"
           type="text"
           input
           :maxlength="MAX_SECRET_VALUE_LENGTH"
@@ -327,7 +339,7 @@ async function handleSave() {
 
         <!-- Security Code -->
         <ItemField
-          label="security code"
+          :label="t(fieldMessages.securityCode)"
           type="text"
           input
           :maxlength="MAX_SECRET_VALUE_LENGTH"
@@ -340,7 +352,7 @@ async function handleSave() {
 
         <!-- PIN -->
         <ItemField
-          label="pin"
+          :label="t(fieldMessages.pin)"
           type="text"
           input
           :maxlength="MAX_SECRET_VALUE_LENGTH"
@@ -353,14 +365,14 @@ async function handleSave() {
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
 
         <TagList v-model="form.tags" editable />
       </section>
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${lastEdited} ` }}</span>
+        <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
       </section>
     </main>
   </div>

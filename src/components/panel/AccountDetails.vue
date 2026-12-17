@@ -4,10 +4,21 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Eye, EyeOff, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  getIntl,
+  itemsMessages,
+  kindMessages,
+  locale,
+  modalMessages,
+  strengthMessages,
+  t
+} from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
-import { PASSWORDSTRENGTHS, VAULT_COLORS } from '../../util/constants.ts';
+import { VAULT_COLORS } from '../../util/constants.ts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
 import AlertModal from '../ui/AlertModal.vue';
 import { useModal } from '../../composables/useModal.ts';
@@ -37,8 +48,24 @@ const displayInitial = computed(() => {
 const lastEdited = computed(() =>
   account.value ? formatDateTime(getIntl(), account.value.updated_at) : ''
 );
+const lastEditedLabel = computed(() =>
+  t(itemsMessages.lastEdited, { date: lastEdited.value })
+);
 
 const passwordEntropy = ref<Entropy | null>(null);
+const strengthDescriptors = [
+  strengthMessages.veryWeak,
+  strengthMessages.weak,
+  strengthMessages.fair,
+  strengthMessages.good,
+  strengthMessages.excellent
+] as const;
+const strengthLabel = computed(() => {
+  const score = passwordEntropy.value?.score;
+  if (score === undefined) return '';
+  const descriptor = strengthDescriptors[score] ?? strengthDescriptors[0];
+  return t(descriptor);
+});
 
 const parentVault = ref<Vault | null>(null);
 
@@ -107,7 +134,7 @@ async function handleDelete() {
 
 const miscMenuItems = computed<DropdownItem[]>(() => [
   {
-    label: 'Move to Vault',
+    label: t(actionMessages.moveToVault),
     disabled: account.value == null,
     onSelect: () => {
       if (!account.value) return;
@@ -118,14 +145,16 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: 'Delete Account',
+    label: t(actionMessages.deleteKind, { kind: t(kindMessages.accountName) }),
     onSelect: () => {
       openModal(markRaw(AlertModal), {
-        title:
-          'Delete ' +
-          (account.value?.display_name ? `"${account.value.display_name}"` : 'Account'),
-        message: "Are you sure you want to continue? This can't be undone.",
-        actionLabel: 'Delete',
+        title: account.value?.display_name
+          ? t(modalMessages.deleteTitle, { name: account.value.display_name })
+          : t(modalMessages.deleteUnnamedTitle, {
+              kind: t(kindMessages.accountName)
+            }),
+        message: t(modalMessages.deleteMessage),
+        actionLabel: t(commonMessages.delete),
         confirmationValue: account.value?.display_name || account.value?.username,
         onClose: () => {},
         onConfirm: () => handleDelete()
@@ -160,7 +189,7 @@ watch(
 
 <template>
   <!-- Empty -->
-  <div v-if="!account" class="wrapper">No account found.</div>
+  <div v-if="!account" class="wrapper">{{ t(itemsMessages.accountNotFound) }}</div>
 
   <!-- View Mode -->
   <div v-else class="wrapper">
@@ -171,12 +200,12 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || 'Unknown Vault' }}</span>
+        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
       </div>
 
       <nav class="header-toolbar">
         <Button
-          aria-label="Favourite"
+          :aria-label="t(actionMessages.favourite)"
           icon-only
           variant="outline"
           size="small"
@@ -189,13 +218,13 @@ watch(
         />
 
         <Button variant="outline" size="small" :icon-component="Pencil" @click="goToEdit">
-          Edit
+          {{ t(commonMessages.edit) }}
         </Button>
 
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            aria-label="Account Menu"
+            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.accountName) })"
             icon-only
             variant="label"
             size="small"
@@ -212,7 +241,7 @@ watch(
           <img
             v-if="safeIconUrl(account.icon)"
             :src="safeIconUrl(account.icon) ?? undefined"
-            alt="Account icon"
+            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.accountName) })"
             class="icon-image"
           />
           <span v-else class="icon-text">
@@ -231,7 +260,7 @@ watch(
         <!-- Username -->
         <ItemField
           :id="`${account.id}-username`"
-          label="username"
+          :label="t(fieldMessages.username)"
           :display-value="account.username"
           :copy-value="account.username"
           :can-copy="!!account.username"
@@ -240,8 +269,8 @@ watch(
         <!-- Email -->
         <ItemField
           :id="`${account.id}-email`"
-          label="email"
-          :display-value="account.email || 'No Email'"
+          :label="t(fieldMessages.email)"
+          :display-value="account.email || t(itemsMessages.noEmail)"
           :copy-value="account.email"
           :can-copy="!!account.email"
         />
@@ -249,10 +278,10 @@ watch(
         <!-- Password -->
         <ItemField
           :id="`${account.id}-password`"
-          label="password"
+          :label="t(fieldMessages.password)"
           :display-value="
             !passwordEntropy?.guesses
-              ? 'No Value'
+              ? t(commonMessages.noValue)
               : passwordReveal.visible.value
                 ? passwordReveal.value.value
                 : '••••••••••••••••'
@@ -262,13 +291,13 @@ watch(
         >
           <template #actions>
             <span v-if="passwordEntropy?.guesses" class="password-strength">
-              {{ PASSWORDSTRENGTHS[passwordEntropy.score] }}
+              {{ strengthLabel }}
             </span>
 
             <!-- Only show the Eye toggle if a password actually exists -->
             <Button
               v-if="passwordEntropy?.guesses"
-              aria-label="View Password"
+              :aria-label="t(actionMessages.viewPassword)"
               icon-only
               variant="outline"
               size="small"
@@ -280,13 +309,13 @@ watch(
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
         <TagList :modelValue="account.tags" />
       </section>
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${lastEdited} ` }}</span>
+        <span>{{ lastEditedLabel }}</span>
       </section>
     </main>
   </div>

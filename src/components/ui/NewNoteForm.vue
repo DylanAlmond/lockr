@@ -5,7 +5,15 @@ import Button from './Button.vue';
 import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
 import Select from './Select.vue';
-import { locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  kindMessages,
+  locale,
+  t
+} from '../../i18n';
 import { toLocaleUpperCase } from '../../util/format.ts';
 import IconUpload from './IconUpload.vue';
 import {
@@ -31,9 +39,10 @@ const form = ref<{
   body: ''
 });
 
-const displayInitial = computed(() =>
-  toLocaleUpperCase((form.value.title || 'Note')[0] ?? '', locale.value)
-);
+const displayInitial = computed(() => {
+  const label = form.value.title || t(kindMessages.noteName);
+  return toLocaleUpperCase(label[0] ?? '', locale.value);
+});
 
 const emit = defineEmits<{
   (e: 'submit', data: CreateItemProps): void;
@@ -74,20 +83,20 @@ onMounted(async () => {
   <form @submit.prevent="handleSubmit">
     <article class="container">
       <header>
-        <h2>New Note</h2>
+        <h2>{{ t(formMessages.newNoteTitle) }}</h2>
       </header>
 
       <IconUpload
         v-model="form.icon"
         :fallback-text="displayInitial"
-        aria-label="Click to upload note icon"
-        hint="Click icon to upload image"
+        :aria-label="t(actionMessages.uploadNoteIcon)"
+        :hint="t(actionMessages.uploadIconHint)"
       />
 
       <main>
         <section class="note-fields-section">
           <div class="select-field">
-            <h2>vault</h2>
+            <h2>{{ t(fieldMessages.vault) }}</h2>
             <Select
               v-model="form.vaultId"
               :options="vaults.map((v) => ({ value: v.id, label: v.name }))"
@@ -98,24 +107,24 @@ onMounted(async () => {
 
           <!-- Title -->
           <ItemField
-            label="title"
+            :label="t(fieldMessages.title)"
             type="text"
             input
             v-model="form.title"
             :maxlength="MAX_NOTE_TITLE_LENGTH"
-            placeholder="Title"
+            :placeholder="t(fieldMessages.titlePlaceholder)"
           />
 
           <!-- Body -->
           <div class="body-field">
             <div class="field-meta">
-              <h2>body</h2>
+              <h2>{{ t(fieldMessages.body) }}</h2>
               <textarea
                 v-model="form.body"
                 class="body-input"
                 :maxlength="MAX_NOTE_BODY_LENGTH"
                 rows="10"
-                placeholder="Start typing…"
+                :placeholder="t(fieldMessages.bodyPlaceholder)"
                 required
               ></textarea>
             </div>
@@ -124,8 +133,8 @@ onMounted(async () => {
       </main>
 
       <footer>
-        <Button variant="outline" @click="emit('close')">Cancel</Button>
-        <Button type="submit">Create</Button>
+        <Button variant="outline" @click="emit('close')">{{ t(commonMessages.cancel) }}</Button>
+        <Button type="submit">{{ t(commonMessages.create) }}</Button>
       </footer>
     </article>
   </form>

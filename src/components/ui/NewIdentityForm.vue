@@ -6,7 +6,15 @@ import ItemField from './ItemField.vue';
 import Button from './Button.vue';
 import IconUpload from './IconUpload.vue';
 import Select from './Select.vue';
-import { locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  kindMessages,
+  locale,
+  t
+} from '../../i18n';
 import { toLocaleUpperCase } from '../../util/format.ts';
 import {
   MAX_ADDRESS_LINE_LENGTH,
@@ -55,9 +63,10 @@ const form = ref<IdentityForm>({
   country: null
 });
 
-const displayInitial = computed(() =>
-  toLocaleUpperCase((form.value.full_name || 'I')[0] ?? '', locale.value)
-);
+const displayInitial = computed(() => {
+  const label = form.value.full_name || t(kindMessages.identityName);
+  return toLocaleUpperCase(label[0] ?? '', locale.value);
+});
 
 function handleSubmit() {
   const { vaultId, icon, ...fields } = form.value;
@@ -93,20 +102,20 @@ onMounted(async () => {
   <form @submit.prevent="handleSubmit">
     <article class="container">
       <header>
-        <h2>New Identity</h2>
+        <h2>{{ t(formMessages.newIdentityTitle) }}</h2>
       </header>
 
       <IconUpload
         v-model="form.icon"
         :fallback-text="displayInitial"
-        aria-label="Click to upload identity icon"
-        hint="Click icon to upload image"
+        :aria-label="t(actionMessages.uploadIdentityIcon)"
+        :hint="t(actionMessages.uploadIconHint)"
       />
 
       <main>
         <section class="identity-fields-section">
           <div class="select-field">
-            <h2>vault</h2>
+            <h2>{{ t(fieldMessages.vault) }}</h2>
             <Select
               v-model="form.vaultId"
               :options="vaults.map((v) => ({ value: v.id, label: v.name }))"
@@ -117,86 +126,86 @@ onMounted(async () => {
 
           <!-- Full Name -->
           <ItemField
-            label="full name"
+            :label="t(fieldMessages.fullName)"
             type="text"
             required
             input
             v-model="form.full_name"
             :maxlength="MAX_IDENTITY_FULL_NAME_LENGTH"
-            placeholder="Full Name"
+            :placeholder="t(fieldMessages.fullNamePlaceholder)"
           />
 
           <!-- Email -->
           <ItemField
-            label="email"
+            :label="t(fieldMessages.email)"
             type="email"
             input
             v-model="form.email"
             :maxlength="MAX_EMAIL_LENGTH"
-            placeholder="email@example.com"
+            :placeholder="t(fieldMessages.emailPlaceholder)"
           />
 
           <!-- Phone -->
           <ItemField
-            label="phone"
+            :label="t(fieldMessages.phone)"
             type="tel"
             input
             v-model="form.phone"
             :maxlength="MAX_PHONE_LENGTH"
-            placeholder="+1 555 0000"
+            :placeholder="t(fieldMessages.phonePlaceholder)"
           />
 
           <!-- Address -->
           <ItemField
-            label="address line 1"
+            :label="t(fieldMessages.addressLine1)"
             type="text"
             input
             v-model="form.address_line1"
             :maxlength="MAX_ADDRESS_LINE_LENGTH"
-            placeholder="Street Address"
+            :placeholder="t(fieldMessages.addressLine1Placeholder)"
           />
 
           <ItemField
-            label="address line 2"
+            :label="t(fieldMessages.addressLine2)"
             type="text"
             input
             v-model="form.address_line2"
             :maxlength="MAX_ADDRESS_LINE_LENGTH"
-            placeholder="Apartment, suite, unit…"
+            :placeholder="t(fieldMessages.addressLine2Placeholder)"
           />
 
           <ItemField
-            label="city"
+            :label="t(fieldMessages.city)"
             type="text"
             input
             v-model="form.city"
             :maxlength="MAX_CITY_LENGTH"
-            placeholder="City"
+            :placeholder="t(fieldMessages.cityPlaceholder)"
           />
 
           <ItemField
-            label="postal code"
+            :label="t(fieldMessages.postalCode)"
             type="text"
             input
             v-model="form.postal_code"
             :maxlength="MAX_POSTAL_CODE_LENGTH"
-            placeholder="Postal Code"
+            :placeholder="t(fieldMessages.postalCodePlaceholder)"
           />
 
           <ItemField
-            label="country"
+            :label="t(fieldMessages.country)"
             type="text"
             input
             v-model="form.country"
             :maxlength="MAX_COUNTRY_LENGTH"
-            placeholder="Country"
+            :placeholder="t(fieldMessages.countryPlaceholder)"
           />
         </section>
       </main>
 
       <footer>
-        <Button variant="outline" @click="emit('close')">Cancel</Button>
-        <Button type="submit">Create</Button>
+        <Button variant="outline" @click="emit('close')">{{ t(commonMessages.cancel) }}</Button>
+        <Button type="submit">{{ t(commonMessages.create) }}</Button>
       </footer>
     </article>
   </form>

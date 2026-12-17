@@ -4,7 +4,15 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  getIntl,
+  locale,
+  t
+} from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
@@ -28,7 +36,7 @@ const identity = computed(() =>
 );
 
 const displayLabel = computed(
-  () => identity.value?.display_name || identity.value?.full_name || 'Untitled'
+  () => identity.value?.display_name || identity.value?.full_name || t(commonMessages.untitled)
 );
 
 const displayInitial = computed(() =>
@@ -120,16 +128,18 @@ async function handleSave() {
 
 <template>
   <!-- Empty -->
-  <div v-if="!identity" class="wrapper">No identity found.</div>
+  <div v-if="!identity" class="wrapper">{{ t(formMessages.identityNotFound) }}</div>
 
   <!-- Edit Mode -->
   <div v-else class="wrapper">
     <header>
-      <span class="editmode-label">Editing</span>
+      <span class="editmode-label">{{ t(commonMessages.editing) }}</span>
 
       <nav class="header-toolbar">
-        <Button variant="solid" size="small" @click="navigateToDetails">Cancel</Button>
-        <Button size="small" @click="handleSave">Save</Button>
+        <Button variant="solid" size="small" @click="navigateToDetails">
+          {{ t(commonMessages.cancel) }}
+        </Button>
+        <Button size="small" @click="handleSave">{{ t(commonMessages.save) }}</Button>
       </nav>
     </header>
 
@@ -138,98 +148,98 @@ async function handleSave() {
         <IconUpload
           v-model="form.icon"
           :fallback-text="displayInitial"
-          aria-label="Click to upload identity icon"
+          :aria-label="t(actionMessages.uploadIdentityIcon)"
         />
       </section>
 
       <section class="identity-fields-section">
         <!-- Full Name -->
         <ItemField
-          label="full name"
+          :label="t(fieldMessages.fullName)"
           type="text"
           required
           input
           v-model="form.full_name"
           :maxlength="MAX_IDENTITY_FULL_NAME_LENGTH"
-          placeholder="Full Name"
+          :placeholder="t(fieldMessages.fullNamePlaceholder)"
         />
 
         <!-- Email -->
         <ItemField
-          label="email"
+          :label="t(fieldMessages.email)"
           type="email"
           input
           v-model="form.email"
           :maxlength="MAX_EMAIL_LENGTH"
-          placeholder="email@example.com"
+          :placeholder="t(fieldMessages.emailPlaceholder)"
         />
 
         <!-- Phone -->
         <ItemField
-          label="phone"
+          :label="t(fieldMessages.phone)"
           type="tel"
           input
           v-model="form.phone"
           :maxlength="MAX_PHONE_LENGTH"
-          placeholder="+1 555 0000"
+          :placeholder="t(fieldMessages.phonePlaceholder)"
         />
 
         <!-- Address -->
         <ItemField
-          label="address line 1"
+          :label="t(fieldMessages.addressLine1)"
           type="text"
           input
           v-model="form.address_line1"
           :maxlength="MAX_ADDRESS_LINE_LENGTH"
-          placeholder="Street Address"
+          :placeholder="t(fieldMessages.addressLine1Placeholder)"
         />
 
         <ItemField
-          label="address line 2"
+          :label="t(fieldMessages.addressLine2)"
           type="text"
           input
           v-model="form.address_line2"
           :maxlength="MAX_ADDRESS_LINE_LENGTH"
-          placeholder="Apartment, suite, unit…"
+          :placeholder="t(fieldMessages.addressLine2Placeholder)"
         />
 
         <ItemField
-          label="city"
+          :label="t(fieldMessages.city)"
           type="text"
           input
           v-model="form.city"
           :maxlength="MAX_CITY_LENGTH"
-          placeholder="City"
+          :placeholder="t(fieldMessages.cityPlaceholder)"
         />
 
         <ItemField
-          label="postal code"
+          :label="t(fieldMessages.postalCode)"
           type="text"
           input
           v-model="form.postal_code"
           :maxlength="MAX_POSTAL_CODE_LENGTH"
-          placeholder="Postal Code"
+          :placeholder="t(fieldMessages.postalCodePlaceholder)"
         />
 
         <ItemField
-          label="country"
+          :label="t(fieldMessages.country)"
           type="text"
           input
           v-model="form.country"
           :maxlength="MAX_COUNTRY_LENGTH"
-          placeholder="Country"
+          :placeholder="t(fieldMessages.countryPlaceholder)"
         />
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
 
         <TagList v-model="form.tags" editable />
       </section>
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${lastEdited} ` }}</span>
+        <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
       </section>
     </main>
   </div>

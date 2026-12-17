@@ -4,7 +4,17 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  getIntl,
+  itemsMessages,
+  kindMessages,
+  locale,
+  modalMessages,
+  t
+} from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import { VAULT_COLORS } from '../../util/constants.ts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
@@ -29,7 +39,10 @@ const note = computed(() =>
   state.activeItem?.kind === 'note' ? state.activeItem : null
 );
 
-const displayLabel = computed(() => note.value?.display_name || note.value?.title || 'Untitled');
+const displayLabel = computed(
+  () =>
+    note.value?.display_name || note.value?.title || t(commonMessages.untitled)
+);
 
 const displayInitial = computed(() =>
   toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
@@ -37,6 +50,9 @@ const displayInitial = computed(() =>
 
 const lastEdited = computed(() =>
   note.value ? formatDateTime(getIntl(), note.value.updated_at) : ''
+);
+const lastEditedLabel = computed(() =>
+  t(itemsMessages.lastEdited, { date: lastEdited.value })
 );
 
 async function toggleFavourite() {
@@ -77,7 +93,7 @@ async function handleDelete() {
 
 const miscMenuItems = computed<DropdownItem[]>(() => [
   {
-    label: 'Move to Vault',
+    label: t(actionMessages.moveToVault),
     disabled: !note.value,
     onSelect: () => {
       if (!note.value) return;
@@ -88,16 +104,15 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: 'Delete Note',
+    label: t(actionMessages.deleteKind, { kind: t(kindMessages.noteName) }),
     onSelect: () => {
+      const name = note.value?.display_name || note.value?.title;
       openModal(markRaw(AlertModal), {
-        title:
-          'Delete ' +
-          (note.value?.display_name || note.value?.title
-            ? `"${displayLabel.value}"`
-            : 'Note'),
-        message: "Are you sure you want to continue? This can't be undone.",
-        actionLabel: 'Delete',
+        title: name
+          ? t(modalMessages.deleteTitle, { name })
+          : t(modalMessages.deleteUnnamedTitle, { kind: t(kindMessages.noteName) }),
+        message: t(modalMessages.deleteMessage),
+        actionLabel: t(commonMessages.delete),
         confirmationValue: note.value?.display_name || note.value?.title || undefined,
         onClose: () => {},
         onConfirm: () => handleDelete()
@@ -122,7 +137,7 @@ watch(
 
 <template>
   <!-- Empty -->
-  <div v-if="!note" class="wrapper">No note found.</div>
+  <div v-if="!note" class="wrapper">{{ t(itemsMessages.noteNotFound) }}</div>
 
   <!-- View Mode -->
   <div v-else class="wrapper">
@@ -133,12 +148,12 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || 'Unknown Vault' }}</span>
+        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
       </div>
 
       <nav class="header-toolbar">
         <Button
-          aria-label="Favourite"
+          :aria-label="t(actionMessages.favourite)"
           icon-only
           variant="outline"
           size="small"
@@ -151,13 +166,13 @@ watch(
         />
 
         <Button variant="outline" size="small" :icon-component="Pencil" @click="goToEdit">
-          Edit
+          {{ t(commonMessages.edit) }}
         </Button>
 
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            aria-label="Note Menu"
+            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.noteName) })"
             icon-only
             variant="label"
             size="small"
@@ -174,7 +189,7 @@ watch(
           <img
             v-if="safeIconUrl(note.icon)"
             :src="safeIconUrl(note.icon) ?? undefined"
-            alt="Note icon"
+            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.noteName) })"
             class="icon-image"
           />
           <span v-else class="icon-text">
@@ -191,18 +206,18 @@ watch(
       </section>
 
       <section class="note-body-section">
-        <h2>body</h2>
+        <h2>{{ t(fieldMessages.body) }}</h2>
         <p class="note-body">{{ note.body }}</p>
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
         <TagList :modelValue="note.tags" />
       </section>
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${lastEdited} ` }}</span>
+        <span>{{ lastEditedLabel }}</span>
       </section>
     </main>
   </div>

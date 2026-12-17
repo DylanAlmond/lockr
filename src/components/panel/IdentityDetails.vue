@@ -4,7 +4,17 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  getIntl,
+  itemsMessages,
+  kindMessages,
+  locale,
+  modalMessages,
+  t
+} from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import { VAULT_COLORS } from '../../util/constants.ts';
@@ -30,7 +40,12 @@ const identity = computed(() =>
   state.activeItem?.kind === 'identity' ? state.activeItem : null
 );
 
-const displayLabel = computed(() => identity.value?.display_name || identity.value?.full_name || 'Untitled');
+const displayLabel = computed(
+  () =>
+    identity.value?.display_name ||
+    identity.value?.full_name ||
+    t(commonMessages.untitled)
+);
 
 const displayInitial = computed(() =>
   toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
@@ -38,6 +53,9 @@ const displayInitial = computed(() =>
 
 const lastEdited = computed(() =>
   identity.value ? formatDateTime(getIntl(), identity.value.updated_at) : ''
+);
+const lastEditedLabel = computed(() =>
+  t(itemsMessages.lastEdited, { date: lastEdited.value })
 );
 
 async function toggleFavourite() {
@@ -78,7 +96,7 @@ async function handleDelete() {
 
 const miscMenuItems = computed<DropdownItem[]>(() => [
   {
-    label: 'Move to Vault',
+    label: t(actionMessages.moveToVault),
     disabled: !identity.value,
     onSelect: () => {
       if (!identity.value) return;
@@ -89,16 +107,17 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: 'Delete Identity',
+    label: t(actionMessages.deleteKind, { kind: t(kindMessages.identityName) }),
     onSelect: () => {
+      const name = identity.value?.display_name || identity.value?.full_name;
       openModal(markRaw(AlertModal), {
-        title:
-          'Delete ' +
-          (identity.value?.display_name || identity.value?.full_name
-            ? `"${displayLabel.value}"`
-            : 'Identity'),
-        message: "Are you sure you want to continue? This can't be undone.",
-        actionLabel: 'Delete',
+        title: name
+          ? t(modalMessages.deleteTitle, { name })
+          : t(modalMessages.deleteUnnamedTitle, {
+              kind: t(kindMessages.identityName)
+            }),
+        message: t(modalMessages.deleteMessage),
+        actionLabel: t(commonMessages.delete),
         confirmationValue: identity.value?.display_name || identity.value?.full_name || undefined,
         onClose: () => {},
         onConfirm: () => handleDelete()
@@ -123,7 +142,7 @@ watch(
 
 <template>
   <!-- Empty -->
-  <div v-if="!identity" class="wrapper">No identity found.</div>
+  <div v-if="!identity" class="wrapper">{{ t(itemsMessages.identityNotFound) }}</div>
 
   <!-- View Mode -->
   <div v-else class="wrapper">
@@ -134,12 +153,12 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || 'Unknown Vault' }}</span>
+        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
       </div>
 
       <nav class="header-toolbar">
         <Button
-          aria-label="Favourite"
+          :aria-label="t(actionMessages.favourite)"
           icon-only
           variant="outline"
           size="small"
@@ -152,13 +171,13 @@ watch(
         />
 
         <Button variant="outline" size="small" :icon-component="Pencil" @click="goToEdit">
-          Edit
+          {{ t(commonMessages.edit) }}
         </Button>
 
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            aria-label="Identity Menu"
+            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.identityName) })"
             icon-only
             variant="label"
             size="small"
@@ -172,7 +191,12 @@ watch(
     <main class="thin-scrollbar">
       <section class="descriptor-section">
         <div class="item-icon">
-          <img v-if="safeIconUrl(identity.icon)" :src="safeIconUrl(identity.icon) ?? undefined" alt="Identity icon" class="icon-image" />
+          <img
+            v-if="safeIconUrl(identity.icon)"
+            :src="safeIconUrl(identity.icon) ?? undefined"
+            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.identityName) })"
+            class="icon-image"
+          />
           <span v-else class="icon-text">{{ displayInitial }}</span>
           <Star
             v-if="identity.favourite"
@@ -186,34 +210,59 @@ watch(
 
       <section class="fields-section">
         <!-- Full Name -->
-        <ItemField label="full name" :displayValue="identity.full_name" />
+        <ItemField
+          :label="t(fieldMessages.fullName)"
+          :displayValue="identity.full_name"
+        />
 
         <!-- Email -->
-        <ItemField label="email" type="email" :displayValue="identity.email" :copyValue="identity.email" />
+        <ItemField
+          :label="t(fieldMessages.email)"
+          type="email"
+          :displayValue="identity.email"
+          :copyValue="identity.email"
+        />
 
         <!-- Phone -->
-        <ItemField label="phone" type="tel" :displayValue="identity.phone" :copyValue="identity.phone" />
+        <ItemField
+          :label="t(fieldMessages.phone)"
+          type="tel"
+          :displayValue="identity.phone"
+          :copyValue="identity.phone"
+        />
 
         <!-- Address -->
-        <ItemField label="address line 1" :displayValue="identity.address_line1" />
+        <ItemField
+          :label="t(fieldMessages.addressLine1)"
+          :displayValue="identity.address_line1"
+        />
 
-        <ItemField label="address line 2" :displayValue="identity.address_line2" />
+        <ItemField
+          :label="t(fieldMessages.addressLine2)"
+          :displayValue="identity.address_line2"
+        />
 
-        <ItemField label="city" :displayValue="identity.city" />
+        <ItemField :label="t(fieldMessages.city)" :displayValue="identity.city" />
 
-        <ItemField label="postal code" :displayValue="identity.postal_code" />
+        <ItemField
+          :label="t(fieldMessages.postalCode)"
+          :displayValue="identity.postal_code"
+        />
 
-        <ItemField label="country" :displayValue="identity.country" />
+        <ItemField
+          :label="t(fieldMessages.country)"
+          :displayValue="identity.country"
+        />
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
         <TagList :modelValue="identity.tags" />
       </section>
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${lastEdited} ` }}</span>
+        <span>{{ lastEditedLabel }}</span>
       </section>
     </main>
   </div>

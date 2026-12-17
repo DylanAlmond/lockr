@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import { VAULT_COLORS } from '../../util/constants.ts';
-import { colorMessages, fieldMessages, t } from '../../i18n';
+import {
+  fieldMessages,
+  t,
+  type MessageDescriptor
+} from '../../i18n';
 
 interface ColorOption {
   hex: string;
-  name: string;
+  /** Optional display name for a caller-supplied swatch without a descriptor. */
+  name?: string;
+  descriptor?: MessageDescriptor<Record<never, never>>;
 }
 
 interface Props {
@@ -24,27 +30,23 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
 }>();
 
-type ColorDescriptor = (typeof colorMessages)[keyof typeof colorMessages];
-
-const COLOR_LABELS: Record<string, ColorDescriptor> = {
-  '#6240BF': colorMessages.violet,
-  '#2563EB': colorMessages.blue,
-  '#059669': colorMessages.green,
-  '#D97706': colorMessages.amber,
-  '#DC2626': colorMessages.red,
-  '#DB2777': colorMessages.pink,
-  '#0891B2': colorMessages.cyan,
-  '#4B5563': colorMessages.slate
-};
+function descriptorFor(
+  color: ColorOption
+): MessageDescriptor<Record<never, never>> | undefined {
+  if (color.descriptor) return color.descriptor;
+  return VAULT_COLORS.find(
+    (vaultColor) => vaultColor.hex.toUpperCase() === color.hex.toUpperCase()
+  )?.descriptor;
+}
 
 const labelId = useId();
 const resolvedLabel = computed(() => props.label ?? t(fieldMessages.color));
 const resolvedColors = computed(() =>
   props.colors.map((color) => {
-    const descriptor = COLOR_LABELS[color.hex.toUpperCase()];
+    const descriptor = descriptorFor(color);
     return {
       ...color,
-      displayName: descriptor ? t(descriptor) : color.name
+      displayName: descriptor ? t(descriptor) : (color.name ?? color.hex)
     };
   })
 );

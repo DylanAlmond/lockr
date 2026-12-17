@@ -43,6 +43,7 @@ export { itemsMessages } from './messages/items';
 export { kindMessages } from './messages/kind';
 export { fieldMessages } from './messages/field';
 export { actionMessages } from './messages/action';
+export { formMessages } from './messages/form';
 export { modalMessages } from './messages/modal';
 export { aboutMessages } from './messages/about';
 export { colorMessages } from './messages/color';
