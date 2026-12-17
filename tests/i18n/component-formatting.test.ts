@@ -5,7 +5,7 @@ import ItemList from '../../src/components/panel/ItemList.vue';
 import NoteDetails from '../../src/components/panel/NoteDetails.vue';
 import CardDetails from '../../src/components/panel/CardDetails.vue';
 import AboutAppModal from '../../src/components/ui/AboutAppModal.vue';
-import { clearStoredLocale, locale, setLocale } from '../../src/i18n';
+import { clearStoredLocale, itemsMessages, locale, setLocale, t } from '../../src/i18n';
 import type { SafeItem } from '../../src/types';
 
 const fixtures = vi.hoisted(() => ({
@@ -207,7 +207,9 @@ describe('locale-aware component formatting', () => {
     await setLocale('en-XA');
     await settle();
     expect(wrapper.get('.timestamp-section').text()).toContain(
-      'Last edited Sunday, December 6, 2026 at 3:04:05 PM'
+      t(itemsMessages.lastEdited, {
+        date: 'Sunday, December 6, 2026 at 3:04:05 PM'
+      })
     );
 
     locale.value = 'tr';

@@ -9,6 +9,7 @@ export const actionMessages = defineMessages<{
   deleteKind: { readonly kind: string };
   favourite: Record<never, never>;
   uploadImage: Record<never, never>;
+  viewPassword: Record<never, never>;
 }>({
   copyField: {
     id: 'action.copyField',
@@ -54,5 +55,11 @@ export const actionMessages = defineMessages<{
     id: 'action.uploadImage',
     defaultMessage: 'Click to upload image',
     description: 'Default accessible name for the icon image upload control'
+  },
+  viewPassword: {
+    id: 'action.viewPassword',
+    defaultMessage: 'View Password',
+    description:
+      'Accessible name for the eye button that reveals an account password in the item detail view'
   }
 });
