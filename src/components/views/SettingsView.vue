@@ -18,6 +18,7 @@ import {
   commonMessages,
   fieldMessages,
   getIntl,
+  isolate,
   locale,
   localeDisplayName,
   navMessages,
@@ -43,7 +44,7 @@ const displayInitial = computed(() => {
 
 const probeDate = new Date();
 const probeValues = computed(() => ({
-  language: localeDisplayName(locale.value),
+  language: isolate(localeDisplayName(locale.value)),
   date: formatDateTime(getIntl(), probeDate)
 }));
 
@@ -105,6 +106,7 @@ watch(
         variant="label"
         icon-only
         :icon-component="ArrowLeft"
+        :icon-props="{ class: 'dir-icon' }"
         @click="router.back()"
       />
       <!-- <h1 class="titlebar-heading">Settings</h1> -->
@@ -132,6 +134,7 @@ watch(
                 v-model="form.name"
                 :maxlength="MAX_PROFILE_NAME_LENGTH"
                 :placeholder="t(fieldMessages.profileNamePlaceholder)"
+                direction="auto"
               />
             </div>
 

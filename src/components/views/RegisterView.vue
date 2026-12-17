@@ -108,6 +108,7 @@ async function handleRegister() {
     <Input
       v-model="name"
       type="text"
+      dir="auto"
       :placeholder="t(authMessages.registerNamePlaceholder)"
       name="name"
       :maxlength="MAX_PROFILE_NAME_LENGTH"
@@ -117,6 +118,7 @@ async function handleRegister() {
     <Input
       v-model="masterPassword"
       type="password"
+      dir="ltr"
       :placeholder="t(authMessages.registerMasterPasswordPlaceholder)"
       name="master_password"
       :maxlength="MAX_MASTER_PASSWORD_LENGTH"

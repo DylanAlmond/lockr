@@ -9,6 +9,7 @@ import {
   commonMessages,
   fieldMessages,
   getIntl,
+  isolate,
   itemsMessages,
   kindMessages,
   locale,
@@ -166,13 +167,17 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: t(actionMessages.deleteKind, { kind: t(kindMessages.cardName) }),
+    label: t(actionMessages.deleteKind, {
+      kind: isolate(t(kindMessages.cardName))
+    }),
     onSelect: () => {
       const name = card.value?.display_name || card.value?.cardholder_name;
       openModal(markRaw(AlertModal), {
         title: name
-          ? t(modalMessages.deleteTitle, { name })
-          : t(modalMessages.deleteUnnamedTitle, { kind: t(kindMessages.cardName) }),
+          ? t(modalMessages.deleteTitle, { name: isolate(name) })
+          : t(modalMessages.deleteUnnamedTitle, {
+              kind: isolate(t(kindMessages.cardName))
+            }),
         message: t(modalMessages.deleteMessage),
         actionLabel: t(commonMessages.delete),
         confirmationValue: card.value?.display_name || card.value?.cardholder_name || undefined,
@@ -218,7 +223,9 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
+        <span class="vault-name" dir="auto">{{
+          parentVault?.name || t(commonMessages.unknownVault)
+        }}</span>
       </div>
 
       <nav class="header-toolbar">
@@ -242,7 +249,9 @@ watch(
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.cardName) })"
+            :aria-label="
+              t(itemsMessages.kindMenuLabel, { kind: isolate(t(kindMessages.cardName)) })
+            "
             icon-only
             variant="label"
             size="small"
@@ -259,7 +268,9 @@ watch(
           <img
             v-if="safeIconUrl(card.icon)"
             :src="safeIconUrl(card.icon) ?? undefined"
-            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.cardName) })"
+            :alt="
+              t(itemsMessages.kindIconAlt, { kind: isolate(t(kindMessages.cardName)) })
+            "
             class="icon-image"
           />
           <span v-else class="icon-text">{{ displayInitial }}</span>
@@ -270,7 +281,7 @@ watch(
             color="var(--color-accent)"
           />
         </div>
-        <h1 class="display-name">{{ displayLabel }}</h1>
+        <h1 class="display-name" dir="auto">{{ displayLabel }}</h1>
       </section>
 
       <section class="card-data-section">
@@ -279,11 +290,13 @@ watch(
           <ItemField
             :label="t(fieldMessages.cardholderName)"
             :displayValue="card.cardholder_name"
+            direction="auto"
           />
-          <ItemField :label="t(fieldMessages.brand)" :displayValue="card.brand" />
+          <ItemField :label="t(fieldMessages.brand)" :displayValue="card.brand" direction="auto" />
           <ItemField
             :label="t(fieldMessages.expiry)"
             :displayValue="`${String(card.expiry_month).padStart(2, '0')}/${card.expiry_year}`"
+            direction="ltr"
           />
         </div>
 
@@ -296,12 +309,13 @@ watch(
             :display-value="secretDisplay(field)"
             :copy-action="copyActions[field.key]"
             :can-copy="secretPresent(field.key)"
+            direction="ltr"
           >
             <template #actions>
               <Button
                 v-if="secretPresent(field.key)"
                 :aria-label="
-                  t(actionMessages.toggleFieldVisibility, { field: field.label })
+                  t(actionMessages.toggleFieldVisibility, { field: isolate(field.label) })
                 "
                 icon-only
                 variant="outline"
@@ -320,7 +334,7 @@ watch(
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
+        <ChevronRight :size="20" class="dir-icon" />
         <span>{{ lastEditedLabel }}</span>
       </section>
     </main>

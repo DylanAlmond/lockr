@@ -245,6 +245,7 @@ async function handleSave() {
           v-model="form.display_name"
           :maxlength="MAX_DISPLAY_NAME_LENGTH"
           :placeholder="t(commonMessages.noValue)"
+          direction="auto"
         />
       </section>
 
@@ -257,6 +258,7 @@ async function handleSave() {
           v-model="form.username"
           :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
           :placeholder="t(commonMessages.noValue)"
+          direction="ltr"
         />
 
         <!-- Email -->
@@ -267,6 +269,7 @@ async function handleSave() {
           v-model="form.email"
           :maxlength="MAX_EMAIL_LENGTH"
           :placeholder="t(commonMessages.noValue)"
+          direction="ltr"
         />
 
         <!-- Password (part of the shared section; emptying it removes the value) -->
@@ -277,6 +280,7 @@ async function handleSave() {
           v-model="passwordInput"
           :maxlength="MAX_SECRET_VALUE_LENGTH"
           :placeholder="passwordPlaceholder"
+          direction="ltr"
           @focus="passwordFocused = true"
           @blur="passwordFocused = false"
         >
@@ -301,7 +305,7 @@ async function handleSave() {
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
+        <ChevronRight :size="20" class="dir-icon" />
         <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
       </section>
     </main>

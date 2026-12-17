@@ -8,6 +8,7 @@ import LoginView from '../../src/components/views/LoginView.vue';
 import RegisterView from '../../src/components/views/RegisterView.vue';
 import {
   clearStoredLocale,
+  isolate,
   localeDisplayName,
   masterPasswordSuggestionText,
   masterPasswordWarningText,
@@ -113,6 +114,7 @@ describe('localized auth surfaces', () => {
     const newUser = wrapper.get('.new-user-button');
     expect(newUser.attributes('aria-label')).toBe('New User');
     expect(wrapper.text()).toContain('New User');
+    expect(wrapper.get('.user-list .user-profile span[dir="auto"]').text()).toBe('Alice');
     expect(wrapper.get('img').attributes('alt')).toBe('User icon');
 
     await setLocale('en-XA');
@@ -129,6 +131,8 @@ describe('localized auth surfaces', () => {
     const input = wrapper.get('input[name="master_password"]');
     const submit = wrapper.get('button[type="submit"]');
     expect(input.attributes('placeholder')).toBe('Enter your master password...');
+    expect(input.attributes('dir')).toBe('ltr');
+    expect(wrapper.get('.user-profile span[dir="auto"]').text()).toBe('Alice');
     expect(wrapper.get('img').attributes('alt')).toBe('User icon');
     expect(submit.text()).toBe('Unlock');
 
@@ -206,6 +210,8 @@ describe('localized auth surfaces', () => {
     const submit = wrapper.get('button[type="submit"]');
     expect(nameInput.attributes('placeholder')).toBe('Enter a new user name...');
     expect(passwordInput.attributes('placeholder')).toBe('Enter a new master password...');
+    expect(nameInput.attributes('dir')).toBe('auto');
+    expect(passwordInput.attributes('dir')).toBe('ltr');
     expect(submit.text()).toBe('Create & Unlock');
 
     await nameInput.setValue('Alice');
@@ -338,7 +344,7 @@ describe('localized auth surfaces', () => {
     expect(wrapper.get('.auth-language').attributes('title')).toBe('Change language');
     expect(
       wrapper.findAll('option').map((option) => option.text())
-    ).toContain(`${localeDisplayName('en-XA')} (Beta)`);
+    ).toContain(`${isolate(localeDisplayName('en-XA'))} (${isolate('Beta')})`);
 
     await setLocale('en-XA');
     await settle();

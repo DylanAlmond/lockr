@@ -14,6 +14,7 @@ import {
   clearStoredLocale,
   commonMessages,
   fieldMessages,
+  isolate,
   itemsMessages,
   kindMessages,
   modalMessages,
@@ -256,13 +257,13 @@ describe('account details surface', () => {
     expect(wrapper.get('.password-strength').text()).toBe('Good');
     expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
     expect(wrapper.get('[aria-label="Favourite"]').exists()).toBe(true);
-    expect(wrapper.get('[aria-label="Account Menu"]').exists()).toBe(true);
+    expect(wrapper.get(`[aria-label="${isolate('Account')} Menu"]`).exists()).toBe(true);
     expect(wrapper.get('[aria-label="View Password"]').exists()).toBe(true);
-    expect(wrapper.get('[aria-label="Copy username"]').exists()).toBe(true);
+    expect(wrapper.get(`[aria-label="Copy ${isolate('username')}"]`).exists()).toBe(true);
     expect(wrapper.findAll('button').map((node) => node.text())).toContain('Edit');
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       'Move to Vault',
-      'Delete Account'
+      `Delete ${isolate('Account')}`
     ]);
 
     await setLocale('en-XA');
@@ -278,7 +279,11 @@ describe('account details surface', () => {
     expect(wrapper.get('[aria-label="' + t(actionMessages.favourite) + '"]').exists()).toBe(true);
     expect(
       wrapper
-        .get('[aria-label="' + t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.accountName) }) + '"]')
+        .get(
+          '[aria-label="' +
+            t(itemsMessages.kindMenuLabel, { kind: isolate(t(kindMessages.accountName)) }) +
+            '"]'
+        )
         .exists()
     ).toBe(true);
     expect(
@@ -293,7 +298,7 @@ describe('account details surface', () => {
     );
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       t(actionMessages.moveToVault),
-      t(actionMessages.deleteKind, { kind: t(kindMessages.accountName) })
+      t(actionMessages.deleteKind, { kind: isolate(t(kindMessages.accountName)) })
     ]);
     for (const text of [
       'Personal',
@@ -314,7 +319,7 @@ describe('account details surface', () => {
     await wrapper.findAll('.dropdown-stub-item')[1]?.trigger('click');
     expect(fixtures.openModal).toHaveBeenCalledTimes(1);
     const props = fixtures.openModal.mock.calls[0]?.[1] as Record<string, string>;
-    expect(props.title).toBe('Delete "Ada Lovelace"');
+    expect(props.title).toBe(`Delete "${isolate('Ada Lovelace')}"`);
     expect(props.message).toBe("Are you sure you want to continue? This can't be undone.");
     expect(props.actionLabel).toBe('Delete');
 
@@ -323,7 +328,7 @@ describe('account details surface', () => {
     await wrapper.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const localized = fixtures.openModal.mock.calls[1]?.[1] as Record<string, string>;
     expect(localized.title).toBe(
-      t(modalMessages.deleteTitle, { name: 'Ada Lovelace' })
+      t(modalMessages.deleteTitle, { name: isolate('Ada Lovelace') })
     );
     expect(localized.message).toBe(t(modalMessages.deleteMessage));
     expect(localized.actionLabel).toBe(t(commonMessages.delete));
@@ -352,13 +357,19 @@ describe('card details surface', () => {
       'Privat'
     ]);
     expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
-    expect(wrapper.get('[aria-label="Toggle card number visibility"]').exists()).toBe(true);
-    expect(wrapper.get('[aria-label="Toggle security code visibility"]').exists()).toBe(true);
-    expect(wrapper.get('[aria-label="Toggle pin visibility"]').exists()).toBe(true);
-    expect(wrapper.get('[aria-label="Card Menu"]').exists()).toBe(true);
+    expect(
+      wrapper.get(`[aria-label="Toggle ${isolate('card number')} visibility"]`).exists()
+    ).toBe(true);
+    expect(
+      wrapper.get(`[aria-label="Toggle ${isolate('security code')} visibility"]`).exists()
+    ).toBe(true);
+    expect(wrapper.get(`[aria-label="Toggle ${isolate('pin')} visibility"]`).exists()).toBe(
+      true
+    );
+    expect(wrapper.get(`[aria-label="${isolate('Card')} Menu"]`).exists()).toBe(true);
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       'Move to Vault',
-      'Delete Card'
+      `Delete ${isolate('Card')}`
     ]);
 
     await setLocale('en-XA');
@@ -376,7 +387,9 @@ describe('card details surface', () => {
       wrapper
         .get(
           '[aria-label="' +
-            t(actionMessages.toggleFieldVisibility, { field: t(fieldMessages.cardNumber) }) +
+            t(actionMessages.toggleFieldVisibility, {
+              field: isolate(t(fieldMessages.cardNumber))
+            }) +
             '"]'
         )
         .exists()
@@ -389,7 +402,7 @@ describe('card details surface', () => {
     );
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       t(actionMessages.moveToVault),
-      t(actionMessages.deleteKind, { kind: t(kindMessages.cardName) })
+      t(actionMessages.deleteKind, { kind: isolate(t(kindMessages.cardName)) })
     ]);
     for (const text of [
       'Travel Card',
@@ -409,7 +422,7 @@ describe('card details surface', () => {
 
     await wrapper.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const props = fixtures.openModal.mock.calls[0]?.[1] as Record<string, string>;
-    expect(props.title).toBe('Delete "Travel Card"');
+    expect(props.title).toBe(`Delete "${isolate('Travel Card')}"`);
     expect(props.message).toBe("Are you sure you want to continue? This can't be undone.");
     expect(props.actionLabel).toBe('Delete');
   });
@@ -437,10 +450,10 @@ describe('identity details surface', () => {
       'Zuhause'
     ]);
     expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
-    expect(wrapper.get('[aria-label="Identity Menu"]').exists()).toBe(true);
+    expect(wrapper.get(`[aria-label="${isolate('Identity')} Menu"]`).exists()).toBe(true);
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       'Move to Vault',
-      'Delete Identity'
+      `Delete ${isolate('Identity')}`
     ]);
 
     await setLocale('en-XA');
@@ -466,14 +479,16 @@ describe('identity details surface', () => {
       wrapper
         .get(
           '[aria-label="' +
-            t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.identityName) }) +
+            t(itemsMessages.kindMenuLabel, {
+              kind: isolate(t(kindMessages.identityName))
+            }) +
             '"]'
         )
         .exists()
     ).toBe(true);
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       t(actionMessages.moveToVault),
-      t(actionMessages.deleteKind, { kind: t(kindMessages.identityName) })
+      t(actionMessages.deleteKind, { kind: isolate(t(kindMessages.identityName)) })
     ]);
     for (const text of [
       'Ada Identity',
@@ -498,7 +513,7 @@ describe('identity details surface', () => {
 
     await wrapper.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const props = fixtures.openModal.mock.calls[0]?.[1] as Record<string, string>;
-    expect(props.title).toBe('Delete "Ada Identity"');
+    expect(props.title).toBe(`Delete "${isolate('Ada Identity')}"`);
     expect(props.message).toBe("Are you sure you want to continue? This can't be undone.");
     expect(props.actionLabel).toBe('Delete');
 
@@ -507,7 +522,7 @@ describe('identity details surface', () => {
     await wrapper.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const localized = fixtures.openModal.mock.calls[1]?.[1] as Record<string, string>;
     expect(localized.title).toBe(
-      t(modalMessages.deleteTitle, { name: 'Ada Identity' })
+      t(modalMessages.deleteTitle, { name: isolate('Ada Identity') })
     );
     expect(localized.message).toBe(t(modalMessages.deleteMessage));
   });
@@ -529,10 +544,10 @@ describe('note details surface', () => {
     ]);
     expect(wrapper.get('.display-name').text()).toBe('Recovery Notes');
     expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
-    expect(wrapper.get('[aria-label="Note Menu"]').exists()).toBe(true);
+    expect(wrapper.get(`[aria-label="${isolate('Note')} Menu"]`).exists()).toBe(true);
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       'Move to Vault',
-      'Delete Note'
+      `Delete ${isolate('Note')}`
     ]);
 
     await setLocale('en-XA');
@@ -553,14 +568,14 @@ describe('note details surface', () => {
       wrapper
         .get(
           '[aria-label="' +
-            t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.noteName) }) +
+            t(itemsMessages.kindMenuLabel, { kind: isolate(t(kindMessages.noteName)) }) +
             '"]'
         )
         .exists()
     ).toBe(true);
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       t(actionMessages.moveToVault),
-      t(actionMessages.deleteKind, { kind: t(kindMessages.noteName) })
+      t(actionMessages.deleteKind, { kind: isolate(t(kindMessages.noteName)) })
     ]);
     for (const text of ['Recovery Notes', 'recovery', 'Notizen', 'café details']) {
       expect(wrapper.text()).toContain(text);
@@ -573,14 +588,14 @@ describe('note details surface', () => {
 
     await wrapper.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const props = fixtures.openModal.mock.calls[0]?.[1] as Record<string, string>;
-    expect(props.title).toBe('Delete "Recovery Notes"');
+    expect(props.title).toBe(`Delete "${isolate('Recovery Notes')}"`);
 
     fixtures.state.activeItem = noteItem({ display_name: null, title: null });
     const untitled = await mountDetails(NoteDetails);
     expect(untitled.get('.display-name').text()).toBe('Untitled');
     await untitled.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const unnamedProps = fixtures.openModal.mock.calls[1]?.[1] as Record<string, string>;
-    expect(unnamedProps.title).toBe('Delete Note');
+    expect(unnamedProps.title).toBe(`Delete ${isolate('Note')}`);
 
     await setLocale('en-XA');
     await nextTick();
@@ -588,7 +603,7 @@ describe('note details surface', () => {
     await untitled.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const localized = fixtures.openModal.mock.calls[2]?.[1] as Record<string, string>;
     expect(localized.title).toBe(
-      t(modalMessages.deleteUnnamedTitle, { kind: t(kindMessages.noteName) })
+      t(modalMessages.deleteUnnamedTitle, { kind: isolate(t(kindMessages.noteName)) })
     );
   });
 });

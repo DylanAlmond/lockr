@@ -21,6 +21,7 @@ import {
 } from '../../i18n/index.ts';
 import { useErrorStore } from '../../stores/errorStore.ts';
 import { toLocaleUpperCase } from '../../util/format.ts';
+import { resolveDirection } from '../../util/direction.ts';
 
 const { login, logout, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
@@ -65,6 +66,24 @@ function userInitial(name?: string | null): string {
 const hasUser = computed(() => !!selectedUser.value);
 
 const scrollContainer = ref<HTMLElement | null>(null);
+let wheelTarget: HTMLElement | null = null;
+
+watch(
+  scrollContainer,
+  (element) => {
+    if (wheelTarget) {
+      wheelTarget.removeEventListener('wheel', handleWheel);
+      wheelTarget = null;
+    }
+    if (element) {
+      // Non-passive so translating a vertical wheel into horizontal scroll can
+      // cancel the page scroll.
+      element.addEventListener('wheel', handleWheel, { passive: false });
+      wheelTarget = element;
+    }
+  },
+  { flush: 'post' }
+);
 
 onMounted(async () => {
   availableUsers.value = (await getUsers()) || [];
@@ -75,6 +94,10 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  if (wheelTarget) {
+    wheelTarget.removeEventListener('wheel', handleWheel);
+    wheelTarget = null;
+  }
   throttleSequence += 1;
   clearThrottleTimer();
 });
@@ -158,14 +181,31 @@ function applyRouteUser() {
   void refreshThrottle();
 }
 
-// Translate vertical wheel scroll into horizontal scroll
+// Translate vertical wheel scroll into horizontal scroll. Modern RTL
+// scrollLeft runs 0 at inline-start to -max at inline-end, so the delta is
+// negated and explicitly clamped at both ends.
 function handleWheel(e: WheelEvent) {
-  if (!scrollContainer.value) return;
+  const container = scrollContainer.value;
+  if (!container || e.deltaY === 0) return;
 
-  // If it's a vertical scroll (deltaY is non-zero), prevent default and scroll horizontally
-  if (e.deltaY !== 0) {
-    e.preventDefault();
-    scrollContainer.value.scrollLeft += e.deltaY;
+  e.preventDefault();
+  const isRtl = resolveDirection(container) === 'rtl';
+  const sign = isRtl ? -1 : 1;
+  let delta = sign * e.deltaY;
+  const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+
+  if (maxScroll > 0) {
+    const min = isRtl ? -maxScroll : 0;
+    const max = isRtl ? 0 : maxScroll;
+    const target = Math.max(min, Math.min(max, container.scrollLeft + delta));
+    delta = target - container.scrollLeft;
+    if (delta === 0) return;
+  }
+
+  if (typeof container.scrollBy === 'function') {
+    container.scrollBy({ left: delta, behavior: 'auto' });
+  } else {
+    container.scrollLeft += delta;
   }
 }
 
@@ -247,12 +287,13 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
         />
         <span v-else class="icon-text">{{ userInitial(selectedUser?.name) }}</span>
       </div>
-      <span>{{ selectedUser?.name }}</span>
+      <span dir="auto">{{ selectedUser?.name }}</span>
     </div>
 
     <Input
       v-model="masterPassword"
       type="password"
+      dir="ltr"
       :placeholder="t(authMessages.masterPasswordPlaceholder)"
       name="master_password"
       :maxlength="MAX_MASTER_PASSWORD_LENGTH"
@@ -279,7 +320,6 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
     v-else
     ref="scrollContainer"
     class="user-list-wrapper no-scrollbar"
-    @wheel.passive="handleWheel"
   >
     <ul class="user-list no-scrollbar">
       <li v-for="user in availableUsers" :key="user.id">
@@ -293,7 +333,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
             />
             <span v-else class="icon-text">{{ userInitial(user.name) }}</span>
           </button>
-          <span>{{ user.name }}</span>
+          <span dir="auto">{{ user.name }}</span>
         </div>
       </li>
 

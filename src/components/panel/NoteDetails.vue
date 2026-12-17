@@ -9,6 +9,7 @@ import {
   commonMessages,
   fieldMessages,
   getIntl,
+  isolate,
   itemsMessages,
   kindMessages,
   locale,
@@ -104,13 +105,17 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: t(actionMessages.deleteKind, { kind: t(kindMessages.noteName) }),
+    label: t(actionMessages.deleteKind, {
+      kind: isolate(t(kindMessages.noteName))
+    }),
     onSelect: () => {
       const name = note.value?.display_name || note.value?.title;
       openModal(markRaw(AlertModal), {
         title: name
-          ? t(modalMessages.deleteTitle, { name })
-          : t(modalMessages.deleteUnnamedTitle, { kind: t(kindMessages.noteName) }),
+          ? t(modalMessages.deleteTitle, { name: isolate(name) })
+          : t(modalMessages.deleteUnnamedTitle, {
+              kind: isolate(t(kindMessages.noteName))
+            }),
         message: t(modalMessages.deleteMessage),
         actionLabel: t(commonMessages.delete),
         confirmationValue: note.value?.display_name || note.value?.title || undefined,
@@ -148,7 +153,9 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
+        <span class="vault-name" dir="auto">{{
+          parentVault?.name || t(commonMessages.unknownVault)
+        }}</span>
       </div>
 
       <nav class="header-toolbar">
@@ -172,7 +179,9 @@ watch(
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.noteName) })"
+            :aria-label="
+              t(itemsMessages.kindMenuLabel, { kind: isolate(t(kindMessages.noteName)) })
+            "
             icon-only
             variant="label"
             size="small"
@@ -189,7 +198,9 @@ watch(
           <img
             v-if="safeIconUrl(note.icon)"
             :src="safeIconUrl(note.icon) ?? undefined"
-            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.noteName) })"
+            :alt="
+              t(itemsMessages.kindIconAlt, { kind: isolate(t(kindMessages.noteName)) })
+            "
             class="icon-image"
           />
           <span v-else class="icon-text">
@@ -202,12 +213,12 @@ watch(
             color="var(--color-accent)"
           />
         </div>
-        <h1 class="display-name">{{ displayLabel }}</h1>
+        <h1 class="display-name" dir="auto">{{ displayLabel }}</h1>
       </section>
 
       <section class="note-body-section">
         <h2>{{ t(fieldMessages.body) }}</h2>
-        <p class="note-body">{{ note.body }}</p>
+        <p class="note-body" dir="auto">{{ note.body }}</p>
       </section>
 
       <section class="tags-section">
@@ -216,7 +227,7 @@ watch(
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
+        <ChevronRight :size="20" class="dir-icon" />
         <span>{{ lastEditedLabel }}</span>
       </section>
     </main>

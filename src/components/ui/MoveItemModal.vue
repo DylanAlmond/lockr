@@ -6,7 +6,14 @@ import Button from './Button.vue';
 import { useVault } from '../../composables/useVault.ts';
 import useAppStore from '../../stores/appStore.ts';
 import Select from './Select.vue';
-import { actionMessages, commonMessages, fieldMessages, modalMessages, t } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  isolate,
+  modalMessages,
+  t
+} from '../../i18n';
 
 const { getUnlockedVaults } = useVault();
 const { state, moveActiveItem } = useAppStore();
@@ -45,7 +52,7 @@ const otherVaults = computed(() =>
 
 const moveDescription = computed(() =>
   itemLabel.value
-    ? t(modalMessages.moveItemDescription, { item: itemLabel.value })
+    ? t(modalMessages.moveItemDescription, { item: isolate(itemLabel.value) })
     : t(modalMessages.moveItemDescriptionFallback)
 );
 
@@ -88,7 +95,7 @@ onMounted(async () => {
       </header>
 
       <main>
-        <p class="description">{{ moveDescription }}</p>
+        <p class="description" dir="auto">{{ moveDescription }}</p>
 
         <div class="select-section">
           <h2 id="move-vault-label">{{ t(fieldMessages.vault) }}</h2>

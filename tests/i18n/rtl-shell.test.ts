@@ -156,7 +156,10 @@ describe('RTL root direction invariants', () => {
     ]) {
       setNavigator(fixture.ua, fixture.platform);
       const wrapper = await mountSidebar();
-      expect(wrapper.findAll('[dir]')).toHaveLength(0);
+      expect(wrapper.get('.user-name').attributes('dir')).toBe('auto');
+      expect(
+        wrapper.findAll('[dir]').every((node) => node.attributes('dir') === 'auto')
+      ).toBe(true);
       expect(
         wrapper.get('.logo-container').classes().includes('logo-container--controls-left')
       ).toBe(fixture.controlsLeft);

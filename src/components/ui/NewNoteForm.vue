@@ -113,6 +113,7 @@ onMounted(async () => {
             v-model="form.title"
             :maxlength="MAX_NOTE_TITLE_LENGTH"
             :placeholder="t(fieldMessages.titlePlaceholder)"
+            direction="auto"
           />
 
           <!-- Body -->
@@ -121,6 +122,7 @@ onMounted(async () => {
               <h2>{{ t(fieldMessages.body) }}</h2>
               <textarea
                 v-model="form.body"
+                dir="auto"
                 class="body-input"
                 :maxlength="MAX_NOTE_BODY_LENGTH"
                 rows="10"

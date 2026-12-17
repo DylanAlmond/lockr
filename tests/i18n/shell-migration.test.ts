@@ -7,6 +7,7 @@ import Sidebar from '../../src/components/layout/Sidebar.vue';
 import ItemList from '../../src/components/panel/ItemList.vue';
 import {
   clearStoredLocale,
+  isolate,
   itemsMessages,
   navMessages,
   setLocale,
@@ -235,7 +236,7 @@ describe('migrated shell copy', () => {
 
     expect(wrapper.get('.sort-options').text()).toBe('Date Updated|Alphabetical');
     expect(wrapper.findAll('.item-icon img')[0]?.attributes('alt')).toBe('Item icon');
-    expect(wrapper.text()).toContain('ending in 1234');
+    expect(wrapper.text()).toContain(`ending in ${isolate('1234')}`);
     expect(wrapper.get('.filter-wrapper button').attributes('aria-label')).toBe('A-Z');
 
     await setLocale('en-XA');
@@ -244,7 +245,9 @@ describe('migrated shell copy', () => {
       `${t(itemsMessages.sortDateUpdated)}|${t(itemsMessages.sortAlphabetical)}`
     );
     expect(wrapper.get('.filter-wrapper button').attributes('aria-label')).toContain('[!!');
-    expect(wrapper.text()).toContain(t(itemsMessages.cardEndingIn, { last4: '1234' }));
+    expect(wrapper.text()).toContain(
+      t(itemsMessages.cardEndingIn, { last4: isolate('1234') })
+    );
 
     fixtures.items = [];
     await setLocale('en-GB');

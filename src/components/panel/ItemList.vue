@@ -19,7 +19,15 @@ import Select from '../ui/Select.vue';
 import { useModal } from '../../composables/useModal.ts';
 import NewItemModal from '../ui/NewItemModal.vue';
 import { safeIconUrl } from '../../util/safeIcon.ts';
-import { commonMessages, getIntl, itemsMessages, locale, navMessages, t } from '../../i18n';
+import {
+  commonMessages,
+  getIntl,
+  isolate,
+  itemsMessages,
+  locale,
+  navMessages,
+  t
+} from '../../i18n';
 import { compareText, formatMonth, toLocaleUpperCase } from '../../util/format.ts';
 
 type Props = ItemFilter & {
@@ -63,7 +71,7 @@ function itemSubtitle(item: SafeItem): string {
   if (item.kind === 'identity') return item.email || item.phone || item.full_name;
   if (item.kind === 'card') {
     return item.card_number_last4
-      ? t(itemsMessages.cardEndingIn, { last4: item.card_number_last4 })
+      ? t(itemsMessages.cardEndingIn, { last4: isolate(item.card_number_last4) })
       : item.brand || '';
   }
   return noteSnippet(item.body) || item.title || '';
@@ -260,8 +268,8 @@ watch(
                 />
               </div>
               <div class="item-meta">
-                <h3>{{ itemLabel(item) }}</h3>
-                <span>{{ itemSubtitle(item) }}</span>
+                <h3 dir="auto">{{ itemLabel(item) }}</h3>
+                <span dir="auto">{{ itemSubtitle(item) }}</span>
               </div>
             </RouterLink>
           </li>

@@ -17,7 +17,7 @@ export const modalMessages = defineMessages<{
 }>({
   confirmPrompt: {
     id: 'modal.confirmPrompt',
-    defaultMessage: 'Type <strong>{value}</strong> to confirm',
+    defaultMessage: 'Type <strong><bdi>{value}</bdi></strong> to confirm',
     description:
       'Label above the typed confirmation input; value is the item or profile name the user must retype'
   },

@@ -110,6 +110,7 @@ describe('localized settings surface', () => {
     );
     expect(wrapper.findAll('.item-field h2').map((node) => node.text())).toContain('name');
     expect(wrapper.get('.field-input').attributes('placeholder')).toBe('Your name');
+    expect(wrapper.get('.field-input').attributes('dir')).toBe('auto');
     expect(wrapper.get('.profile-form button[type="submit"]').text()).toBe('Save Changes');
 
     const empty = wrapper.get('.section-actions');

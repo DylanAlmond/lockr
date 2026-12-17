@@ -143,7 +143,7 @@ onMounted(refreshVaults);
           />
           <span v-else class="icon-text"> {{ userInitial(user?.name) }} </span>
         </div>
-        <span class="user-name">{{ userName }}</span>
+        <span class="user-name" dir="auto">{{ userName }}</span>
       </div>
 
       <Button
@@ -152,6 +152,7 @@ onMounted(refreshVaults);
         variant="label"
         size="small"
         :icon-component="LogOut"
+        :icon-props="{ class: 'dir-icon' }"
         @click="logout"
       />
     </div>
@@ -196,7 +197,7 @@ onMounted(refreshVaults);
                 :style="{ backgroundColor: vault.color }"
                 aria-hidden="true"
               ></span>
-              <span>{{ vault.name }}</span>
+              <span dir="auto">{{ vault.name }}</span>
             </RouterLink>
 
             <Dropdown class="vault-menu" :list="vaultMenuItems(vault)" #trigger="{ triggerProps }">

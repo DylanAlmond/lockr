@@ -2,7 +2,7 @@ import type { MessageDescriptor, MessageValues } from './defineMessages';
 import { defineMessages } from './defineMessages';
 import type { ErrorCode } from '../types/errors';
 import { parseAppError } from '../types/errors';
-import { t } from './index';
+import { isolate, t } from './index';
 
 /**
  * Every error code maps to exactly one descriptor. The record type is
@@ -249,7 +249,11 @@ export function tError(error: unknown): string {
       ? ERROR_MESSAGES[parsed.code]
       : ERROR_MESSAGES['internal.unexpected'];
   try {
-    return t(descriptor as MessageDescriptor, parsed.params as MessageValues);
+    const values: MessageValues = {};
+    for (const [key, value] of Object.entries(parsed.params)) {
+      values[key] = typeof value === 'string' ? isolate(value) : value;
+    }
+    return t(descriptor as MessageDescriptor, values);
   } catch {
     return t(ERROR_MESSAGES['internal.unexpected'] as MessageDescriptor, {});
   }

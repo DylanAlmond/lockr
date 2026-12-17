@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import {
   getLocaleEntry,
+  isolate,
   locale,
   localeDisplayName,
   selectableLocales,
@@ -20,8 +21,8 @@ const options = computed(() =>
       label:
         entry.status === 'beta'
           ? t(settingsMessages.languageBetaOption, {
-              language: autonym,
-              beta: t(settingsMessages.languageBeta)
+              language: isolate(autonym),
+              beta: isolate(t(settingsMessages.languageBeta))
             })
           : autonym
     };

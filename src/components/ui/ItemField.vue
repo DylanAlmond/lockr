@@ -3,7 +3,7 @@ import { ref, computed, onUnmounted, watch } from 'vue';
 import { Copy, Check } from '@lucide/vue';
 import Button from './Button.vue';
 import { ACCOUNT_PASSWORD_MASK } from '../../util/secrets.ts';
-import { actionMessages, commonMessages, t } from '../../i18n';
+import { actionMessages, commonMessages, isolate, t } from '../../i18n';
 
 type CopyableValue = string | null | (() => string | null | Promise<string | null>);
 
@@ -25,6 +25,10 @@ interface Props {
   placeholder?: string;
   /** Renderer hint only; `validation.rs` is authoritative. */
   maxlength?: number;
+  /** Bidi override for the displayed or edited value. */
+  direction?: 'auto' | 'ltr' | 'rtl';
+  /** Alias accepted for callers mirroring the native `dir` attribute. */
+  dir?: 'auto' | 'ltr' | 'rtl';
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -46,8 +50,9 @@ const emit = defineEmits<{
 const copied = ref(false);
 const copiedLabel = computed(() => t(commonMessages.copied));
 const noValueLabel = computed(() => t(commonMessages.noValue));
+const valueDirection = computed(() => props.direction ?? props.dir ?? 'auto');
 const copyFieldLabel = computed(() =>
-  t(actionMessages.copyField, { field: props.label })
+  t(actionMessages.copyField, { field: isolate(props.label) })
 );
 // Cosmetic only: the real 30-second clipboard compare-and-clear lives in the
 // Rust core. This timer just resets the copied feedback label.
@@ -114,7 +119,9 @@ watch(
     props.modelValue,
     props.input,
     props.required,
-    props.placeholder
+    props.placeholder,
+    props.direction,
+    props.dir
   ],
   () => {
     if (cooldownTimer) {
@@ -146,6 +153,7 @@ onUnmounted(() => {
         :placeholder="placeholder"
         :required="required"
         :maxlength="maxlength"
+        :dir="valueDirection"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @focus="emit('focus')"
         @blur="emit('blur')"
@@ -154,7 +162,7 @@ onUnmounted(() => {
       <!-- Display Mode -->
       <template v-else>
         <span v-if="copied" class="copied">{{ copiedLabel }}</span>
-        <span v-else>{{ displayValue || noValueLabel }}</span>
+        <span v-else :dir="valueDirection">{{ displayValue || noValueLabel }}</span>
       </template>
     </div>
 

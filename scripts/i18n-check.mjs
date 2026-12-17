@@ -12,7 +12,7 @@ const SOURCE_TAG = 'en-GB';
 const VALID_STATUSES = new Set(['source', 'reviewed', 'beta', 'draft']);
 const VALID_DIRS = new Set(['ltr', 'rtl']);
 const SELECTABLE_STATUSES = new Set(['source', 'reviewed', 'beta']);
-const ALLOWED_TAGS = new Set(['strong', 'b', 'em', 'code']);
+const ALLOWED_TAGS = new Set(['strong', 'b', 'bdi', 'em', 'code']);
 const CRITICAL_PREFIXES = [
   'error.auth.',
   'error.validation.',

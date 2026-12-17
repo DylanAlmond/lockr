@@ -9,6 +9,7 @@ import {
   commonMessages,
   fieldMessages,
   getIntl,
+  isolate,
   itemsMessages,
   kindMessages,
   locale,
@@ -145,13 +146,17 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: t(actionMessages.deleteKind, { kind: t(kindMessages.accountName) }),
+    label: t(actionMessages.deleteKind, {
+      kind: isolate(t(kindMessages.accountName))
+    }),
     onSelect: () => {
       openModal(markRaw(AlertModal), {
         title: account.value?.display_name
-          ? t(modalMessages.deleteTitle, { name: account.value.display_name })
+          ? t(modalMessages.deleteTitle, {
+              name: isolate(account.value.display_name)
+            })
           : t(modalMessages.deleteUnnamedTitle, {
-              kind: t(kindMessages.accountName)
+              kind: isolate(t(kindMessages.accountName))
             }),
         message: t(modalMessages.deleteMessage),
         actionLabel: t(commonMessages.delete),
@@ -200,7 +205,9 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
+        <span class="vault-name" dir="auto">{{
+          parentVault?.name || t(commonMessages.unknownVault)
+        }}</span>
       </div>
 
       <nav class="header-toolbar">
@@ -224,7 +231,9 @@ watch(
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.accountName) })"
+            :aria-label="
+              t(itemsMessages.kindMenuLabel, { kind: isolate(t(kindMessages.accountName)) })
+            "
             icon-only
             variant="label"
             size="small"
@@ -241,7 +250,9 @@ watch(
           <img
             v-if="safeIconUrl(account.icon)"
             :src="safeIconUrl(account.icon) ?? undefined"
-            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.accountName) })"
+            :alt="
+              t(itemsMessages.kindIconAlt, { kind: isolate(t(kindMessages.accountName)) })
+            "
             class="icon-image"
           />
           <span v-else class="icon-text">
@@ -253,7 +264,7 @@ watch(
             :fill="account.favourite ? 'var(--color-accent)' : undefined"
           />
         </div>
-        <h1 class="display-name">{{ account.display_name }}</h1>
+        <h1 class="display-name" dir="auto">{{ account.display_name }}</h1>
       </section>
 
       <section class="item-fields-section">
@@ -264,6 +275,7 @@ watch(
           :display-value="account.username"
           :copy-value="account.username"
           :can-copy="!!account.username"
+          direction="ltr"
         />
 
         <!-- Email -->
@@ -273,6 +285,7 @@ watch(
           :display-value="account.email || t(itemsMessages.noEmail)"
           :copy-value="account.email"
           :can-copy="!!account.email"
+          direction="ltr"
         />
 
         <!-- Password -->
@@ -288,6 +301,7 @@ watch(
           "
           :copy-action="copyPassword"
           :can-copy="!!passwordEntropy?.guesses"
+          direction="ltr"
         >
           <template #actions>
             <span v-if="passwordEntropy?.guesses" class="password-strength">
@@ -314,7 +328,7 @@ watch(
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
+        <ChevronRight :size="20" class="dir-icon" />
         <span>{{ lastEditedLabel }}</span>
       </section>
     </main>
