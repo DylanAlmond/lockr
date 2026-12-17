@@ -4,7 +4,15 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  getIntl,
+  locale,
+  t
+} from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
@@ -22,7 +30,9 @@ const note = computed(() =>
   state.activeItem?.kind === 'note' ? state.activeItem : null
 );
 
-const displayLabel = computed(() => note.value?.display_name || note.value?.title || 'Untitled');
+const displayLabel = computed(
+  () => note.value?.display_name || note.value?.title || t(commonMessages.untitled)
+);
 
 const displayInitial = computed(() =>
   toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
@@ -93,16 +103,18 @@ async function handleSave() {
 
 <template>
   <!-- Empty -->
-  <div v-if="!note" class="wrapper">No note found.</div>
+  <div v-if="!note" class="wrapper">{{ t(formMessages.noteNotFound) }}</div>
 
   <!-- Edit Mode -->
   <div v-else class="wrapper">
     <header>
-      <span class="editmode-label">Editing</span>
+      <span class="editmode-label">{{ t(commonMessages.editing) }}</span>
 
       <nav class="header-toolbar">
-        <Button variant="solid" size="small" @click="handleCancel">Cancel</Button>
-        <Button size="small" @click="handleSave">Save</Button>
+        <Button variant="solid" size="small" @click="handleCancel">
+          {{ t(commonMessages.cancel) }}
+        </Button>
+        <Button size="small" @click="handleSave">{{ t(commonMessages.save) }}</Button>
       </nav>
     </header>
 
@@ -111,45 +123,45 @@ async function handleSave() {
         <IconUpload
           v-model="form.icon"
           :fallback-text="displayInitial"
-          aria-label="Click to upload note icon"
+          :aria-label="t(actionMessages.uploadNoteIcon)"
         />
       </section>
 
       <section class="note-fields-section">
         <!-- Title -->
         <ItemField
-          label="title"
+          :label="t(fieldMessages.title)"
           type="text"
           input
           v-model="form.title"
           :maxlength="MAX_NOTE_TITLE_LENGTH"
-          placeholder="No Value"
+          :placeholder="t(commonMessages.noValue)"
         />
 
         <!-- Body -->
         <div class="body-field">
           <div class="field-meta">
-            <h2>body</h2>
+            <h2>{{ t(fieldMessages.body) }}</h2>
             <textarea
               v-model="form.body"
               class="body-input"
               :maxlength="MAX_NOTE_BODY_LENGTH"
               rows="10"
-              placeholder="No Value"
+              :placeholder="t(commonMessages.noValue)"
             ></textarea>
           </div>
         </div>
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
 
         <TagList v-model="form.tags" editable />
       </section>
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${lastEdited} ` }}</span>
+        <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
       </section>
     </main>
   </div>

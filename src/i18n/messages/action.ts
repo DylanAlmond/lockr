@@ -10,6 +10,11 @@ export const actionMessages = defineMessages<{
   favourite: Record<never, never>;
   uploadImage: Record<never, never>;
   viewPassword: Record<never, never>;
+  uploadAccountIcon: Record<never, never>;
+  uploadCardIcon: Record<never, never>;
+  uploadNoteIcon: Record<never, never>;
+  uploadIdentityIcon: Record<never, never>;
+  uploadIconHint: Record<never, never>;
 }>({
   copyField: {
     id: 'action.copyField',
@@ -55,6 +60,31 @@ export const actionMessages = defineMessages<{
     id: 'action.uploadImage',
     defaultMessage: 'Click to upload image',
     description: 'Default accessible name for the icon image upload control'
+  },
+  uploadAccountIcon: {
+    id: 'action.uploadAccountIcon',
+    defaultMessage: 'Click to upload account icon',
+    description: 'Accessible name for the image upload control on an account form'
+  },
+  uploadCardIcon: {
+    id: 'action.uploadCardIcon',
+    defaultMessage: 'Click to upload card icon',
+    description: 'Accessible name for the image upload control on a card form'
+  },
+  uploadNoteIcon: {
+    id: 'action.uploadNoteIcon',
+    defaultMessage: 'Click to upload note icon',
+    description: 'Accessible name for the image upload control on a note form'
+  },
+  uploadIdentityIcon: {
+    id: 'action.uploadIdentityIcon',
+    defaultMessage: 'Click to upload identity icon',
+    description: 'Accessible name for the image upload control on an identity form'
+  },
+  uploadIconHint: {
+    id: 'action.uploadIconHint',
+    defaultMessage: 'Click icon to upload image',
+    description: 'Hint shown below the icon upload control on create forms'
   },
   viewPassword: {
     id: 'action.viewPassword',
