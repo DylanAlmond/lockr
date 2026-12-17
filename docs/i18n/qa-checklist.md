@@ -12,11 +12,16 @@
 | Area | Status | Notes |
 | --- | --- | --- |
 | Automated guards, catalogues, build, tests, search budget | **Verified 2026-12-17** | Exact commands and results in section 1 |
-| Arabic (`ar`) RTL visual checklist and screenshots | **Pending manual release check** | Structure covered by jsdom invariants and `yarn rtl:check`; screenshots have not been captured |
-| `en-XA` pseudo-locale visual checklist and screenshots | **Pending manual release check** | Pseudo-locale generation and expansion are verified automatically; visual expansion pass has not been run |
-| Oldest platforms: macOS 14, Windows 10 22H2, Ubuntu 22.04 | **Pending manual release check** | No macOS or Ubuntu host and no native visual capture in the QA environment; nothing is claimed as passed |
+| Arabic (`ar`) RTL visual checklist and screenshots | **Deferred (not claimed)** | Structure covered by jsdom invariants and `yarn rtl:check`; screenshots have not been captured. Ticket #173 closed by dev acceptance with Windows as current focus; macOS/Linux manual checks are non-blocking |
+| `en-XA` pseudo-locale visual checklist and screenshots | **Deferred (not claimed)** | Pseudo-locale generation and expansion are verified automatically; visual expansion pass has not been run |
+| Oldest platforms: macOS 14, Windows 10 22H2, Ubuntu 22.04 | **Deferred (not claimed)** | No macOS or Ubuntu host and no native visual capture in the QA environment; nothing is claimed as passed. Manual platform passes are deferred/non-blocking for this effort |
 | Beta-to-reviewed translation review | **Not required for beta launch** | `de`, `es`, `ar` remain `beta`; human review remains the promotion path per [README.md](README.md) |
 | Branch status | **PR #174 ready for review; CI green** | All implementation slices #159-#173 are merged into `i18n/implementation`; nothing is claimed as merged to `main` until integration PR #174 lands |
+
+> **Closure note (2026-12-17):** Ticket #173 was closed by driving-dev acceptance with Windows
+> as the current development focus. The deferred manual checklist rows and sign-off table below
+> remain unclaimed for future release QA; closing #173 does not assert that those macOS/Linux
+> or screenshot passes were run.
 
 This checklist does **not** claim screenshots or visual/platform passes that were not performed.
 The automated environment was a Windows development shell without macOS/Ubuntu hosts or native
