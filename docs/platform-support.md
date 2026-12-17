@@ -28,7 +28,8 @@ and is the hard CSS floor. CSS nesting is flattened at build time; every `100dvh
 and static compliance checks verify these constraints. `yarn rtl:check` runs the physical-property
 guard in CI; new physical direction declarations fail unless they are an approved physical-only
 case in the `scripts/rtl-check.mjs` allowlist (platform chrome reservations, the decorative auth
-shield centring, and the login mask gradient reversed in the explicit RTL layer).
+shield centring, and the login mask gradient reversed in the explicit RTL layer). `yarn rtl:check`,
+`yarn i18n:check` and `yarn i18n:copy` run in CI alongside lint and the test suites.
 
 ### Linux boot capability gate
 
@@ -61,7 +62,8 @@ These are not automated by the native E2E suite:
 - visual and RTL regression baselines, including long-string layout — `#136` owns that work and
   should extend this runner rather than add a second harness;
 - oldest-platform smoke testing on macOS 14, Windows 10 22H2 and Ubuntu 22.04, which remains a
-  manual release check; follow the oldest-platform release checklist below;
+  manual release check; follow the oldest-platform release checklist below and record results in
+  [docs/i18n/qa-checklist.md](i18n/qa-checklist.md);
 - performance, load and full cross-platform certification.
 
 Static controls, the Rust core and the jsdom renderer suite are unchanged by this layer. Their
@@ -92,8 +94,15 @@ release: macOS 14 Sonoma, Windows 10 22H2 and Ubuntu 22.04 with its WebKitGTK se
 8. **Sidebar and modals:** collapse/expand the sidebar, open and close the detail panel, open the
    new-item, delete and about modals and confirm focus, placement and dismissal.
 
+Record the OS build, webview version, date, result and screenshots or logs for every item in
+[the release QA checklist](i18n/qa-checklist.md). The automated evidence recorded there covers
+copy, catalogues, errors, direction, search, build flatness and tests; the per-platform visual and
+interaction passes are release sign-off steps and must not be claimed without running them on the
+real target.
+
 ## Related
 
+- [i18n release QA checklist](i18n/qa-checklist.md)
 - [Native E2E](native-e2e.md)
 - [ADR-0003: Native end-to-end harness](adr/0003-native-e2e-harness.md)
 - [ADR-0009: Support floor and Lightning CSS transpilation](adr/0009-support-floor-and-lightningcss.md)

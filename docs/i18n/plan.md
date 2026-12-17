@@ -1,6 +1,6 @@
 # Lockr internationalisation implementation plan
 
-- **Status:** Proposed
+- **Status:** Implemented (2026-12-17)
 - **Date:** 2026-12-06
 - **Source of truth:** map [#122](https://github.com/DylanAlmond/lockr/issues/122) and the decision tickets linked below
 - **Audience:** a build session that must execute without re-deciding architecture
@@ -143,12 +143,14 @@ scripts/
   i18n-check.mjs          # parity, plurals, tags, placeholders, critical keys, registry
   i18n-pseudo.mjs         # en-XA from en-GB
   i18n-new.mjs            # scaffold a locale + registry entry
+  i18n-copy-audit.mjs     # hardcoded-copy and String(e) guard
   rtl-check.mjs           # static physical-property guard
   dco-check.mjs           # Signed-off-by on catalogue PRs
 docs/
   i18n/plan.md            # this plan
   i18n/README.md          # contributor/review workflow
   i18n/translation-glossary.md
+  i18n/qa-checklist.md    # Arabic/en-XA visual and oldest-platform release QA
   platform-support.md     # existing; add the i18n support notes
   adr/0004..0009-*.md
 .github/
@@ -333,6 +335,7 @@ t(m.deleteVault, { name: vaultName });
     "i18n:check": "yarn i18n:extract && git diff --exit-code src/i18n/locales/en-GB.json && yarn i18n:verify && node scripts/i18n-check.mjs",
     "i18n:pseudo": "node scripts/i18n-pseudo.mjs",
     "i18n:new": "node scripts/i18n-new.mjs",
+    "i18n:copy": "node scripts/i18n-copy-audit.mjs",
     "lint": "eslint ."
   }
 }
@@ -348,6 +351,15 @@ t(m.deleteVault, { name: vaultName });
 - registry/file agreement and valid `status`/`dir`;
 - critical-key presence; missing non-critical keys reported, `reviewed` locales fail;
 - extra keys fail.
+
+`scripts/i18n-copy-audit.mjs` (`yarn i18n:copy`, also wrapped as the
+`static:source-i18n-copy` compliance check) scans every `src/**/*.{ts,vue}` file for static
+template text, text-bearing attributes (`aria-label`, `placeholder`, `title`, `alt`, `label`,
+`hint` and descriptive ARIA text), prose-like script/template literals and `String(e)`
+stringification. Only the documented exceptions are exempt: `src/seed.ts` demo content, the
+static English Linux unsupported screen in `src/support-gate.ts` (#160), descriptor modules
+(`src/i18n/messages/**`, `src/i18n/errors.ts`) and generated catalogues. `String(e)` must not
+remain anywhere in renderer source.
 
 JSON format: flat object, sorted by ID, two-space indent, one line per message.
 
@@ -562,8 +574,9 @@ Add the new i18n checks to `.github/workflows/compliance.yml` (as new jobs/steps
 Guardrails:
 
 - ESLint 10 flat config with Vue/TS parsers and `eslint-plugin-formatjs`; disable the preset's `selectordinal`/non-gender `select` blocklist; keep `prefer-pound-in-plural`, `no-offset`, `no-multiple-whitespaces`, `no-useless-message`, placeholder checks.
-- i18n lint starts at `warn` and flips to `error` in the final QA slice.
+- i18n lint is enforced at `error` (flipped from `warn` in the final QA slice); `yarn lint` must pass with errors enabled.
 - Catalogue checks as in section 6.
+- `scripts/i18n-copy-audit.mjs` for hardcoded copy and `String(e)` regressions.
 - `scripts/rtl-check.mjs` for physical-property regressions.
 - `scripts/dco-check.mjs` for catalogue PRs.
 - Renderer tests use the existing vitest + jsdom setup from the compliance harness (no new test runner).
@@ -735,16 +748,35 @@ The native WebdriverIO E2E harness (`yarn test:e2e`, `.github/workflows/e2e.yml`
 
 ## 16. Definition of done
 
-- All slices merged; P0 prerequisite on `main`.
-- `en-GB` source catalogue generated and drift-gated; `de`, `es`, `ar` selectable as beta; Arabic RTL verified.
-- Every command returns `{ code, params }`; no `String(e)`; every code has a descriptor and a catalogue entry.
-- No hardcoded user-facing copy remains; no physical direction declarations outside the allowlist.
-- Locale detection/storage/live switching and formatting work per the contract.
-- Search fold passes the vector and performance tests; tags searchable; no secrets.
-- Lightning CSS output is flat for the floor; support matrix and Linux gate in place.
-- CI runs lint, i18n checks, build and Rust tests; DCO and critical-key gates active.
-- Manual `ar`/`en-XA` and oldest-platform checklists signed off.
-- Docs: this plan, `docs/i18n/README.md`, glossary, updated `docs/platform-support.md`, ADRs.
+QA evidence recorded 2026-12-17; manual release sign-off items are tracked in
+[qa-checklist.md](qa-checklist.md).
+
+- [x] All slices merged; P0 prerequisite on `main` (all implementation slices #159-#172 are merged
+      into `i18n/implementation`; P0 macOS chrome #159 is on `main`; integration PR #174 is pending
+      review).
+- [x] `en-GB` source catalogue generated and drift-gated; `de`, `es`, `ar` selectable as beta;
+      Arabic RTL structure verified by jsdom invariants and `yarn rtl:check` (visual RTL
+      screenshot sign-off is the pending manual item below).
+- [x] Every command returns `{ code, params }`; no `String(e)`; every `ErrorCode` (41 codes) has
+      an `error.<code>` descriptor and a catalogue entry (verified by `yarn i18n:check`,
+      `yarn i18n:copy` and Rust/TS tests).
+- [x] No hardcoded user-facing copy remains outside the documented exceptions; no physical
+      direction declarations outside the allowlist (`yarn i18n:copy`, `yarn rtl:check`).
+- [x] Locale detection/storage/live switching and formatting work per the contract (vitest/jsdom
+      suite).
+- [x] Search fold passes the vector and performance tests (debug `cargo test` and release
+      performance budget test); tags searchable; no secrets.
+- [x] Lightning CSS output is flat for the floor; support matrix and Linux gate in place (build,
+      compliance suite and support-floor tests).
+- [x] CI runs lint (with i18n rules at `error`), i18n checks, build and Rust tests; DCO and
+      critical-key gates active (`.github/workflows/compliance.yml`).
+- [ ] Manual `ar`/`en-XA` visual checklist with screenshots and oldest-platform checklists
+      (macOS 14, Windows 10 22H2, Ubuntu 22.04) signed off — **pending manual release check**.
+      This environment had no macOS/Ubuntu hosts or native visual capture, so no screenshots or
+      platform passes are claimed; the full checklist and automated evidence are in
+      [qa-checklist.md](qa-checklist.md), and screenshot/sign-off fields remain open.
+- [x] Docs: this plan, `docs/i18n/README.md`, glossary, updated `docs/platform-support.md`,
+      ADRs, and [qa-checklist.md](qa-checklist.md).
 
 ## 17. ADR index
 

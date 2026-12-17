@@ -1,6 +1,6 @@
 # ADR-0004: FormatJS with ICU MessageFormat
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Deciders:** DylanAlmond
 

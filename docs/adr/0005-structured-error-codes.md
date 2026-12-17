@@ -1,6 +1,6 @@
 # ADR-0005: Structured error codes over IPC
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Deciders:** DylanAlmond
 

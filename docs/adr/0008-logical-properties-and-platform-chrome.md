@@ -1,6 +1,6 @@
 # ADR-0008: Logical properties with platform-owned chrome
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Deciders:** DylanAlmond
 

@@ -2,19 +2,19 @@ import tsParser from '@typescript-eslint/parser';
 import vueParser from 'vue-eslint-parser';
 import formatjs from 'eslint-plugin-formatjs';
 
-// i18n rules start at warn per docs/i18n/plan.md section 11 and flip to
-// error in the final QA slice. The recommended preset's element blocklist is
-// disabled so selectordinal and non-gender select are allowed.
+// i18n rules are errors per docs/i18n/plan.md section 11 (enforced in the
+// final QA slice). The recommended preset's element blocklist is disabled so
+// selectordinal and non-gender select are allowed.
 const i18nRules = {
   'formatjs/blocklist-elements': 'off',
-  'formatjs/prefer-pound-in-plural': 'warn',
-  'formatjs/no-offset': 'warn',
-  'formatjs/no-multiple-whitespaces': 'warn',
-  'formatjs/no-useless-message': 'warn',
-  'formatjs/enforce-placeholders': 'warn',
-  'formatjs/no-invalid-icu': 'warn',
-  'formatjs/enforce-default-message': ['warn', 'literal'],
-  'formatjs/enforce-description': ['warn', 'literal']
+  'formatjs/prefer-pound-in-plural': 'error',
+  'formatjs/no-offset': 'error',
+  'formatjs/no-multiple-whitespaces': 'error',
+  'formatjs/no-useless-message': 'error',
+  'formatjs/enforce-placeholders': 'error',
+  'formatjs/no-invalid-icu': 'error',
+  'formatjs/enforce-default-message': ['error', 'literal'],
+  'formatjs/enforce-description': ['error', 'literal']
 };
 
 export default [
