@@ -289,8 +289,9 @@ vault through the real UI, then captures:
   note form; settings; About; move item, delete item alert and delete vault modals; long-string
   vault list, note detail and delete alert;
 - waiting on state: panel CSS transitions finish before capture (`getAnimations` plus transform
-  check), fonts are loaded, and `disableCSSAnimation`, `disableBlinkingCursor` and
-  `hideScrollBars` keep screenshots deterministic.
+  check), fonts are loaded, and `disableCSSAnimation`, `disableBlinkingCursor`,
+  `hideScrollBars` and an injected style hiding internal scrollbars keep screenshots
+  deterministic (native overlay scrollbars fade on a timer and would otherwise flake).
 
 Runtime-only text is excluded from the compared pixels in `e2e/helpers/visual.ts`: month group
 headings, the settings date/locale probe and the About copyright year are hidden with

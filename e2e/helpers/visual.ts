@@ -37,6 +37,25 @@ export const MISMATCH_THRESHOLD_PERCENT = 0.01;
  */
 const DYNAMIC_HIDE_SELECTORS = ['.item-group > h2', '.language-probe', '.copyright'];
 const DYNAMIC_REMOVE_SELECTORS = ['.timestamp-section'];
+const VISUAL_STYLE_ID = 'lockr-visual-styles';
+
+/**
+ * @wdio/visual-service's `hideScrollBars` only hides the document body
+ * scrollbar. Internal scrollports (the modal, panels, textareas) keep native
+ * overlay scrollbars whose thumb fades on a native timer, so inject a style
+ * once to hide every scrollbar in the captured state.
+ */
+async function installVisualStyles(): Promise<void> {
+  await browser.execute((id: string) => {
+    if (document.getElementById(id)) return;
+    const style = document.createElement('style');
+    style.id = id;
+    style.textContent =
+      '* { scrollbar-width: none !important; } ' +
+      '*::-webkit-scrollbar { display: none !important; }';
+    document.head.appendChild(style);
+  }, VISUAL_STYLE_ID);
+}
 
 const UUID_SUFFIX = new RegExp(`/${UUID_PATTERN}$`, 'i');
 
@@ -463,6 +482,8 @@ export async function leaveVisualSettings(): Promise<void> {
 export async function checkVisualSnapshot(
   tag: string
 ): Promise<VisualMismatch | null> {
+  await installVisualStyles();
+
   const collect = async (selectors: string[]): Promise<WebdriverIO.Element[]> => {
     const elements: WebdriverIO.Element[] = [];
     for (const selector of selectors) {
