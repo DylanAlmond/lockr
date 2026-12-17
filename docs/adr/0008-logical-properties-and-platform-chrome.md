@@ -21,7 +21,7 @@ Window controls are a separate issue: on Windows they belong at the physical top
 - Apply a bidi policy: `dir="auto"` for human text, `dir="ltr"` for secrets and machine-readable identifiers, and `<bdi>`/isolates for values interpolated into sentences.
 - Mirror only directional icons (`ArrowLeft/Right`, `ChevronLeft/Right`, `LogOut`) using the individual `scale` property, so existing `transform` rotations survive.
 - Use per-script system font fallback after Cal Sans; no bundled fonts.
-- QA is a manual `ar` + `en-XA` visual pass plus jsdom invariants; the native WebdriverIO E2E suite exercises the real webviews but does not assert layout or direction. Automated browser visual regression is deferred to [#136](https://github.com/DylanAlmond/lockr/issues/136), which extends that runner with `@wdio/visual-service` rather than adding a second harness ([ADR-0003](0003-native-e2e-harness.md)).
+- QA is a manual `ar` + `en-XA` visual pass plus jsdom invariants; the native WebdriverIO E2E suite exercises the real webviews and its `#136` visual regression matrix compares committed per-OS `en-GB`/`ar` baselines and long-string fixtures (it supersedes the initial "does not assert layout" deferral). `en-XA` stays dev-only manual QA.
 
 ## Consequences
 
@@ -31,7 +31,7 @@ Window controls are a separate issue: on Windows they belong at the physical top
 - `:dir()` cannot be used at the current floor.
 - Bidi correctness becomes a product rule, not an afterthought: secrets never reorder, Arabic names read naturally.
 - Arabic line-height and clipping need a visual pass; no `letter-spacing` or `text-transform` exists to break joining.
-- Automated visual regression is absent until the deferred #136 work, which extends the existing native WebdriverIO harness with `@wdio/visual-service`.
+- Automated visual regression is delivered in #136 via `@wdio/visual-service` inside the existing native WebdriverIO harness, with per-OS `en-GB`/`ar` baselines; the manual `ar`/`en-XA` visual pass and OS-window sign-off remain release QA.
 
 ## Alternatives considered
 

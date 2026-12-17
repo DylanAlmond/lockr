@@ -51,6 +51,13 @@ WKWebView. The Linux job is the cheapest and fastest; the Windows and macOS jobs
 more. They are non-blocking until stable. Hosted macOS CI cannot grant the OS permission a full
 window capture needs, so E2E screenshots remain webview captures.
 
+The suite also runs an automated visual regression matrix for `en-GB` and `ar` at 1440x980 and
+940x600, covering RTL, long-string fixtures, auth, shell, details, forms, modals and the
+slide-over/panel states. Baselines are committed per OS under `e2e/visual/baselines/{windows,
+macos,linux}` because the system webviews and fonts render differently; they are not a
+cross-platform golden. See [native E2E](native-e2e.md#visual-regression). The `en-XA` pseudo-locale
+is dev-only and stays a manual dev-build visual pass.
+
 ## Manual and out of scope
 
 These are not automated by the native E2E suite:
@@ -59,8 +66,9 @@ These are not automated by the native E2E suite:
 - installers and installer signing (T-15 remains a standing deviation);
 - the updater (there is no update pipeline to exercise);
 - OS-window capture (E2E screenshots capture the webview, not the composited OS window);
-- visual and RTL regression baselines, including long-string layout — `#136` owns that work and
-  should extend this runner rather than add a second harness;
+- visual and RTL regression baselines for locales/surfaces outside the committed native matrix,
+  or on a platform/DPR with no committed baseline (the automated `en-GB`/`ar` matrix is described
+  in [native E2E](native-e2e.md#visual-regression) and uses per-OS baselines);
 - oldest-platform smoke testing on macOS 14, Windows 10 22H2 and Ubuntu 22.04, which remains a
   manual release check; follow the oldest-platform release checklist below and record results in
   [docs/i18n/qa-checklist.md](i18n/qa-checklist.md);
