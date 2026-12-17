@@ -4,7 +4,17 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  getIntl,
+  isolate,
+  itemsMessages,
+  locale,
+  t
+} from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
@@ -21,9 +31,17 @@ const note = computed(() =>
   state.activeItem?.kind === 'note' ? state.activeItem : null
 );
 
-const displayLabel = computed(() => note.value?.display_name || note.value?.title || 'Untitled');
+const displayLabel = computed(
+  () => note.value?.display_name || note.value?.title || t(commonMessages.untitled)
+);
 
-const displayInitial = computed(() => displayLabel.value[0].toUpperCase());
+const displayInitial = computed(() =>
+  toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
+);
+
+const lastEdited = computed(() =>
+  note.value ? formatDateTime(getIntl(), note.value.updated_at) : ''
+);
 
 const form = ref<{
   icon: string | null;
@@ -86,16 +104,18 @@ async function handleSave() {
 
 <template>
   <!-- Empty -->
-  <div v-if="!note" class="wrapper">No note found.</div>
+  <div v-if="!note" class="wrapper">{{ t(itemsMessages.noteNotFound) }}</div>
 
   <!-- Edit Mode -->
   <div v-else class="wrapper">
     <header>
-      <span class="editmode-label">Editing</span>
+      <span class="editmode-label">{{ t(commonMessages.editing) }}</span>
 
       <nav class="header-toolbar">
-        <Button variant="solid" size="small" @click="handleCancel">Cancel</Button>
-        <Button size="small" @click="handleSave">Save</Button>
+        <Button variant="solid" size="small" @click="handleCancel">
+          {{ t(commonMessages.cancel) }}
+        </Button>
+        <Button size="small" @click="handleSave">{{ t(commonMessages.save) }}</Button>
       </nav>
     </header>
 
@@ -104,45 +124,47 @@ async function handleSave() {
         <IconUpload
           v-model="form.icon"
           :fallback-text="displayInitial"
-          aria-label="Click to upload note icon"
+          :aria-label="t(actionMessages.uploadNoteIcon)"
         />
       </section>
 
       <section class="note-fields-section">
         <!-- Title -->
         <ItemField
-          label="title"
+          :label="t(fieldMessages.title)"
           type="text"
           input
           v-model="form.title"
           :maxlength="MAX_NOTE_TITLE_LENGTH"
-          placeholder="No Value"
+          :placeholder="t(commonMessages.noValue)"
+          direction="auto"
         />
 
         <!-- Body -->
         <div class="body-field">
           <div class="field-meta">
-            <h2>body</h2>
+            <h2>{{ t(fieldMessages.body) }}</h2>
             <textarea
               v-model="form.body"
+              dir="auto"
               class="body-input"
               :maxlength="MAX_NOTE_BODY_LENGTH"
               rows="10"
-              placeholder="No Value"
+              :placeholder="t(commonMessages.noValue)"
             ></textarea>
           </div>
         </div>
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
 
         <TagList v-model="form.tags" editable />
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(note.updated_at)} ` }}</span>
+        <ChevronRight :size="20" class="dir-icon" />
+        <span>{{ t(commonMessages.lastEdited, { date: isolate(lastEdited) }) }}</span>
       </section>
     </main>
   </div>
@@ -277,9 +299,12 @@ main {
   align-items: center;
   gap: 0.75rem;
   padding: 1.5rem;
-  padding-right: 0rem;
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
+  padding-inline-end: 0rem;
+
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
 
   > svg {
     color: var(--color-text-muted);

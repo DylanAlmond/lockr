@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import Button from './Button.vue';
 import Input from './Input.vue';
 import { MAX_CONFIRMATION_VALUE_LENGTH } from '../../util/limits.ts';
+import { IntlText, commonMessages, modalMessages, t } from '../../i18n';
 
 const props = defineProps<{
   title: string;
@@ -27,20 +28,24 @@ const isConfirmDisabled = computed(
 <template>
   <article class="container">
     <header>
-      <h2>{{ title }}</h2>
+      <h2 dir="auto">{{ title }}</h2>
     </header>
 
     <main>
-      <p>{{ message }}</p>
+      <p dir="auto">{{ message }}</p>
 
       <div v-if="confirmationValue" class="confirmation-field">
-        <label for="alert-confirmation-input">
-          Type <strong>{{ confirmationValue }}</strong> to confirm
+        <label for="alert-confirmation-input" dir="auto">
+          <IntlText
+            :message="modalMessages.confirmPrompt"
+            :values="{ value: confirmationValue }"
+          />
         </label>
         <Input
           id="alert-confirmation-input"
           v-model="confirmationInput"
           type="text"
+          dir="auto"
           :maxlength="MAX_CONFIRMATION_VALUE_LENGTH"
           autocomplete="off"
           :placeholder="confirmationValue"
@@ -49,9 +54,9 @@ const isConfirmDisabled = computed(
     </main>
 
     <footer>
-      <Button variant="outline" @click="emit('close')">Cancel</Button>
+      <Button variant="outline" @click="emit('close')">{{ t(commonMessages.cancel) }}</Button>
       <Button :disabled="isConfirmDisabled" @click="emit('confirm')">
-        {{ props.actionLabel || 'Confirm' }}
+        {{ props.actionLabel || t(commonMessages.confirm) }}
       </Button>
     </footer>
   </article>
@@ -89,7 +94,7 @@ main {
   align-items: flex-start;
   gap: 0.5rem;
   margin-top: 1rem;
-  text-align: left;
+  text-align: start;
 
   > label {
     font-size: 0.875rem;

@@ -9,11 +9,17 @@
 //! zxcvbn receives the User's name and the product terms as user inputs and
 //! never receives the password a second time. The context list deliberately
 //! does not include the candidate password.
+//!
+//! The advisory payload crosses IPC as stable identifiers, thresholds and the
+//! structured policy error, never as English prose: the renderer owns all
+//! human-readable copy.
 
 use serde::Serialize;
+use zxcvbn::feedback::{Suggestion, Warning};
 use zxcvbn::{zxcvbn, Entropy};
 
 use crate::validation::{self, MAX_MASTER_PASSWORD_LENGTH, MAX_PROFILE_NAME_LENGTH};
+use crate::{ApiError, ValidationError};
 
 /// ASVS 6.2.1 requires at least 8 characters and recommends 15. Lockr uses
 /// 12: comfortably above the minimum, long enough to combine several words,
@@ -23,28 +29,140 @@ pub const MIN_MASTER_PASSWORD_CHARS: usize = 12;
 /// zxcvbn returns 0-4; 3 is the documented "safely strong" floor.
 pub const MIN_MASTER_PASSWORD_SCORE: u8 = 3;
 
-/// The labels the rest of the UI already uses for zxcvbn scores.
-pub const PASSWORD_STRENGTH_LABELS: [&str; 5] =
-    ["Very Weak", "Weak", "Fair", "Good", "Excellent"];
-
-pub fn strength_label(score: u8) -> &'static str {
-    PASSWORD_STRENGTH_LABELS[usize::from(score.min(4))]
-}
-
 /// Product and policy terms that a master password must not be based on.
 pub const PRODUCT_CONTEXT: [&str; 3] = ["lockr", "lockr password manager", "master password"];
 
+/// Stable identifier for one row in the registration policy panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum MasterPasswordRuleCode {
+    #[serde(rename = "min_length")]
+    MinLength,
+    #[serde(rename = "max_length")]
+    MaxLength,
+    #[serde(rename = "minimum_strength")]
+    MinimumStrength,
+    #[serde(rename = "context")]
+    Context,
+}
+
 /// One rule row in the registration screen, with the state the UI needs to
-/// render a per-item indicator.
+/// render a per-item indicator. The renderer maps `code` to a descriptor and
+/// interpolates the thresholds from the evaluation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MasterPasswordRule {
-    pub text: String,
+    pub code: MasterPasswordRuleCode,
     pub met: bool,
 }
 
-/// The result the registration screen renders. It carries no secret: only
-/// rule status, a score and advisory text.
+/// Stable identifier for a zxcvbn warning. The renderer translates it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum MasterPasswordWarningCode {
+    #[serde(rename = "straight_rows_of_keys")]
+    StraightRowsOfKeys,
+    #[serde(rename = "short_keyboard_patterns")]
+    ShortKeyboardPatterns,
+    #[serde(rename = "repeats_like_aaa")]
+    RepeatsLikeAaa,
+    #[serde(rename = "repeats_like_abc_abc")]
+    RepeatsLikeAbcAbc,
+    #[serde(rename = "top_10_password")]
+    Top10Password,
+    #[serde(rename = "top_100_password")]
+    Top100Password,
+    #[serde(rename = "common_password")]
+    CommonPassword,
+    #[serde(rename = "similar_to_common_password")]
+    SimilarToCommonPassword,
+    #[serde(rename = "sequences_like_abc")]
+    SequencesLikeAbc,
+    #[serde(rename = "recent_years")]
+    RecentYears,
+    #[serde(rename = "single_word")]
+    SingleWord,
+    #[serde(rename = "dates")]
+    Dates,
+    #[serde(rename = "names_and_surnames")]
+    NamesAndSurnames,
+    #[serde(rename = "common_names_and_surnames")]
+    CommonNamesAndSurnames,
+}
+
+impl From<Warning> for MasterPasswordWarningCode {
+    fn from(warning: Warning) -> Self {
+        match warning {
+            Warning::StraightRowsOfKeysAreEasyToGuess => Self::StraightRowsOfKeys,
+            Warning::ShortKeyboardPatternsAreEasyToGuess => Self::ShortKeyboardPatterns,
+            Warning::RepeatsLikeAaaAreEasyToGuess => Self::RepeatsLikeAaa,
+            Warning::RepeatsLikeAbcAbcAreOnlySlightlyHarderToGuess => Self::RepeatsLikeAbcAbc,
+            Warning::ThisIsATop10Password => Self::Top10Password,
+            Warning::ThisIsATop100Password => Self::Top100Password,
+            Warning::ThisIsACommonPassword => Self::CommonPassword,
+            Warning::ThisIsSimilarToACommonlyUsedPassword => Self::SimilarToCommonPassword,
+            Warning::SequencesLikeAbcAreEasyToGuess => Self::SequencesLikeAbc,
+            Warning::RecentYearsAreEasyToGuess => Self::RecentYears,
+            Warning::AWordByItselfIsEasyToGuess => Self::SingleWord,
+            Warning::DatesAreOftenEasyToGuess => Self::Dates,
+            Warning::NamesAndSurnamesByThemselvesAreEasyToGuess => Self::NamesAndSurnames,
+            Warning::CommonNamesAndSurnamesAreEasyToGuess => Self::CommonNamesAndSurnames,
+        }
+    }
+}
+
+/// Stable identifier for a zxcvbn suggestion. The renderer translates it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum MasterPasswordSuggestionCode {
+    #[serde(rename = "use_a_few_words")]
+    UseAFewWords,
+    #[serde(rename = "no_need_for_symbols")]
+    NoNeedForSymbols,
+    #[serde(rename = "add_another_word_or_two")]
+    AddAnotherWordOrTwo,
+    #[serde(rename = "capitalization_doesnt_help")]
+    CapitalizationDoesntHelp,
+    #[serde(rename = "all_uppercase")]
+    AllUppercase,
+    #[serde(rename = "reversed_words")]
+    ReversedWords,
+    #[serde(rename = "predictable_substitutions")]
+    PredictableSubstitutions,
+    #[serde(rename = "longer_keyboard_pattern")]
+    LongerKeyboardPattern,
+    #[serde(rename = "avoid_repeated_words")]
+    AvoidRepeatedWords,
+    #[serde(rename = "avoid_sequences")]
+    AvoidSequences,
+    #[serde(rename = "avoid_recent_years")]
+    AvoidRecentYears,
+    #[serde(rename = "avoid_associated_years")]
+    AvoidAssociatedYears,
+    #[serde(rename = "avoid_associated_dates")]
+    AvoidAssociatedDates,
+}
+
+impl From<Suggestion> for MasterPasswordSuggestionCode {
+    fn from(suggestion: Suggestion) -> Self {
+        match suggestion {
+            Suggestion::UseAFewWordsAvoidCommonPhrases => Self::UseAFewWords,
+            Suggestion::NoNeedForSymbolsDigitsOrUppercaseLetters => Self::NoNeedForSymbols,
+            Suggestion::AddAnotherWordOrTwo => Self::AddAnotherWordOrTwo,
+            Suggestion::CapitalizationDoesntHelpVeryMuch => Self::CapitalizationDoesntHelp,
+            Suggestion::AllUppercaseIsAlmostAsEasyToGuessAsAllLowercase => Self::AllUppercase,
+            Suggestion::ReversedWordsArentMuchHarderToGuess => Self::ReversedWords,
+            Suggestion::PredictableSubstitutionsDontHelpVeryMuch => Self::PredictableSubstitutions,
+            Suggestion::UseALongerKeyboardPatternWithMoreTurns => Self::LongerKeyboardPattern,
+            Suggestion::AvoidRepeatedWordsAndCharacters => Self::AvoidRepeatedWords,
+            Suggestion::AvoidSequences => Self::AvoidSequences,
+            Suggestion::AvoidRecentYears => Self::AvoidRecentYears,
+            Suggestion::AvoidYearsThatAreAssociatedWithYou => Self::AvoidAssociatedYears,
+            Suggestion::AvoidDatesAndYearsThatAreAssociatedWithYou => Self::AvoidAssociatedDates,
+        }
+    }
+}
+
+/// The result the registration screen renders. It carries no secret and no
+/// prose: only structured rule codes and state, a score with stable feedback
+/// codes, the policy thresholds and the structured policy error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MasterPasswordEvaluation {
@@ -56,21 +174,20 @@ pub struct MasterPasswordEvaluation {
     pub minimum_length: usize,
     pub maximum_length: usize,
     pub minimum_score: u8,
-    pub warning: Option<String>,
-    pub suggestions: Vec<String>,
-    /// Rule text and per-rule state rendered by the registration screen. The
-    /// thresholds and context list come from the same constants the core
-    /// enforces (the context row is a concise summary), so the UI cannot
-    /// silently disagree with the policy.
+    pub warning: Option<MasterPasswordWarningCode>,
+    pub suggestions: Vec<MasterPasswordSuggestionCode>,
+    /// Rule identifiers and per-rule state rendered by the registration
+    /// screen. The thresholds come from the same constants the core enforces,
+    /// so the UI cannot silently disagree with the policy.
     pub rules: Vec<MasterPasswordRule>,
-    /// The policy error for a rejected candidate; empty when acceptable.
-    pub error_message: String,
+    /// The structured policy error for a rejected candidate; `None` when
+    /// acceptable. Uses the same `{ code, params }` wire contract as all
+    /// command failures.
+    pub error: Option<ApiError>,
 }
 
-/// Rule text for the registration screen. The thresholds come from the same
-/// enforcement constants, and the context row is a concise summary of
-/// [`PRODUCT_CONTEXT`] (the full list still drives enforcement). Each row
-/// carries whether it is met so the UI can render a per-rule indicator.
+/// Rule identifiers for the registration screen. The renderer supplies the
+/// localized copy and interpolates the thresholds from the evaluation.
 pub fn rules(
     length_ok: bool,
     maximum_ok: bool,
@@ -79,56 +196,22 @@ pub fn rules(
 ) -> Vec<MasterPasswordRule> {
     vec![
         MasterPasswordRule {
-            text: format!("At least {} characters", MIN_MASTER_PASSWORD_CHARS),
+            code: MasterPasswordRuleCode::MinLength,
             met: length_ok,
         },
         MasterPasswordRule {
-            text: format!("At most {MAX_MASTER_PASSWORD_LENGTH} characters"),
+            code: MasterPasswordRuleCode::MaxLength,
             met: maximum_ok,
         },
         MasterPasswordRule {
-            text: format!(
-                "Strength: {} or better",
-                strength_label(MIN_MASTER_PASSWORD_SCORE)
-            ),
+            code: MasterPasswordRuleCode::MinimumStrength,
             met: strength_ok,
         },
         MasterPasswordRule {
-            // A short user-facing summary of `PRODUCT_CONTEXT`. The full list
-            // is still what `is_context_free` and `context_words` enforce; the
-            // row stays short so it wraps cleanly in the registration panel.
-            text: "Not based on your name, Lockr or \"master password\"".to_string(),
+            code: MasterPasswordRuleCode::Context,
             met: context_ok,
         },
     ]
-}
-
-fn violation_message(
-    length_ok: bool,
-    maximum_ok: bool,
-    strength_ok: bool,
-    context_ok: bool,
-) -> String {
-    if !maximum_ok {
-        format!(
-            "Master password must be at most {MAX_MASTER_PASSWORD_LENGTH} characters long."
-        )
-    } else if !length_ok {
-        format!(
-            "Master password must be at least {} characters long.",
-            MIN_MASTER_PASSWORD_CHARS
-        )
-    } else if !context_ok {
-        "Master password must not be based on your name, Lockr or the words \"master password\"."
-            .to_string()
-    } else if !strength_ok {
-        format!(
-            "Master password is too weak. Aim for a strength of {} or better.",
-            strength_label(MIN_MASTER_PASSWORD_SCORE)
-        )
-    } else {
-        String::new()
-    }
 }
 
 /// A candidate is context-free when it does not contain the User's name or a
@@ -187,9 +270,16 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
         let feedback = entropy.feedback();
         (
             u8::from(entropy.score()),
-            feedback.and_then(|f| f.warning()).map(|w| w.to_string()),
             feedback
-                .map(|f| f.suggestions().iter().map(|s| s.to_string()).collect())
+                .and_then(|f| f.warning())
+                .map(MasterPasswordWarningCode::from),
+            feedback
+                .map(|f| {
+                    f.suggestions()
+                        .iter()
+                        .map(|suggestion| MasterPasswordSuggestionCode::from(*suggestion))
+                        .collect()
+                })
                 .unwrap_or_default(),
         )
     } else {
@@ -198,6 +288,14 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
 
     let strength_ok = maximum_ok && score >= MIN_MASTER_PASSWORD_SCORE;
     let acceptable = length_ok && maximum_ok && strength_ok && context_ok;
+    let error = if acceptable {
+        None
+    } else {
+        Some(
+            violation(length_ok, maximum_ok, strength_ok, context_ok)
+                .unwrap_or(ValidationError::PasswordTooWeak),
+        )
+    };
 
     MasterPasswordEvaluation {
         acceptable,
@@ -211,27 +309,59 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
         warning,
         suggestions,
         rules: rules(length_ok, maximum_ok, strength_ok, context_ok),
-        error_message: if acceptable {
-            String::new()
-        } else {
-            violation_message(length_ok, maximum_ok, strength_ok, context_ok)
-        },
+        error: error.map(|error| ApiError::new(error.code(), error.params())),
+    }
+}
+
+/// Typed policy violation for the trusted-layer gate, in the same precedence
+/// order as the evaluation error.
+fn violation(
+    length_ok: bool,
+    maximum_ok: bool,
+    strength_ok: bool,
+    context_ok: bool,
+) -> Option<ValidationError> {
+    if !maximum_ok {
+        Some(ValidationError::PasswordTooLong {
+            max: MAX_MASTER_PASSWORD_LENGTH,
+        })
+    } else if !length_ok {
+        Some(ValidationError::PasswordTooShort {
+            min: MIN_MASTER_PASSWORD_CHARS,
+        })
+    } else if !context_ok {
+        Some(ValidationError::PasswordContext)
+    } else if !strength_ok {
+        Some(ValidationError::PasswordTooWeak)
+    } else {
+        None
     }
 }
 
 /// The trusted-layer gate used by registration.
-pub fn ensure_master_password(name: &str, password: &str) -> Result<(), String> {
+pub fn ensure_master_password(name: &str, password: &str) -> Result<(), ValidationError> {
     let evaluation = evaluate(name, password);
     if evaluation.acceptable {
-        Ok(())
-    } else {
-        Err(evaluation.error_message)
+        return Ok(());
     }
+    let maximum_ok = validation::within_limit(password, MAX_MASTER_PASSWORD_LENGTH);
+    Err(violation(
+        evaluation.length_ok,
+        maximum_ok,
+        evaluation.strength_ok,
+        evaluation.context_ok,
+    )
+    .unwrap_or(ValidationError::PasswordTooWeak))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn error_json(evaluation: &MasterPasswordEvaluation) -> serde_json::Value {
+        serde_json::to_value(evaluation.error.as_ref().expect("policy error"))
+            .expect("error serializes")
+    }
 
     // rust:password-policy - seven characters is below the minimum even when
     // zxcvbn would not call it "common".
@@ -240,7 +370,13 @@ mod tests {
         let evaluation = evaluate("Alice", "Ab1!xyz");
         assert!(!evaluation.acceptable);
         assert!(!evaluation.length_ok);
-        assert!(evaluation.error_message.contains("at least 12"));
+        assert_eq!(
+            error_json(&evaluation),
+            serde_json::json!({
+                "code": "validation.password_too_short",
+                "params": { "min": MIN_MASTER_PASSWORD_CHARS }
+            })
+        );
     }
 
     // rust:password-policy - a common password and a product/context password
@@ -261,6 +397,7 @@ mod tests {
                 !evaluation.acceptable,
                 "{password:?} should be rejected as guessable"
             );
+            assert!(evaluation.error.is_some());
         }
     }
 
@@ -272,25 +409,30 @@ mod tests {
         at_limit.push_str(&"x".repeat(MAX_MASTER_PASSWORD_LENGTH - at_limit.len()));
 
         let accepted_length = evaluate("Alice", &at_limit);
-        assert_eq!(
-            accepted_length.maximum_length,
-            MAX_MASTER_PASSWORD_LENGTH
-        );
+        assert_eq!(accepted_length.maximum_length, MAX_MASTER_PASSWORD_LENGTH);
         assert!(accepted_length
             .rules
             .iter()
-            .any(|rule| rule.text.contains("At most") && rule.met));
+            .any(|rule| rule.code == MasterPasswordRuleCode::MaxLength && rule.met));
 
         let over = format!("{at_limit}x");
         let rejected = evaluate("Alice", &over);
         assert!(!rejected.acceptable);
-        assert!(rejected.error_message.contains("at most"));
-        assert!(!rejected
-            .rules
-            .iter()
-            .find(|rule| rule.text.contains("At most"))
-            .expect("maximum rule")
-            .met);
+        assert_eq!(
+            error_json(&rejected),
+            serde_json::json!({
+                "code": "validation.password_too_long",
+                "params": { "max": MAX_MASTER_PASSWORD_LENGTH }
+            })
+        );
+        assert!(
+            !rejected
+                .rules
+                .iter()
+                .find(|rule| rule.code == MasterPasswordRuleCode::MaxLength)
+                .expect("maximum rule")
+                .met
+        );
         assert!(ensure_master_password("Alice", &over).is_err());
     }
 
@@ -311,12 +453,12 @@ mod tests {
         assert!(
             evaluation.acceptable,
             "a strong passphrase was rejected: score {} warning {:?}",
-            evaluation.score,
-            evaluation.warning
+            evaluation.score, evaluation.warning
         );
         assert!(evaluation.length_ok);
         assert!(evaluation.strength_ok);
         assert!(evaluation.context_ok);
+        assert!(evaluation.error.is_none());
     }
 
     // rust:password-policy - a password containing the User's name or a
@@ -327,10 +469,12 @@ mod tests {
         assert!(evaluation.length_ok);
         assert!(!evaluation.context_ok);
         assert!(!evaluation.acceptable);
-        assert!(
-            evaluation.error_message.contains("must not be based"),
-            "unexpected error: {}",
-            evaluation.error_message
+        assert_eq!(
+            error_json(&evaluation),
+            serde_json::json!({
+                "code": "validation.password_context",
+                "params": {}
+            })
         );
 
         let product = evaluate("Alice", "Marmalade-Lockr-Falcon-77");
@@ -338,22 +482,30 @@ mod tests {
         assert!(!product.acceptable);
     }
 
-    // rust:password-policy - every rule row carries its own met state and the
-    // strength row uses the same labels as the vault entry strength display.
+    // rust:password-policy - every rule row carries its own met state and a
+    // stable code; the strength floor is reported as the numeric score.
     #[test]
-    fn rules_mark_each_row_and_use_strength_labels() {
+    fn rules_mark_each_row_with_stable_codes() {
         let strong = evaluate("Alice", "Marmalade-Quartz-Falcon-91");
         assert_eq!(strong.rules.len(), 4);
         assert!(strong.rules.iter().all(|rule| rule.met));
         assert_eq!(
-            strength_label(MIN_MASTER_PASSWORD_SCORE),
-            "Good",
-            "the policy floor label changed"
+            strong
+                .rules
+                .iter()
+                .map(|rule| rule.code)
+                .collect::<Vec<_>>(),
+            vec![
+                MasterPasswordRuleCode::MinLength,
+                MasterPasswordRuleCode::MaxLength,
+                MasterPasswordRuleCode::MinimumStrength,
+                MasterPasswordRuleCode::Context,
+            ]
         );
-        assert!(strong
-            .rules
-            .iter()
-            .any(|rule| rule.text.contains("Good") && rule.met));
+        assert_eq!(
+            strong.minimum_score, MIN_MASTER_PASSWORD_SCORE,
+            "the policy floor changed"
+        );
 
         let short = evaluate("Alice", "short");
         assert!(!short.rules[0].met);
@@ -393,23 +545,76 @@ mod tests {
         );
     }
 
-    // rust:password-policy - the rule text is generated from the enforcement
-    // constants and the product context, so the UI cannot drift from the core.
+    // rust:password-policy - the evaluation crosses IPC as codes and numbers,
+    // never as English prose: rules use stable ids and the policy error is the
+    // same structured ApiError shape as every other command failure.
+    #[test]
+    fn evaluation_serializes_codes_not_prose() {
+        let weak = evaluate("Alice", "short");
+        let value = serde_json::to_value(&weak).expect("evaluation serializes");
+        assert_eq!(value["error"]["code"], "validation.password_too_short");
+        assert_eq!(value["error"]["params"]["min"], MIN_MASTER_PASSWORD_CHARS);
+        assert!(value.get("errorMessage").is_none());
+        let rules = value["rules"].as_array().expect("rules array");
+        assert!(rules
+            .iter()
+            .all(|rule| rule.get("text").is_none() && rule["code"].is_string()));
+        let wire = value.to_string();
+        for prose in [
+            "At least",
+            "At most",
+            "Strength",
+            "Master password must",
+            "Not based on",
+        ] {
+            assert!(!wire.contains(prose), "wire leaked prose: {wire}");
+        }
+    }
+
+    // rust:password-policy - rules are stable identifiers with per-row state
+    // and the thresholds on the evaluation come from the enforced constants.
     #[test]
     fn rules_reflect_the_enforced_thresholds_and_context() {
         let rules = rules(true, true, true, true);
-        let text = rules
-            .iter()
-            .map(|rule| rule.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
         assert!(rules.iter().all(|rule| rule.met));
-        assert!(text.contains(&MIN_MASTER_PASSWORD_CHARS.to_string()));
-        assert!(text.contains(strength_label(MIN_MASTER_PASSWORD_SCORE)));
-        // The context row is a concise summary; enforcement still uses every
-        // entry in `PRODUCT_CONTEXT` (pinned by the context-list test).
-        assert!(text.contains("Not based on your name"));
-        assert!(text.contains("Lockr"));
-        assert!(text.contains("\"master password\""));
+        assert_eq!(
+            rules
+                .iter()
+                .map(|rule| rule.code)
+                .collect::<Vec<_>>(),
+            vec![
+                MasterPasswordRuleCode::MinLength,
+                MasterPasswordRuleCode::MaxLength,
+                MasterPasswordRuleCode::MinimumStrength,
+                MasterPasswordRuleCode::Context,
+            ]
+        );
+
+        let evaluation = evaluate("Alice", "short");
+        assert_eq!(evaluation.minimum_length, MIN_MASTER_PASSWORD_CHARS);
+        assert_eq!(evaluation.maximum_length, MAX_MASTER_PASSWORD_LENGTH);
+        assert_eq!(evaluation.minimum_score, MIN_MASTER_PASSWORD_SCORE);
+    }
+
+    // rust:password-policy - zxcvbn warning and suggestion feedback crosses
+    // IPC as stable codes, never display prose.
+    #[test]
+    fn feedback_codes_serialize_as_identifiers_not_prose() {
+        let warning: MasterPasswordWarningCode = Warning::ThisIsACommonPassword.into();
+        assert_eq!(
+            serde_json::to_value(warning).expect("warning serializes"),
+            serde_json::json!("common_password")
+        );
+        let warning: MasterPasswordWarningCode = Warning::ThisIsATop10Password.into();
+        assert_eq!(
+            serde_json::to_value(warning).expect("warning serializes"),
+            serde_json::json!("top_10_password")
+        );
+        let suggestion: MasterPasswordSuggestionCode =
+            Suggestion::AddAnotherWordOrTwo.into();
+        assert_eq!(
+            serde_json::to_value(suggestion).expect("suggestion serializes"),
+            serde_json::json!("add_another_word_or_two")
+        );
     }
 }

@@ -5,11 +5,22 @@ import { Account, Entropy } from '../../types';
 import { ChevronRight } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  getIntl,
+  isolate,
+  itemsMessages,
+  locale,
+  passwordStrengthLabel,
+  t
+} from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
-import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import { ACCOUNT_PASSWORD_MASK, SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
 import { useVault } from '../../composables/useVault.ts';
 import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
@@ -33,7 +44,7 @@ const form = ref<Partial<Account>>({});
 // The stored value is prefetched on mount; the input holds the real
 // value, masked as password dots until the field is focused. A present
 // value masks as the account password shape; an empty one shows
-// 'No Value' like any other empty field.
+// the shared no-value placeholder like any other empty field.
 const passwordInput = ref<string | null>(null);
 const passwordOriginal = ref<string | null>(null);
 const passwordEntropy = ref<Entropy | null>(null);
@@ -71,10 +82,10 @@ useDraftTeardown(clearPasswordDraft);
 
 const passwordPlaceholder = computed(() => {
   // Once the stored state is known: an empty-or-emptied field (the user
-  // is clearing it) shows 'No Value'; a present value shows the mask.
+  // is clearing it) shows the no-value placeholder; a present value shows the mask.
   const fetched = passwordOriginal.value !== null;
   if (fetched && (passwordInput.value === '' || passwordOriginal.value === '')) {
-    return 'No Value';
+    return t(commonMessages.noValue);
   }
   return ACCOUNT_PASSWORD_MASK;
 });
@@ -114,8 +125,13 @@ watch(passwordInput, async (val) => {
 });
 
 const displayInitial = computed(() => {
-  return (form.value.display_name || form.value.username || '')[0]?.toUpperCase() || '?';
+  const label = form.value.display_name || form.value.username || '';
+  return label ? toLocaleUpperCase(label[0] ?? '', locale.value) : '?';
 });
+
+const lastEdited = computed(() =>
+  account.value ? formatDateTime(getIntl(), account.value.updated_at) : ''
+);
 
 // Sync local form state whenever the globally active item changes
 watch(
@@ -200,16 +216,18 @@ async function handleSave() {
 
 <template>
   <!-- Empty -->
-  <div v-if="!account" class="wrapper">No account found.</div>
+  <div v-if="!account" class="wrapper">{{ t(itemsMessages.accountNotFound) }}</div>
 
   <!-- Edit Mode -->
   <div v-else class="wrapper">
     <header>
-      <span class="editmode-label">Editing</span>
+      <span class="editmode-label">{{ t(commonMessages.editing) }}</span>
 
       <nav class="header-toolbar">
-        <Button variant="solid" size="small" @click="handleCancel">Cancel</Button>
-        <Button size="small" @click="handleSave">Save</Button>
+        <Button variant="solid" size="small" @click="handleCancel">
+          {{ t(commonMessages.cancel) }}
+        </Button>
+        <Button size="small" @click="handleSave">{{ t(commonMessages.save) }}</Button>
       </nav>
     </header>
 
@@ -218,55 +236,59 @@ async function handleSave() {
         <IconUpload
           v-model="form.icon"
           :fallback-text="displayInitial"
-          aria-label="Click to upload account icon"
+          :aria-label="t(actionMessages.uploadAccountIcon)"
         />
 
         <ItemField
           class="display-name"
-          label="display name"
+          :label="t(fieldMessages.displayName)"
           type="text"
           input
           v-model="form.display_name"
           :maxlength="MAX_DISPLAY_NAME_LENGTH"
-          placeholder="No Value"
+          :placeholder="t(commonMessages.noValue)"
+          direction="auto"
         />
       </section>
 
       <section class="item-fields-section">
         <!-- Username -->
         <ItemField
-          label="username"
+          :label="t(fieldMessages.username)"
           type="text"
           input
           v-model="form.username"
           :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
-          placeholder="No Value"
+          :placeholder="t(commonMessages.noValue)"
+          direction="ltr"
         />
 
         <!-- Email -->
         <ItemField
-          label="email"
+          :label="t(fieldMessages.email)"
           type="email"
           input
           v-model="form.email"
           :maxlength="MAX_EMAIL_LENGTH"
-          placeholder="No Value"
+          :placeholder="t(commonMessages.noValue)"
+          direction="ltr"
         />
 
         <!-- Password (part of the shared section; emptying it removes the value) -->
         <ItemField
-          label="password"
+          :label="t(fieldMessages.password)"
           :type="passwordFocused ? 'text' : 'password'"
           input
           v-model="passwordInput"
           :maxlength="MAX_SECRET_VALUE_LENGTH"
           :placeholder="passwordPlaceholder"
+          direction="ltr"
           @focus="passwordFocused = true"
           @blur="passwordFocused = false"
         >
           <template #actions>
             <span v-if="passwordEntropy" class="password-strength">
-              {{ PASSWORDSTRENGTHS[passwordEntropy.score] }}
+              {{ passwordStrengthLabel(passwordEntropy.score) }}
             </span>
           </template>
         </ItemField>
@@ -275,18 +297,18 @@ async function handleSave() {
       <!-- Failed password prefetch: the stored state is unknown, so save
            pushes metadata only and never the password -->
       <p v-if="passwordFetchFailed" class="password-fetch-error" role="alert">
-        Couldn't load the stored password — password changes were not saved.
+        {{ t(formMessages.passwordFetchFailed) }}
       </p>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
 
         <TagList v-model="form.tags" editable />
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(account.updated_at)} ` }}</span>
+        <ChevronRight :size="20" class="dir-icon" />
+        <span>{{ t(commonMessages.lastEdited, { date: isolate(lastEdited) }) }}</span>
       </section>
     </main>
   </div>
@@ -356,7 +378,7 @@ main {
 }
 
 .password-strength {
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-green);
@@ -387,9 +409,12 @@ main {
   align-items: center;
   gap: 0.75rem;
   padding: 1.5rem;
-  padding-right: 0rem;
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
+  padding-inline-end: 0rem;
+
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
 
   > svg {
     color: var(--color-text-muted);

@@ -112,7 +112,9 @@ export const checks = [
     owner: 'G2',
     run() {
       const files = distFiles();
-      const allowed = new Set(['www.w3.org', 'vuejs.org']);
+      // formatjs.github.io appears only in @formatjs/intl diagnostic strings
+      // (never fetched); w3.org/vuejs.org are existing library strings.
+      const allowed = new Set(['www.w3.org', 'vuejs.org', 'formatjs.github.io']);
       const hosts = new Set();
 
       for (const file of files) {

@@ -18,6 +18,16 @@ import ItemField from './ItemField.vue';
 import Button from './Button.vue';
 import IconUpload from './IconUpload.vue';
 import Select from './Select.vue';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  kindMessages,
+  locale,
+  t
+} from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 
 const { getUnlockedVaults } = useVault();
 
@@ -57,7 +67,7 @@ const form = ref<CardForm>({
 // Secret fields reveal their typed value only while the field is focused;
 // blurred they display the value's structural mask — card numbers keep
 // their real last 4 digits, derived live from the typed content. An empty
-// field shows the 'No Value' placeholder like any other empty field.
+// field shows the shared no-value placeholder like any other empty field.
 const focusedSecret = ref<string | null>(null);
 
 /** Input content: real typed value while focused, otherwise the mask
@@ -71,7 +81,10 @@ function secretDisplay(key: 'card_number' | 'security_code' | 'pin'): string {
   return cardSecretMask(key, true, last4) ?? '';
 }
 
-const displayInitial = computed(() => (form.value.cardholder_name || 'C')[0].toUpperCase());
+const displayInitial = computed(() => {
+  const label = form.value.cardholder_name || t(kindMessages.cardName);
+  return toLocaleUpperCase(label[0] ?? '', locale.value);
+});
 
 function cardSecrets(): SecretInput[] {
   const secrets: SecretInput[] = [];
@@ -146,20 +159,20 @@ onMounted(async () => {
   <form @submit.prevent="handleSubmit">
     <article class="container">
       <header>
-        <h2>New Card</h2>
+        <h2>{{ t(formMessages.newCardTitle) }}</h2>
       </header>
 
       <IconUpload
         v-model="form.icon"
         :fallback-text="displayInitial"
-        aria-label="Click to upload card icon"
-        hint="Click icon to upload image"
+        :aria-label="t(actionMessages.uploadCardIcon)"
+        :hint="t(actionMessages.uploadIconHint)"
       />
 
       <main>
         <section class="card-fields-section">
           <div class="select-field">
-            <h2>vault</h2>
+            <h2>{{ t(fieldMessages.vault) }}</h2>
             <Select
               v-model="form.vaultId"
               :options="vaults.map((v) => ({ value: v.id, label: v.name }))"
@@ -170,52 +183,57 @@ onMounted(async () => {
 
           <!-- Cardholder Name -->
           <ItemField
-            label="cardholder name"
+            :label="t(fieldMessages.cardholderName)"
             type="text"
             required
             input
             v-model="form.cardholder_name"
             :maxlength="MAX_CARDHOLDER_NAME_LENGTH"
-            placeholder="Name on card"
+            :placeholder="t(fieldMessages.cardholderNamePlaceholder)"
+            direction="auto"
           />
 
           <!-- Brand -->
           <ItemField
-            label="brand"
+            :label="t(fieldMessages.brand)"
             type="text"
             input
             v-model="form.brand"
             :maxlength="MAX_CARD_BRAND_LENGTH"
-            placeholder="e.g. Visa"
+            :placeholder="t(fieldMessages.brandPlaceholder)"
+            direction="auto"
           />
 
           <!-- Expiry -->
           <ItemField
-            label="expiry month"
+            :label="t(fieldMessages.expiryMonth)"
             type="text"
             required
             input
             v-model="form.expiry_month"
-            placeholder="e.g. 07"
+            :placeholder="t(fieldMessages.expiryMonthPlaceholder)"
+            direction="ltr"
           />
 
           <ItemField
-            label="expiry year"
+            :label="t(fieldMessages.expiryYear)"
             type="text"
             required
             input
             v-model="form.expiry_year"
-            placeholder="e.g. 2030"
+            :placeholder="t(fieldMessages.expiryYearPlaceholder)"
+            direction="ltr"
           />
 
           <!-- Card Number: mask as displayed value, typed value while focused -->
           <ItemField
-            label="card number"
+            :label="t(fieldMessages.cardNumber)"
             type="text"
             input
             :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('card_number')"
-            placeholder="No Value"
+            :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @update:model-value="(value) => (form.card_number = value)"
             @focus="focusedSecret = 'card_number'"
             @blur="focusedSecret = null"
@@ -223,12 +241,13 @@ onMounted(async () => {
 
           <!-- Security Code -->
           <ItemField
-            label="security code"
+            :label="t(fieldMessages.securityCode)"
             type="text"
             input
             :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('security_code')"
-            placeholder="No Value"
+            :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @update:model-value="(value) => (form.security_code = value)"
             @focus="focusedSecret = 'security_code'"
             @blur="focusedSecret = null"
@@ -236,12 +255,13 @@ onMounted(async () => {
 
           <!-- PIN -->
           <ItemField
-            label="pin"
+            :label="t(fieldMessages.pin)"
             type="text"
             input
             :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('pin')"
-            placeholder="No Value"
+            :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @update:model-value="(value) => (form.pin = value)"
             @focus="focusedSecret = 'pin'"
             @blur="focusedSecret = null"
@@ -250,8 +270,8 @@ onMounted(async () => {
       </main>
 
       <footer>
-        <Button variant="outline" @click="emit('close')">Cancel</Button>
-        <Button type="submit">Create</Button>
+        <Button variant="outline" @click="emit('close')">{{ t(commonMessages.cancel) }}</Button>
+        <Button type="submit">{{ t(commonMessages.create) }}</Button>
       </footer>
     </article>
   </form>

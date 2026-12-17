@@ -53,6 +53,12 @@ yarn test:e2e --no-build
 # Force a rebuild even after --no-build was used
 yarn test:e2e --build
 
+# Run only the native visual regression matrix
+yarn test:e2e --spec e2e/specs/visual-regression.spec.ts
+
+# Refresh that OS's committed baselines after an intentional visual change
+yarn test:e2e --no-build --spec e2e/specs/visual-regression.spec.ts --update-visual-baseline
+
 # Build the release profile and scan the binary for the debug-only driver
 yarn test:e2e:release-posture
 ```
@@ -86,11 +92,12 @@ yarn wdio run wdio.conf.ts --spec e2e/specs/register.spec.ts
 | Path | Responsibility |
 |---|---|
 | `wdio.conf.ts` | WebdriverIO configuration: embedded provider, real debug binary, serial execution, per-run environment, failure artefacts |
-| `scripts/e2e/run.mjs` | Per-spec orchestrator: build once, then one WDIO process, temp root, data directory and port per spec |
+| `scripts/e2e/run.mjs` | Per-spec orchestrator: build once, then one WDIO process, temp root, data directory and port per spec; `--update-visual-baseline` forwards baseline update mode |
 | `scripts/e2e/release-posture.mjs` | Builds the release profile and scans the binary for the debug-only driver |
-| `e2e/specs/` | The critical user journeys |
-| `e2e/helpers/` | Authentication, routing and selector helpers |
-| `e2e/fixtures/` | Deterministic profile constants and the UI-only seed recipe |
+| `e2e/specs/` | The critical user journeys and the visual regression matrix |
+| `e2e/helpers/` | Authentication, routing, selector and visual regression helpers |
+| `e2e/fixtures/` | Deterministic profile constants, the UI-only seed recipe and long-string visual fixture |
+| `e2e/visual/baselines/<os>/` | Committed per-OS visual baselines (`windows`, `macos`, `linux`) |
 | `src-tauri/src/lib.rs` | Debug-only driver registration and the debug-only app-data override |
 | `src-tauri/Cargo.toml` | The debug-only driver crate |
 | `.github/workflows/e2e.yml` | The three-OS CI matrix |
@@ -239,6 +246,12 @@ the accessibility surface and stable component classes: `fieldRow` / `fieldInput
 note-body helpers. A one-off selector may be inline in the spec that needs it; move it here once a
 second spec uses it.
 
+`e2e/fixtures/visual.ts` holds the deterministic long-string vault/account/card/note/identity,
+mixed bidi body and long tags. `e2e/helpers/visual.ts` holds the visual matrix locale list,
+viewports, inner-size calibration, locale switch, panel transition and modal/menu helpers, and the
+`checkVisualSnapshot` wrapper that passes dynamic hide/remove selectors, the mismatch threshold
+and compare data back to the spec.
+
 ## What the suite covers
 
 | Spec | Journeys |
@@ -249,9 +262,68 @@ second spec uses it.
 | `vaults-and-items.spec.ts` | Sidebar vaults, all-items aggregation, vault-scoped list, account/card/note/identity detail panels, masked secrets, tag display |
 | `item-authoring.spec.ts` | Create persists, edit every kind, empty note body blocked by native validation, move between vaults, cancel and confirm item delete, delete a vault after a wrong then correct password |
 | `search-settings-about.spec.ts` | Search by display name and by tag, clear and restore, settings rename that survives logout/login, delete-account confirmation, About version from Tauri, search singleton cleanup |
+| `visual-regression.spec.ts` | The `en-GB` + `ar` visual matrix at 1440x980 and 940x600: auth picker/register/login/login error, all-items, vault, every detail kind, slide-over panel open/closed, edit/create forms, settings, About, move/delete-item/delete-vault modals and long-string list/detail/alert states |
 
 Secrets are typed into the real forms (that is part of the journey), but assertions use the
 structural masks. The stored plaintext is never read back or asserted, and no test logs a secret.
+
+## Visual regression
+
+`@wdio/visual-service@9.3.0` is loaded by the same `wdio.conf.ts` alongside `@wdio/tauri-service`
+and drives the same debug binary through the embedded provider; there is no Playwright or
+mocked-IPC browser layer. `e2e/specs/visual-regression.spec.ts` is the only spec that calls
+`browser.checkScreen`. It registers once, seeds the normal fixture plus a separate long-string
+vault through the real UI, then captures:
+
+- locales: `en-GB` and `ar` (the production-selectable launch locales used by this matrix);
+  `en-XA` is generated dev-only and is not selectable from the production frontend bundled into
+  the debug binary, so it remains a manual dev-build visual pass. Long strings are supplied by
+  explicit mixed English/Arabic fixtures instead (`e2e/fixtures/visual.ts`);
+- exact webview inner sizes: `1440x980` (wide) and `940x600` (narrow, at the slide-over
+  breakpoint). WebDriver's window rect is the outer OS rect including the invisible borderless
+  frame, so `setViewport` calibrates the outer rect until `window.innerWidth/innerHeight` equals
+  the requested size and fails if the host display clamps it;
+- surfaces at both sizes: auth picker, register form with live password policy, login form and
+  rejected-login auth error banner; all-items; vault-scoped list; account/card/note/identity
+  detail panels; narrow slide-over open and closed states; account edit; new-item picker and new
+  note form; settings; About; move item, delete item alert and delete vault modals; long-string
+  vault list, note detail and delete alert;
+- waiting on state: panel CSS transitions finish before capture (`getAnimations` plus transform
+  check), fonts are loaded, and the wrapper temporarily disables transitions/animations/carets
+  and clips internal scrollports via CSSOM while each screenshot is taken, because the production
+  CSP blocks injected `<style>` tags and native WebKitGTK overlay scrollbars otherwise fade on a
+  timer. Normal scrolling and original inline styles are restored after each capture.
+
+Runtime-only text is excluded from the compared pixels in `e2e/helpers/visual.ts`: month group
+headings, the settings date/locale probe and the About copyright year are hidden with
+`visibility: hidden` (layout preserved); `.timestamp-section` is removed with `display: none`
+because the narrow slide-over panel sizes with `width: fit-content`, so changing clock text would
+otherwise change the panel's pixel width. Vaults returned by the core are now sorted by name so
+the sidebar order is stable across runs.
+
+### Baselines, thresholds and failure artefacts
+
+Baselines are committed per OS under `e2e/visual/baselines/windows`, `.../macos` and
+`.../linux`. This is necessary because WebView2, WKWebView and WebKitGTK rasterise text and CSS
+differently and the suite uses the system webviews and fonts, not a pinned Linux container with
+bundled fonts. The filename also includes the runtime DPR (`<tag>-dpr-<dpr>.png`), so a display
+scaling change cannot silently compare differently sized screenshots. A baseline is not a
+cross-platform golden.
+
+Each check tolerates at most `0.01%` mismatch (`MISMATCH_THRESHOLD_PERCENT`); larger diffs or a
+missing baseline fail with the baseline, actual and diff paths. Actual and diff images are written
+to `e2e/.artifacts/visual` and uploaded with the rest of `e2e/.artifacts` by the `e2e` workflow on
+failure. Intentional changes are refreshed for the current OS with
+`yarn test:e2e --update-visual-baseline` (or `LOCKR_VISUAL_UPDATE=1`); the update mode replaces
+existing baselines on that OS and is never enabled for normal CI comparisons. Because baselines
+are per-OS, run the update command on each target OS (or copy its refreshed baseline directory)
+and commit the resulting PNGs.
+
+The committed `ar` baselines catch a deliberately broken direction rule: temporarily reversing a
+`[dir="rtl"]` layout rule (for example the slide-over panel transform) produces mismatches in the
+`ar` snapshots and fails the spec. The matrix also asserts runtime shell and slide-over geometry
+directly (sidebar on the physical start edge, slide-over anchored to the inline-end edge), so a
+broken direction rule cannot be hidden by regenerating baselines from the broken UI.
 
 ## Writing a spec: traps worth knowing
 
@@ -329,9 +401,10 @@ added). Treat the screenshot and page source as the primary diagnosis.
   there is no update pipeline to exercise.
 - **No OS-window capture.** Screenshots are webview captures; they do not prove what the OS
   compositor paints outside the page.
-- **No visual regression or RTL baselines.** `#136` owns that work. When it is picked up it should
-  add `@wdio/visual-service` to this runner and config rather than stand up a second harness. This
-  branch deliberately leaves that seam open.
+- **Visual regression is scoped to its matrix.** Per-OS baselines cover the committed
+  `en-GB`/`ar` RTL and long-string surfaces at 1440x980 and 940x600; they are not a full UI
+  golden, not cross-platform, and do not cover the dev-only `en-XA` catalogue. Refresh the baselines
+  on the affected OS after an intentional font, WebView or layout change.
 - **Not a security proof.** The harness runs against the production frontend bundle and CSP, but
   CSP, response headers, prototype freezing and the ACL remain static checks; the harness does not
   re-prove them.
@@ -359,15 +432,17 @@ added). Treat the screenshot and page source as the primary diagnosis.
 - runs `yarn test:e2e:release-posture` on every OS after the suite. It builds the release profile
   with `cargo build --release` and scans `src-tauri/target/release/lockr[.exe]`, reusing the same
   `src-tauri/target` cache; the first run compiles the release profile (slower), later runs reuse it;
-- uploads `e2e/.artifacts` per OS on failure with a 7-day retention;
+- uploads `e2e/.artifacts` per OS on failure with a 7-day retention (including visual actual/diff
+  images);
 - adds no secrets and does not change the SBOM or audit jobs.
 
-A cold cache is roughly 12–18 minutes on Ubuntu and 15–25 minutes on Windows/macOS, dominated by
-compiling the Rust dependency graph and the debug binary. A warm cache is roughly 4–8 minutes on
-Ubuntu and 8–15 minutes on Windows/macOS: Cargo dependencies are reused, the workspace crate
-relinks, then the suite runs. The release scan is a second profile, so its first run pays the
-release compile once per OS; afterwards the cached `target/release` makes it a build-and-scan step.
-Windows and macOS hosted runners cost more than Ubuntu.
+A cold cache is roughly 12-18 minutes on Ubuntu and 15-25 minutes on Windows/macOS, dominated by
+compiling the Rust dependency graph and the debug binary. A warm cache is roughly 7-11 minutes on
+Ubuntu and 11-18 minutes on Windows/macOS: Cargo dependencies are reused, the workspace crate
+relinks, the visual matrix adds roughly 3 minutes, then the release scan runs. The release scan is
+a second profile, so its first run pays the release compile once per OS; afterwards the cached
+`target/release` makes it a build-and-scan step. Windows and macOS hosted runners cost more than
+Ubuntu.
 
 The jobs are **non-blocking** for now. Opening the workflow file does not make the checks required;
 branch protection is a maintainer action. Make them required only after they are green on repeated
@@ -375,9 +450,10 @@ pull-request runs.
 
 ## Release checklist
 
-The release checklist is owned by `#122` and is not in this branch. When it lands, link
-`yarn test:e2e` and `.github/workflows/e2e.yml` from the checklist. Until then this doc and the
-workflow are the reference.
+The i18n release QA checklist lives in [`docs/i18n/qa-checklist.md`](i18n/qa-checklist.md) and links
+the native `yarn test:e2e` suite and the visual regression matrix. The oldest-platform manual
+steps remain in [`docs/platform-support.md`](platform-support.md) and the checklist's release
+sign-off tables; automated webview baselines do not replace real-platform OS-window sign-off.
 
 ## Related
 

@@ -6,7 +6,7 @@ import { useUser } from '../../composables/useUser';
 import Button from '../ui/Button.vue';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
 import { useVault } from '../../composables/useVault';
-import { markRaw, onMounted, ref, watch } from 'vue';
+import { computed, markRaw, onMounted, ref, watch } from 'vue';
 import { Vault } from '../../types/index.ts';
 import { useModal } from '../../composables/useModal.ts';
 import VaultModal from '../ui/VaultModal.vue';
@@ -14,7 +14,11 @@ import DeleteVaultModal from '../ui/DeleteVaultModal.vue';
 import useAppStore from '../../stores/appStore.ts';
 import AboutAppModal from '../ui/AboutAppModal.vue';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import { detectPlatform } from '../../util/platform.ts';
+import { commonMessages, locale, navMessages, t } from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 
+const platform = detectPlatform();
 const route = useRoute();
 const router = useRouter();
 const { user, logout } = useUser();
@@ -24,28 +28,35 @@ const { state } = useAppStore();
 
 const vaults = ref<Vault[]>([]);
 
-const navItems = [
-  { icon: KeyRound, title: 'All Items', filter: undefined },
-  { icon: Star, title: 'Favourites', filter: 'favourites' },
-  { icon: Clock, title: 'Recently Accessed', filter: 'recently-accessed' }
-];
+function userInitial(name?: string | null): string {
+  const label = name || t(commonMessages.noUser);
+  return toLocaleUpperCase(label[0] ?? '', locale.value);
+}
 
-const topMenu: DropdownItem[] = [
+const userName = computed(() => user.value?.name || t(commonMessages.noUser));
+
+const navItems = computed(() => [
+  { icon: KeyRound, title: t(navMessages.allItems), filter: undefined },
+  { icon: Star, title: t(navMessages.favourites), filter: 'favourites' },
+  { icon: Clock, title: t(navMessages.recentlyAccessed), filter: 'recently-accessed' }
+]);
+
+const topMenu = computed<DropdownItem[]>(() => [
   {
-    label: 'Logout',
+    label: t(navMessages.logout),
     onSelect: () => logout()
   },
   {
-    label: 'Settings',
+    label: t(navMessages.settings),
     onSelect: () => router.push({ name: 'settings' })
   },
   {
-    label: 'About',
+    label: t(navMessages.about),
     onSelect: () => {
       openModal(markRaw(AboutAppModal), { onClose: () => {}, onConfirm: () => {} });
     }
   }
-];
+]);
 
 // Helper to determine if a nav item is strictly active based on the query parameter
 function isNavActive(filter: string | undefined) {
@@ -77,7 +88,7 @@ function openCreateVaultModal(event: Event) {
 function vaultMenuItems(vault: Vault): DropdownItem[] {
   return [
     {
-      label: 'Edit Vault',
+      label: t(navMessages.editVault),
       onSelect: () => {
         openModal(markRaw(VaultModal), {
           vault,
@@ -87,7 +98,7 @@ function vaultMenuItems(vault: Vault): DropdownItem[] {
       }
     },
     {
-      label: 'Delete Vault',
+      label: t(navMessages.deleteVault),
       onSelect: () => {
         openModal(markRaw(DeleteVaultModal), { vault });
       }
@@ -101,13 +112,17 @@ onMounted(refreshVaults);
 </script>
 
 <template>
-  <header class="sidebar">
-    <div class="logo-container" data-tauri-drag-region>
+  <header class="sidebar" :data-platform="platform">
+    <div
+      class="logo-container"
+      :class="{ 'logo-container--controls-left': platform === 'macos' }"
+      data-tauri-drag-region
+    >
       <Logo />
 
       <Dropdown :list="topMenu" #trigger="{ triggerProps }">
         <Button
-          aria-label="Vault Options"
+          :aria-label="t(navMessages.vaultOptions)"
           icon-only
           variant="label"
           size="small"
@@ -120,18 +135,24 @@ onMounted(refreshVaults);
     <div class="user-profile">
       <div class="user-info">
         <div class="user-icon">
-          <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
-          <span v-else class="icon-text"> {{ (user?.name || 'No User ')[0] }} </span>
+          <img
+            v-if="safeIconUrl(user?.icon)"
+            :src="safeIconUrl(user?.icon) ?? undefined"
+            :alt="t(navMessages.userIconAlt)"
+            class="icon-image"
+          />
+          <span v-else class="icon-text"> {{ userInitial(user?.name) }} </span>
         </div>
-        <span class="user-name">{{ user?.name || 'No User' }}</span>
+        <span class="user-name" dir="auto">{{ userName }}</span>
       </div>
 
       <Button
-        aria-label="Logout"
+        :aria-label="t(navMessages.logout)"
         icon-only
         variant="label"
         size="small"
         :icon-component="LogOut"
+        :icon-props="{ class: 'dir-icon' }"
         @click="logout"
       />
     </div>
@@ -152,15 +173,15 @@ onMounted(refreshVaults);
 
       <div class="vaults-container" open>
         <header class="vaults-header">
-          <span>My Vaults</span>
+          <span>{{ t(navMessages.myVaults) }}</span>
           <Button
             :icon-component="Plus"
             variant="neon"
             size="xs"
-            aria-label="New Vault"
+            :aria-label="t(navMessages.newVault)"
             @click="openCreateVaultModal"
           >
-            Add
+            {{ t(navMessages.add) }}
           </Button>
         </header>
 
@@ -176,12 +197,12 @@ onMounted(refreshVaults);
                 :style="{ backgroundColor: vault.color }"
                 aria-hidden="true"
               ></span>
-              <span>{{ vault.name }}</span>
+              <span dir="auto">{{ vault.name }}</span>
             </RouterLink>
 
             <Dropdown class="vault-menu" :list="vaultMenuItems(vault)" #trigger="{ triggerProps }">
               <Button
-                aria-label="Vault Options"
+                :aria-label="t(navMessages.vaultOptions)"
                 icon-only
                 variant="label"
                 size="small"
@@ -196,12 +217,12 @@ onMounted(refreshVaults);
       <RouterLink
         to="/settings"
         class="nav-link settings-link"
-        aria-label="Settings"
+        :aria-label="t(navMessages.settings)"
         :class="{ active: route.path.startsWith('/settings') }"
       >
         <Settings :size="20" aria-hidden="true" />
 
-        <span>Settings</span>
+        <span>{{ t(navMessages.settings) }}</span>
       </RouterLink>
     </nav>
   </header>
@@ -217,7 +238,7 @@ onMounted(refreshVaults);
 
   background: var(--color-bg-nav);
 
-  border-right: 1px solid var(--color-border);
+  border-inline-end: 1px solid var(--color-border);
 }
 
 .logo-container {
@@ -229,7 +250,23 @@ onMounted(refreshVaults);
   height: 4rem;
 
   padding: 0.75rem;
-  padding-right: 0.5rem;
+  padding-inline-end: 0.5rem;
+}
+
+/* macOS traffic lights are pinned to the physical top-left, over the sidebar
+   header in LTR. RTL moves the sidebar to the right edge, so the reservation
+   moves to the titlebar instead. */
+.logo-container--controls-left {
+  padding-left: 4.75rem;
+}
+
+[dir='rtl'] .logo-container--controls-left {
+  padding-left: 0.75rem;
+}
+
+/* Windows/Linux controls stay top-right; in RTL the sidebar is under them. */
+[dir='rtl'] .sidebar:not([data-platform='macos']) .logo-container {
+  padding-right: 9.75rem;
 }
 
 .user-profile {
@@ -361,7 +398,7 @@ onMounted(refreshVaults);
 
 .vault-item :deep(.vault-menu) {
   flex-shrink: 0;
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
 }
 
 .vaults-container[open] .vaults-chevron {
@@ -376,8 +413,8 @@ onMounted(refreshVaults);
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 1rem;
-  padding-right: 0.5rem;
+  padding-block: 0.5rem;
+  padding-inline: 1rem 0.5rem;
   box-sizing: border-box;
   cursor: pointer;
 
@@ -390,7 +427,7 @@ onMounted(refreshVaults);
   }
 
   button {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   &:focus-visible {
@@ -437,8 +474,10 @@ onMounted(refreshVaults);
   transition: all 0.2s ease;
 
   > span {
-    text-box-trim: trim-both;
-    text-box-edge: cap alphabetic;
+    @supports (text-box-trim: trim-both) {
+      text-box-trim: trim-both;
+      text-box-edge: cap alphabetic;
+    }
   }
 
   &:hover {

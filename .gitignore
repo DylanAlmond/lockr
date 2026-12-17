@@ -26,6 +26,9 @@ sbom/
 # End-to-end run artefacts (failure screenshots, page source, backend logs)
 e2e/.artifacts/
 
+# Generated dev-only pseudo-locale (run `yarn i18n:pseudo` to create it)
+src/i18n/locales/en-XA.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

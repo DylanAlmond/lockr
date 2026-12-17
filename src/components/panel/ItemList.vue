@@ -19,6 +19,16 @@ import Select from '../ui/Select.vue';
 import { useModal } from '../../composables/useModal.ts';
 import NewItemModal from '../ui/NewItemModal.vue';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import {
+  commonMessages,
+  getIntl,
+  isolate,
+  itemsMessages,
+  locale,
+  navMessages,
+  t
+} from '../../i18n';
+import { compareText, formatMonth, toLocaleUpperCase } from '../../util/format.ts';
 
 type Props = ItemFilter & {
   recently_accessed: boolean;
@@ -47,7 +57,7 @@ function itemLabel(item: SafeItem): string {
   if (item.kind === 'account') return item.username;
   if (item.kind === 'identity') return item.full_name;
   if (item.kind === 'card') return item.cardholder_name;
-  return item.title || 'Untitled';
+  return item.title || t(commonMessages.untitled);
 }
 
 // Single-line snippet of a note's body for the row subtitle
@@ -59,7 +69,11 @@ function noteSnippet(body: string): string {
 function itemSubtitle(item: SafeItem): string {
   if (item.kind === 'account') return item.email || item.username;
   if (item.kind === 'identity') return item.email || item.phone || item.full_name;
-  if (item.kind === 'card') return item.card_number_last4 ? `ending in ${item.card_number_last4}` : item.brand || '';
+  if (item.kind === 'card') {
+    return item.card_number_last4
+      ? t(itemsMessages.cardEndingIn, { last4: isolate(item.card_number_last4) })
+      : item.brand || '';
+  }
   return noteSnippet(item.body) || item.title || '';
 }
 
@@ -67,25 +81,25 @@ const items = ref<SafeItem[]>([]);
 const sortCategory = ref<SortCategory>('alphabetical');
 const sortAsc = ref(sortCategory.value === 'alphabetical');
 
-const monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December'
-];
+function itemInitial(item: SafeItem): string {
+  const label = itemLabel(item);
+  const first = label[0] ?? '?';
+  return toLocaleUpperCase(first, locale.value);
+}
 
-const categories = [
-  { value: 'date', label: 'Date Updated' },
-  { value: 'alphabetical', label: 'Alphabetical' }
-];
+const categories = computed(() => [
+  { value: 'date', label: t(itemsMessages.sortDateUpdated) },
+  { value: 'alphabetical', label: t(itemsMessages.sortAlphabetical) }
+]);
+
+const sortAriaLabel = computed(() => {
+  if (sortCategory.value === 'date') {
+    return sortAsc.value
+      ? t(itemsMessages.sortOldestFirst)
+      : t(itemsMessages.sortNewestFirst);
+  }
+  return sortAsc.value ? t(itemsMessages.sortAToZ) : t(itemsMessages.sortZToA);
+});
 
 const filteredItems = computed(() => {
   let list = [...items.value];
@@ -96,7 +110,7 @@ const filteredItems = computed(() => {
       comparison = new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime();
     }
     if (sortCategory.value === 'alphabetical') {
-      comparison = itemLabel(a).localeCompare(itemLabel(b));
+      comparison = compareText(itemLabel(a), itemLabel(b), locale.value);
     }
     return sortAsc.value ? comparison : -comparison;
   });
@@ -115,10 +129,9 @@ const groupedItems = computed<ItemGroup[]>(() => {
   for (const item of filteredItems.value) {
     let label: string;
     if (sortCategory.value === 'date') {
-      const d = new Date(item.updated_at);
-      label = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+      label = formatMonth(getIntl(), item.updated_at);
     } else {
-      label = itemLabel(item)[0].toUpperCase();
+      label = itemInitial(item);
     }
 
     if (!groups.has(label)) groups.set(label, []);
@@ -217,25 +230,17 @@ watch(
               ? ArrowDownAZ
               : ArrowDownZA
         "
-        :aria-label="
-          sortCategory === 'date'
-            ? sortAsc
-              ? 'Oldest First'
-              : 'Newest First'
-            : sortAsc
-              ? 'A-Z'
-              : 'Z-A'
-        "
+        :aria-label="sortAriaLabel"
       />
     </div>
 
     <div class="results-wrapper no-scrollbar">
       <div v-if="groupedItems.length === 0" class="empty-state">
-        <h3>No items found</h3>
+        <h3>{{ t(itemsMessages.emptyTitle) }}</h3>
 
-        <p>Add your first item to get started.</p>
+        <p>{{ t(itemsMessages.emptyFirstRun) }}</p>
         <Button variant="accent" :icon-component="Plus" @click="openCreateItemModal">
-          New Item
+          {{ t(navMessages.newItem) }}
         </Button>
       </div>
 
@@ -246,9 +251,14 @@ watch(
             <!-- active-class works natively here because router-link matches the itemId param -->
             <RouterLink class="item" :to="itemRoute(item.id)" active-class="active">
               <div class="item-icon">
-                <img v-if="safeIconUrl(item.icon)" :src="safeIconUrl(item.icon) ?? undefined" alt="Item icon" class="icon-image" />
+                <img
+                  v-if="safeIconUrl(item.icon)"
+                  :src="safeIconUrl(item.icon) ?? undefined"
+                  :alt="t(itemsMessages.iconAlt)"
+                  class="icon-image"
+                />
                 <span v-else class="icon-text">
-                  {{ itemLabel(item)[0].toUpperCase() }}
+                  {{ itemInitial(item) }}
                 </span>
                 <Star
                   v-if="item.favourite"
@@ -258,8 +268,8 @@ watch(
                 />
               </div>
               <div class="item-meta">
-                <h3>{{ itemLabel(item) }}</h3>
-                <span>{{ itemSubtitle(item) }}</span>
+                <h3 dir="auto">{{ itemLabel(item) }}</h3>
+                <span dir="auto">{{ itemSubtitle(item) }}</span>
               </div>
             </RouterLink>
           </li>
@@ -275,8 +285,7 @@ watch(
   flex-direction: column;
   box-sizing: border-box;
   padding-top: 1rem;
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+  padding-inline: 0.5rem;
 
   height: 100%;
 }
@@ -284,7 +293,7 @@ watch(
 .filter-wrapper {
   display: flex;
   justify-content: space-between;
-  padding-right: 0.5rem;
+  padding-inline-end: 0.5rem;
 }
 
 .results-wrapper {
@@ -332,7 +341,7 @@ watch(
     font-family: var(--font-geo);
     color: var(--color-text-tertiary);
     font-weight: 400;
-    padding-left: 0.5rem;
+    padding-inline-start: 0.5rem;
   }
 }
 
@@ -414,7 +423,7 @@ watch(
 
   > svg {
     position: absolute;
-    right: -0.6rem;
+    inset-inline-end: -0.6rem;
     bottom: -0.2rem;
   }
 }

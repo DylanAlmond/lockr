@@ -55,13 +55,17 @@ function countdownText(wrapper: ReturnType<typeof mount>) {
   };
 }
 
+function isolate(value: string): string {
+  return `\u2068${value}\u2069`;
+}
+
 function expectSyncedCountdown(
   wrapper: ReturnType<typeof mount>,
   expected: string
 ) {
   const { labelValue, buttonValue } = countdownText(wrapper);
-  expect(labelValue).toBe(expected);
-  expect(buttonValue).toBe(expected);
+  expect(labelValue).toBe(isolate(expected));
+  expect(buttonValue).toBe(isolate(expected));
   expect(labelValue).toBe(buttonValue);
 }
 
@@ -90,12 +94,14 @@ describe('renderer:login-throttle', () => {
 
     expect(wrapper.find('form').exists()).toBe(false);
     expect(wrapper.find('.error-text').text()).toContain(
-      'Too many failed login attempts. Try again in 2 seconds.'
+      `Too many failed login attempts. Try again in ${isolate('2 seconds')}.`
     );
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
-    expect(wrapper.find('.error-text').text()).toContain('Try again in 1 second.');
+    expect(wrapper.find('.error-text').text()).toContain(
+      `Try again in ${isolate('1 second')}.`
+    );
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
@@ -122,17 +128,17 @@ describe('renderer:login-throttle', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain(
-      'Too many failed login attempts. Try again in 2 seconds.'
+      `Too many failed login attempts. Try again in ${isolate('2 seconds')}.`
     );
-    expect(wrapper.text()).toContain('Try again in 2 seconds');
+    expect(wrapper.text()).toContain(`Try again in ${isolate('2 seconds')}`);
     expect(submitButton(wrapper).attributes('disabled')).toBeDefined();
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
     expect(wrapper.text()).toContain(
-      'Too many failed login attempts. Try again in 1 second.'
+      `Too many failed login attempts. Try again in ${isolate('1 second')}.`
     );
-    expect(wrapper.text()).toContain('Try again in 1 second');
+    expect(wrapper.text()).toContain(`Try again in ${isolate('1 second')}`);
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
@@ -287,14 +293,14 @@ describe('renderer:login-throttle', () => {
     await wrapper.find('form').trigger('submit');
     await flushPromises();
 
-    expect(wrapper.find('.error-text').text()).toContain(
+    expect(wrapper.find('.error-banner__message').text()).toContain(
       'Failed to unlock vaults'
     );
 
     await router.replace('/auth');
     await flushPromises();
 
-    expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('.error-banner__message').exists()).toBe(false);
     expect(wrapper.find('form').exists()).toBe(false);
   });
 
@@ -325,6 +331,7 @@ describe('renderer:login-throttle', () => {
     rejectLogin?.('Wrong master password');
     await flushPromises();
 
+    expect(wrapper.find('.error-banner__message').exists()).toBe(false);
     expect(wrapper.find('.error-text').exists()).toBe(false);
     expect(wrapper.find('form').exists()).toBe(false);
   });
@@ -376,12 +383,12 @@ describe('renderer:login-throttle', () => {
     await wrapper.find('input[name="master_password"]').setValue('wrong-password');
     await wrapper.find('form').trigger('submit');
     await flushPromises();
-    expect(wrapper.find('.error-text').text()).toContain('Failed to unlock');
+    expect(wrapper.find('.error-banner__message').text()).toContain('Failed to unlock');
 
     await router.push('/auth?user=user-2');
     await flushPromises();
 
-    expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('.error-banner__message').exists()).toBe(false);
     expect(wrapper.find('form').exists()).toBe(true);
   });
 

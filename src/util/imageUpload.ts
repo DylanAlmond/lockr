@@ -1,3 +1,5 @@
+import { apiError } from '../types/errors';
+
 /**
  * Image upload limits (F-21). Kept next to the pipeline so the spec in
  * `docs/security/upload-spec.md` has one matching source of truth.
@@ -8,13 +10,13 @@ export const OUTPUT_ICON_SIZE = 128;
 
 function assertUploadAllowed(file: File): void {
   if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
-    throw new Error('Unsupported image format. Use PNG, JPEG or WebP.');
+    throw apiError('file.not_image');
   }
   if (file.size === 0) {
-    throw new Error('Image file is empty.');
+    throw apiError('file.empty');
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error('Image file is too large. The maximum is 5 MiB.');
+    throw apiError('file.too_large', { max: MAX_UPLOAD_BYTES });
   }
 }
 
@@ -43,7 +45,7 @@ export async function processImageToBase64(file: File): Promise<string> {
         const ctx = canvas.getContext('2d');
 
         if (!ctx) {
-          reject(new Error('Failed to get canvas context'));
+          reject(apiError('image.context_unavailable'));
           return;
         }
 
@@ -69,14 +71,14 @@ export async function processImageToBase64(file: File): Promise<string> {
       };
 
       img.onerror = () => {
-        reject(new Error('Failed to load image'));
+        reject(apiError('image.decode_failed'));
       };
 
       img.src = e.target?.result as string;
     };
 
     reader.onerror = () => {
-      reject(new Error('Failed to read file'));
+      reject(apiError('file.read_failed'));
     };
 
     reader.readAsDataURL(file);

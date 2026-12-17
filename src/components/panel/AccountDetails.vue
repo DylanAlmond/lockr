@@ -4,9 +4,22 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Eye, EyeOff, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  getIntl,
+  isolate,
+  itemsMessages,
+  kindMessages,
+  locale,
+  modalMessages,
+  passwordStrengthLabel,
+  t
+} from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
-import { PASSWORDSTRENGTHS, VAULT_COLORS } from '../../util/constants.ts';
+import { VAULT_COLORS } from '../../util/constants.ts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
 import AlertModal from '../ui/AlertModal.vue';
 import { useModal } from '../../composables/useModal.ts';
@@ -28,7 +41,24 @@ const { openModal } = useModal();
 // Narrowed on the account kind, like the other per-kind views
 const account = computed(() => (state.activeItem?.kind === 'account' ? state.activeItem : null));
 
+const displayInitial = computed(() => {
+  const label = account.value?.display_name || account.value?.username || '';
+  return label ? toLocaleUpperCase(label[0] ?? '', locale.value) : '?';
+});
+
+const lastEdited = computed(() =>
+  account.value ? formatDateTime(getIntl(), account.value.updated_at) : ''
+);
+const lastEditedLabel = computed(() =>
+  t(commonMessages.lastEdited, { date: isolate(lastEdited.value) })
+);
+
 const passwordEntropy = ref<Entropy | null>(null);
+const strengthLabel = computed(() => {
+  const score = passwordEntropy.value?.score;
+  if (score === undefined) return '';
+  return passwordStrengthLabel(score);
+});
 
 const parentVault = ref<Vault | null>(null);
 
@@ -97,7 +127,7 @@ async function handleDelete() {
 
 const miscMenuItems = computed<DropdownItem[]>(() => [
   {
-    label: 'Move to Vault',
+    label: t(actionMessages.moveToVault),
     disabled: account.value == null,
     onSelect: () => {
       if (!account.value) return;
@@ -108,14 +138,20 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: 'Delete Account',
+    label: t(actionMessages.deleteKind, {
+      kind: isolate(t(kindMessages.accountName))
+    }),
     onSelect: () => {
       openModal(markRaw(AlertModal), {
-        title:
-          'Delete ' +
-          (account.value?.display_name ? `"${account.value.display_name}"` : 'Account'),
-        message: "Are you sure you want to continue? This can't be undone.",
-        actionLabel: 'Delete',
+        title: account.value?.display_name
+          ? t(modalMessages.deleteTitle, {
+              name: isolate(account.value.display_name)
+            })
+          : t(actionMessages.deleteKind, {
+              kind: isolate(t(kindMessages.accountName))
+            }),
+        message: t(modalMessages.deleteMessage),
+        actionLabel: t(commonMessages.delete),
         confirmationValue: account.value?.display_name || account.value?.username,
         onClose: () => {},
         onConfirm: () => handleDelete()
@@ -150,7 +186,7 @@ watch(
 
 <template>
   <!-- Empty -->
-  <div v-if="!account" class="wrapper">No account found.</div>
+  <div v-if="!account" class="wrapper">{{ t(itemsMessages.accountNotFound) }}</div>
 
   <!-- View Mode -->
   <div v-else class="wrapper">
@@ -161,12 +197,14 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || 'Unknown Vault' }}</span>
+        <span class="vault-name" dir="auto">{{
+          parentVault?.name || t(commonMessages.unknownVault)
+        }}</span>
       </div>
 
       <nav class="header-toolbar">
         <Button
-          aria-label="Favourite"
+          :aria-label="t(actionMessages.favourite)"
           icon-only
           variant="outline"
           size="small"
@@ -179,13 +217,15 @@ watch(
         />
 
         <Button variant="outline" size="small" :icon-component="Pencil" @click="goToEdit">
-          Edit
+          {{ t(commonMessages.edit) }}
         </Button>
 
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            aria-label="Account Menu"
+            :aria-label="
+              t(itemsMessages.kindMenuLabel, { kind: isolate(t(kindMessages.accountName)) })
+            "
             icon-only
             variant="label"
             size="small"
@@ -202,11 +242,13 @@ watch(
           <img
             v-if="safeIconUrl(account.icon)"
             :src="safeIconUrl(account.icon) ?? undefined"
-            alt="Account icon"
+            :alt="
+              t(itemsMessages.kindIconAlt, { kind: isolate(t(kindMessages.accountName)) })
+            "
             class="icon-image"
           />
           <span v-else class="icon-text">
-            {{ (account.display_name || account.username)[0].toUpperCase() }}
+            {{ displayInitial }}
           </span>
           <Star
             v-if="account.favourite"
@@ -214,51 +256,54 @@ watch(
             :fill="account.favourite ? 'var(--color-accent)' : undefined"
           />
         </div>
-        <h1 class="display-name">{{ account.display_name }}</h1>
+        <h1 class="display-name" dir="auto">{{ account.display_name }}</h1>
       </section>
 
       <section class="item-fields-section">
         <!-- Username -->
         <ItemField
           :id="`${account.id}-username`"
-          label="username"
+          :label="t(fieldMessages.username)"
           :display-value="account.username"
           :copy-value="account.username"
           :can-copy="!!account.username"
+          direction="ltr"
         />
 
         <!-- Email -->
         <ItemField
           :id="`${account.id}-email`"
-          label="email"
-          :display-value="account.email || 'No Email'"
+          :label="t(fieldMessages.email)"
+          :display-value="account.email || t(itemsMessages.noEmail)"
           :copy-value="account.email"
           :can-copy="!!account.email"
+          direction="ltr"
         />
 
         <!-- Password -->
         <ItemField
           :id="`${account.id}-password`"
-          label="password"
+          :label="t(fieldMessages.password)"
           :display-value="
             !passwordEntropy?.guesses
-              ? 'No Value'
+              ? t(commonMessages.noValue)
               : passwordReveal.visible.value
                 ? passwordReveal.value.value
                 : '••••••••••••••••'
           "
           :copy-action="copyPassword"
           :can-copy="!!passwordEntropy?.guesses"
+          direction="ltr"
         >
           <template #actions>
             <span v-if="passwordEntropy?.guesses" class="password-strength">
-              {{ PASSWORDSTRENGTHS[passwordEntropy.score] }}
+              {{ strengthLabel }}
             </span>
 
             <!-- Only show the Eye toggle if a password actually exists -->
             <Button
               v-if="passwordEntropy?.guesses"
-              aria-label="View Password"
+              :aria-label="t(actionMessages.viewPassword)"
               icon-only
               variant="outline"
               size="small"
@@ -270,13 +315,13 @@ watch(
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
         <TagList :modelValue="account.tags" />
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(account.updated_at)} ` }}</span>
+        <ChevronRight :size="20" class="dir-icon" />
+        <span>{{ lastEditedLabel }}</span>
       </section>
     </main>
   </div>
@@ -328,8 +373,11 @@ main {
   .vault-name {
     font-size: 1.125rem;
     font-weight: 350;
-    text-box-trim: trim-both;
-    text-box-edge: cap alphabetic;
+
+    @supports (text-box-trim: trim-both) {
+      text-box-trim: trim-both;
+      text-box-edge: cap alphabetic;
+    }
   }
 }
 
@@ -374,7 +422,7 @@ main {
 
   > svg {
     position: absolute;
-    right: -1rem;
+    inset-inline-end: -1rem;
     bottom: -0.5rem;
   }
 }
@@ -403,7 +451,7 @@ main {
 }
 
 .password-strength {
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-green);
@@ -428,9 +476,12 @@ main {
   align-items: center;
   gap: 0.75rem;
   padding: 1.5rem;
-  padding-right: 0rem;
-  text-box-trim: trim-both;
-  text-box-edge: cap alphabetic;
+  padding-inline-end: 0rem;
+
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
 
   > svg {
     color: var(--color-text-muted);

@@ -162,50 +162,60 @@ pub struct VaultItem {
 }
 
 impl VaultItem {
-    /// Lowercased text of the kind's searchable fields and tags, used by list
-    /// search.
-    pub fn search_text(&self) -> Vec<String> {
-        let mut texts = vec![self.display_name.clone().unwrap_or_default().to_lowercase()];
-        texts.extend(self.tags.iter().map(|tag| tag.to_lowercase()));
-        match &self.kind {
-            ItemKind::Account(data) => {
-                texts.push(data.username.to_lowercase());
-                if let Some(email) = &data.email {
-                    texts.push(email.to_lowercase());
-                }
-            }
-            ItemKind::Note(data) => {
-                if let Some(title) = &data.title {
-                    texts.push(title.to_lowercase());
-                }
-                texts.push(data.body.to_lowercase());
-            }
-            ItemKind::Card(data) => {
-                texts.push(data.cardholder_name.to_lowercase());
-                if let Some(brand) = &data.brand {
-                    texts.push(brand.to_lowercase());
-                }
-            }
-            ItemKind::Identity(data) => {
-                texts.push(data.full_name.to_lowercase());
-                for field in [
-                    &data.email,
-                    &data.phone,
-                    &data.address_line1,
-                    &data.address_line2,
-                    &data.city,
-                    &data.postal_code,
-                    &data.country,
-                ] {
-                    if let Some(value) = field {
-                        texts.push(value.to_lowercase());
-                    }
-                }
-            }
-        }
+    /// Borrowed text of the fields that free-text search may inspect.
+    ///
+    /// The set is exhaustive and fixed: display name, the kind's non-secret
+    /// fields, and tags. Secrets, icons, ids, timestamps and vault names are
+    /// never included. Callers fold each field through
+    /// [`crate::search::fold_for_search`] at query time.
+    pub fn search_fields(&self) -> impl Iterator<Item = &str> {
+        let kind_fields: [Option<&str>; 8] = match &self.kind {
+            ItemKind::Account(data) => [
+                Some(data.username.as_str()),
+                data.email.as_deref(),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+            ItemKind::Note(data) => [
+                data.title.as_deref(),
+                Some(data.body.as_str()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+            ItemKind::Card(data) => [
+                Some(data.cardholder_name.as_str()),
+                data.brand.as_deref(),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+            ItemKind::Identity(data) => [
+                Some(data.full_name.as_str()),
+                data.email.as_deref(),
+                data.phone.as_deref(),
+                data.address_line1.as_deref(),
+                data.address_line2.as_deref(),
+                data.city.as_deref(),
+                data.postal_code.as_deref(),
+                data.country.as_deref(),
+            ],
+        };
 
-        texts.retain(|text| !text.is_empty());
-        texts
+        std::iter::once(self.display_name.as_deref())
+            .chain(kind_fields)
+            .flatten()
+            .chain(self.tags.iter().map(String::as_str))
     }
 }
 
@@ -722,6 +732,182 @@ mod tests {
                 email: Some("dev@example.com".to_string()),
             }),
         }
+    }
+
+    #[test]
+    fn test_search_fields_cover_exactly_searchable_fields_per_kind() {
+        let now = Utc::now();
+        let vault_id = Uuid::new_v4();
+
+        let account = VaultItem {
+            id: Uuid::new_v4(),
+            vault_id,
+            display_name: Some("Café Login".to_string()),
+            favourite: true,
+            tags: vec!["Work".to_string(), "Tag2".to_string()],
+            icon: Some("github".to_string()),
+            color: "#6240BF".to_string(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Account(AccountData {
+                username: "octocat".to_string(),
+                email: Some("octo@example.com".to_string()),
+            }),
+        };
+        assert_eq!(
+            account.search_fields().collect::<Vec<_>>(),
+            vec![
+                "Café Login",
+                "octocat",
+                "octo@example.com",
+                "Work",
+                "Tag2"
+            ]
+        );
+
+        let note = VaultItem {
+            id: Uuid::new_v4(),
+            vault_id,
+            display_name: None,
+            favourite: false,
+            tags: vec![],
+            icon: Some("github".to_string()),
+            color: "#6240BF".to_string(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Note(NoteData {
+                title: Some("Recipe".to_string()),
+                body: "Pasta carbonara".to_string(),
+            }),
+        };
+        assert_eq!(
+            note.search_fields().collect::<Vec<_>>(),
+            vec!["Recipe", "Pasta carbonara"]
+        );
+
+        let card = VaultItem {
+            id: Uuid::new_v4(),
+            vault_id,
+            display_name: Some("Travel card".to_string()),
+            favourite: false,
+            tags: vec!["Travel".to_string()],
+            icon: None,
+            color: "#6240BF".to_string(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Card(CardData {
+                cardholder_name: "Alex Doe".to_string(),
+                expiry_month: 11,
+                expiry_year: 2030,
+                brand: Some("Visa".to_string()),
+            }),
+        };
+        assert_eq!(
+            card.search_fields().collect::<Vec<_>>(),
+            vec!["Travel card", "Alex Doe", "Visa", "Travel"]
+        );
+
+        let identity = VaultItem {
+            id: Uuid::new_v4(),
+            vault_id,
+            display_name: Some("Me".to_string()),
+            favourite: false,
+            tags: vec!["Family".to_string()],
+            icon: None,
+            color: "#6240BF".to_string(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Identity(IdentityData {
+                full_name: "Alex Doe".to_string(),
+                email: Some("alex@example.com".to_string()),
+                phone: Some("+1 555 0100".to_string()),
+                address_line1: Some("1 Main St".to_string()),
+                address_line2: Some("Apt 3".to_string()),
+                city: Some("Springfield".to_string()),
+                postal_code: Some("12345".to_string()),
+                country: Some("US".to_string()),
+            }),
+        };
+        assert_eq!(
+            identity.search_fields().collect::<Vec<_>>(),
+            vec![
+                "Me",
+                "Alex Doe",
+                "alex@example.com",
+                "+1 555 0100",
+                "1 Main St",
+                "Apt 3",
+                "Springfield",
+                "12345",
+                "US",
+                "Family"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_search_fields_omit_unset_optional_fields() {
+        let now = Utc::now();
+        let vault_id = Uuid::new_v4();
+
+        let note = VaultItem {
+            id: Uuid::new_v4(),
+            vault_id,
+            display_name: None,
+            favourite: false,
+            tags: vec![],
+            icon: None,
+            color: String::new(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Note(NoteData {
+                title: None,
+                body: "Body".to_string(),
+            }),
+        };
+        assert_eq!(note.search_fields().collect::<Vec<_>>(), vec!["Body"]);
+
+        let card = VaultItem {
+            id: Uuid::new_v4(),
+            vault_id,
+            display_name: None,
+            favourite: false,
+            tags: vec![],
+            icon: None,
+            color: String::new(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Card(CardData {
+                cardholder_name: "Alex".to_string(),
+                expiry_month: 1,
+                expiry_year: 2030,
+                brand: None,
+            }),
+        };
+        assert_eq!(card.search_fields().collect::<Vec<_>>(), vec!["Alex"]);
+
+        let identity = VaultItem {
+            id: Uuid::new_v4(),
+            vault_id,
+            display_name: None,
+            favourite: false,
+            tags: vec![],
+            icon: None,
+            color: String::new(),
+            created_at: now,
+            updated_at: now,
+            kind: ItemKind::Identity(IdentityData {
+                full_name: "Alex".to_string(),
+                email: None,
+                phone: None,
+                address_line1: None,
+                address_line2: None,
+                city: None,
+                postal_code: None,
+                country: None,
+            }),
+        };
+        assert_eq!(identity.search_fields().collect::<Vec<_>>(), vec!["Alex"]);
     }
 
     #[test]

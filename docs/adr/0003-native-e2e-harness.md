@@ -87,6 +87,13 @@ runner, config and binary rather than creating a parallel harness. That work own
 per-OS baselines, display pinning, thresholds and RTL/long-string assertions. The
 embedded provider is chosen partly so that option remains available.
 
+**Follow-up (2026-12-17, #136).** `@wdio/visual-service@9.3.0` is now added to the same
+`wdio.conf.ts` and `e2e/` suite. The matrix covers `en-GB` and `ar` at 1440x980 and 940x600 with
+committed per-OS baselines, a `0.01%` mismatch threshold, failure actual/diff artefacts, and
+long-string fixtures. `en-XA` is not included because it is dev-only and not selectable in the
+production frontend bundle the debug binary embeds. The manual oldest-platform visual checklist
+stays separate. See `docs/native-e2e.md#visual-regression`.
+
 ### 4. Coverage and CI
 
 The suite covers critical journeys rather than every interaction: first-run/register,
@@ -114,9 +121,8 @@ non-blocking until stable. This supersedes the "local/manual initially" sentence
   It is an environment variable read only inside a `#[cfg(debug_assertions)]` function, so
   release builds do not contain or honour it; `static:wdio-e2e-data-dir` and the release-posture
   scan keep that true.
-- Visual regression, per-OS baselines and the RTL/long-string matrix are not delivered.
-  #136 remains a separate followup to #122 and will reuse this runner rather than add a
-  second one.
+- Visual regression, per-OS baselines and the RTL/long-string matrix were deferred to #136 and
+  are delivered in its follow-up above, reusing this runner rather than a second harness.
 - Security posture is not re-proven here. CSP, headers, `freezePrototype` and the ACL
   remain static checks; the browser layer does not exercise Tauri's production CSP.
 - `docs/security/compliance-tests.md` §1 must record the new layer, and the "browser

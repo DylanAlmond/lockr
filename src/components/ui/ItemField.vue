@@ -3,6 +3,7 @@ import { ref, computed, onUnmounted, watch } from 'vue';
 import { Copy, Check } from '@lucide/vue';
 import Button from './Button.vue';
 import { ACCOUNT_PASSWORD_MASK } from '../../util/secrets.ts';
+import { actionMessages, commonMessages, isolate, t } from '../../i18n';
 
 type CopyableValue = string | null | (() => string | null | Promise<string | null>);
 
@@ -24,6 +25,8 @@ interface Props {
   placeholder?: string;
   /** Renderer hint only; `validation.rs` is authoritative. */
   maxlength?: number;
+  /** Bidi override for the displayed or edited value. */
+  direction?: 'auto' | 'ltr' | 'rtl';
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -43,8 +46,14 @@ const emit = defineEmits<{
 }>();
 
 const copied = ref(false);
+const copiedLabel = computed(() => t(commonMessages.copied));
+const noValueLabel = computed(() => t(commonMessages.noValue));
+const valueDirection = computed(() => props.direction ?? 'auto');
+const copyFieldLabel = computed(() =>
+  t(actionMessages.copyField, { field: isolate(props.label) })
+);
 // Cosmetic only: the real 30-second clipboard compare-and-clear lives in the
-// Rust core. This timer just resets the "Copied!" label.
+// Rust core. This timer just resets the copied feedback label.
 let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
 
 const hasCopyValue = computed(() => {
@@ -108,7 +117,8 @@ watch(
     props.modelValue,
     props.input,
     props.required,
-    props.placeholder
+    props.placeholder,
+    props.direction
   ],
   () => {
     if (cooldownTimer) {
@@ -140,6 +150,7 @@ onUnmounted(() => {
         :placeholder="placeholder"
         :required="required"
         :maxlength="maxlength"
+        :dir="valueDirection"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @focus="emit('focus')"
         @blur="emit('blur')"
@@ -147,8 +158,8 @@ onUnmounted(() => {
 
       <!-- Display Mode -->
       <template v-else>
-        <span v-if="copied" class="copied">Copied!</span>
-        <span v-else>{{ displayValue || 'No Value' }}</span>
+        <span v-if="copied" class="copied">{{ copiedLabel }}</span>
+        <span v-else :dir="valueDirection">{{ displayValue || noValueLabel }}</span>
       </template>
     </div>
 
@@ -158,7 +169,7 @@ onUnmounted(() => {
 
       <Button
         v-if="canCopy"
-        :aria-label="`Copy ${label}`"
+        :aria-label="copyFieldLabel"
         icon-only
         variant="outline"
         size="small"

@@ -1,6 +1,6 @@
 # ADR-0009: Support floor and Lightning CSS transpilation
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Deciders:** DylanAlmond
 

@@ -20,13 +20,28 @@
 
   --color-green: hsl(131 50% 50%);
   --color-red: hsl(0 70% 50%);
+  --color-red-tint: hsl(0 70% 97.5%);
+  --color-red-tint-strong: hsl(0 70% 94%);
+  --color-red-border: hsl(0 70% 84%);
+  --color-red-dark: hsl(0 70% 38%);
 
-  --font-ui: 'Cal Sans UI', ui-sans-serif, sans-serif;
-  --font-geo: 'Cal Sans UI Geo', ui-sans-serif, sans-serif;
-  --font-text: 'Cal Sans UI Text', ui-sans-serif, sans-serif;
+  /* Per-script system fallback after Cal Sans; no bundled fonts. */
+  /* Arabic glyph shaping and line-height/clipping are checked in manual QA. */
+  --font-script-fallback: 'SF Arabic', 'Geeza Pro', 'Segoe UI',
+    'Noto Sans Arabic', 'Noto Naskh Arabic',
+    'Hiragino Sans', 'Yu Gothic UI', 'Microsoft YaHei', 'Noto Sans CJK SC',
+    system-ui, sans-serif;
+  --font-ui: 'Cal Sans UI', var(--font-script-fallback);
+  --font-geo: 'Cal Sans UI Geo', var(--font-script-fallback);
+  --font-text: 'Cal Sans UI Text', var(--font-script-fallback);
 
   --shadow-sm: 0px 2px 4px rgba(0, 0, 0, 0.05), inset 0px 2px 4px rgba(255, 255, 255, 0.3);
   --inset-sm: inset 0px 2px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Directional icon mirroring (#169 applies .dir-icon to the mirrored set). */
+[dir='rtl'] .dir-icon {
+  scale: -1 1;
 }
 
 * {
@@ -39,6 +54,7 @@
 html,
 body {
   width: 100%;
+  height: 100vh;
   height: 100dvh;
   overflow: hidden;
 
@@ -50,8 +66,35 @@ body {
 
 #app {
   width: 100%;
+  height: 100vh;
   height: 100dvh;
   overflow: hidden;
+}
+
+.unsupported-screen {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: 2rem;
+  color: var(--color-text);
+  background-color: var(--color-bg);
+  font-family: var(--font-ui);
+}
+
+.unsupported-screen h1 {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+
+.unsupported-screen p {
+  max-width: 42rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
 }
 
 .no-scrollbar {

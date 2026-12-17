@@ -79,12 +79,13 @@ the first failure, printing the row id and the observed value.
 | `static:source-inline-style` | Zero literal `style="..."` / `style='...'` attributes in `src/**/*.vue` and `src/**/*.svg`; Vue `:style` bindings are CSSOM writes and are not matched |
 | `static:source-eval` | Subset of the above, reported separately for 1.3.2 |
 | `static:source-postmessage` | Zero `postMessage` and zero `addEventListener('message'` |
-| `static:source-storage` | Zero `localStorage`, `sessionStorage`, `indexedDB` |
+| `static:source-storage` | Zero `localStorage`, `sessionStorage`, `indexedDB` outside the explicit ADR-0007 exception: `src/i18n/locale.ts` is allowlisted for the device-level locale choice stored under `lockr.locale` (access is wrapped so a disabled/throwing store degrades to detection-only, and only a selectable registry tag may be stored) |
 | `static:source-navigation` | Zero `window.open`, `target="_blank"`, literal `<a `, `:href`, `:action`, `formaction` |
 | `static:source-url-attrs` | Every `:src` binding is on an `<img>` and calls `safeIconUrl(...)`; no `:href` |
 | `static:source-url-secrets` | No `password`/`secret`/`card_number` token in `src/router`, `useSearch.ts`, `useRouterHistory.ts` |
 | `static:source-zeroization` | Zero `.fill(0)`, `zeroize(`, or overwrite-then-drop patterns in `src/` |
 | `static:source-logs` | Every `console.*` call site is in the allowlist (dev fixture, error labels); none interpolates a value from a variable named `password`/`secret`/`value` |
+| `static:source-i18n-copy` | Every `src/**/*.{ts,vue}` file passes `scripts/i18n-copy-audit.mjs`: no hardcoded static template text or text-bearing attributes containing letters in any script (`\p{L}`, including Arabic, Hebrew and CJK), no prose-like script/template literals outside the documented exempt files (`src/seed.ts`, `src/support-gate.ts`, descriptor modules), and no `String(e)` stringification |
 | `static:source-password-inputs` | `LoginView` and `RegisterView` pass `type="password"` |
 | `static:about-version-source` | `src/components/ui/AboutAppModal.vue` imports `getVersion` from `@tauri-apps/api/app`, calls it, and contains no hardcoded `Version Beta <x.y.z>` literal; the native E2E spec compares the displayed text with `tauri.conf.json` |
 | `static:source-upload-accept` | `ACCEPTED_IMAGE_TYPES` is PNG/JPEG/WebP, `MAX_UPLOAD_BYTES` is 5 MiB, `input.accept` derives from the list, and **both** upload pipelines call `assertUploadAllowed` before `readAsDataURL` |
@@ -97,7 +98,7 @@ the first failure, printing the row id and the observed value.
 | `static:sourcemap-config` | `vite.config.ts` sets `build.sourcemap` to exactly `process.env.TAURI_ENV_DEBUG === 'true'` — no `!!`, `||` or other truthiness loophole |
 | `static:bundle-secrets` | `dist/` has zero hits for the `.env` token value (when present), `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts`; `src/` has zero hits for `logo.dev`, `VITE_LOGO_API_TOKEN` and `fetchBrandLogoAsBase64`; any local `.env` has zero hits for `VITE_LOGO_API_TOKEN`. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
 | `static:bundle-dead-code` | No dev-only module name appears |
-| `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org}` |
+| `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org, formatjs.github.io}`. `formatjs.github.io` appears only as a non-fetched `@formatjs/intl` diagnostic string literal (never network); `www.w3.org` is the SVG namespace and `vuejs.org` is Vue error text. Allowlisting the literal does not permit any request |
 
 ### `deps.mjs`
 
@@ -160,8 +161,8 @@ time-based.
 | `renderer:input-limits` | representative form controls | the registration name/master-password inputs, the shared `ItemField` and the tag input carry the `maxlength` values from `src/util/limits.ts`; the tag add control disappears at the tag count |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
-| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules` with a per-rule met indicator; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
-| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit throttle message and natural-language countdown are shown immediately, including on the user picker because the lock is installation-wide; the label and button read one remaining-seconds source and stay equal at the initial state, after 1 s and after 2 s, across second/minute/hour/plural cases; the backend's static `message` never drives the live label; submit is disabled while locked; the countdown clears the lock; a rejected login displays the derived throttle text, not the core error; a stale response after a rapid profile switch is ignored; returning to the user list clears the failure and a late in-flight result does not repopulate it; a profile switch clears the previous failure; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
+| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend rule identifiers, thresholds and strength/feedback codes through localized descriptors with a per-rule met indicator; unknown codes are ignored and no backend prose is shown; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
+| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit throttle message and natural-language countdown are shown immediately, including on the user picker because the lock is installation-wide; the label and button read one remaining-seconds source and stay equal at the initial state, after 1 s and after 2 s, across second/minute/hour/plural cases; the payload carries only timing and an extra legacy `message` field never drives the live label; submit is disabled while locked; the countdown clears the lock; a rejected login displays the derived throttle text, not the core error; a stale response after a rapid profile switch is ignored; returning to the user list clears the failure and a late in-flight result does not repopulate it; a profile switch clears the previous failure; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
 
 ## 6. Manual checks (not automatable)
 
@@ -282,11 +283,11 @@ served-lockout reset, quiet-window reset, escalation decay, persistence and the 
 boundary; `renderer:login-throttle` only proves the display/countdown/sequence-guard path with a
 mocked lock. The registration/session interaction is pinned in-module in `commands.rs` (the command
 body needs `ManagerState`): a weak registration is rejected before `end_session()` and does not
-create a profile, and the fifth failure returns the exact backend throttle message.
+create a profile, and the fifth failure returns the structured throttle status with no prose.
 `tests/compliance/fixture-secret.test.ts` pins that the `static:bundle-secrets` fixture needle is
 derived from `src/seed.ts`, not a stale literal. The renderer tests mount the two auth views with a
-mocked IPC boundary; they pin backend rule text, policy-vs-generic error selection, the
-countdown/disabled-submit path, the backend message path, stale-response ordering and timer cleanup,
+mocked IPC boundary; they pin descriptor-backed rule and feedback rendering from backend codes,
+policy-vs-generic error selection, the countdown/disabled-submit path, stale-response ordering and timer cleanup,
 not real keystroke timing or the wall-clock deadline. The real desktop repeated-failure run was
 performed on 2026-12-08 and passed; see §6.
 

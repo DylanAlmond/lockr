@@ -160,7 +160,9 @@ jobs:
         run: yarn test:e2e:release-posture
 
       - name: Upload failure artefacts
-        # Screenshots, page source and the service's backend log. `warn` keeps
+        # Screenshots, page source, the service's backend log and the visual
+        # diff/actual images. `include-hidden-files` is required because the
+        # artefact directory is the dot-prefixed `e2e/.artifacts`. `warn` keeps
         # a failure before the suite started (nothing written yet) from hiding
         # the actual test failure behind a missing-artefact error.
         if: failure()
@@ -168,5 +170,6 @@ jobs:
         with:
           name: e2e-artifacts-${{ matrix.os }}
           path: e2e/.artifacts
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7

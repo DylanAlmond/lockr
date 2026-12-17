@@ -11,6 +11,15 @@
  * `<h2>` label (see `src/components/ui/ItemField.vue`).
  */
 
+/**
+ * Unicode isolate markers the renderer wraps around interpolated user content
+ * (see `src/i18n/bidi.ts`). Invisible on screen but present in DOM text and
+ * accessible names, so E2E expectations for interpolated values include them.
+ */
+export function isolate(value: string): string {
+  return `\u2068${value}\u2069`;
+}
+
 /** An `ItemField` row, matched by the exact rendered label. */
 export function fieldRow(label: string) {
   return $(
@@ -186,7 +195,7 @@ export function vaultMenu(name: string) {
 
 /** A detail panel's per-kind menu trigger (`Account Menu`, `Card Menu`, ...). */
 export function kindMenu(kind: 'Account' | 'Card' | 'Identity' | 'Note') {
-  return $(`button[aria-label="${kind} Menu"]`);
+  return $(`button[aria-label="${isolate(kind)} Menu"]`);
 }
 
 /**

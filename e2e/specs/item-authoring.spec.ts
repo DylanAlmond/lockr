@@ -18,6 +18,7 @@ import {
   expectItemRow,
   fieldInput,
   fieldValue,
+  isolate,
   itemRow,
   itemRows,
   kindMenu,
@@ -65,7 +66,7 @@ const EDITED_IDENTITY = {
   city: 'Edited City'
 };
 
-const CARD_SUBTITLE = `ending in ${CARD.number.slice(-4)}`;
+const CARD_SUBTITLE = `ending in ${isolate(CARD.number.slice(-4))}`;
 const EDITED_NOTE_SUBTITLE = EDITED_NOTE.body.split('\n')[0].trim();
 
 async function startEditing(): Promise<void> {
@@ -132,7 +133,7 @@ describe('item authoring and destructive actions', () => {
     await saveEditing();
 
     await expect(panelHeading()).toHaveText(EDITED_CARD.cardholder);
-    await expect(fieldValue('cardholder')).toHaveText(EDITED_CARD.cardholder);
+    await expect(fieldValue('cardholder name')).toHaveText(EDITED_CARD.cardholder);
     await expect(fieldValue('brand')).toHaveText(EDITED_CARD.brand);
 
     await expectItemRow(EDITED_CARD.cardholder, CARD_SUBTITLE);
@@ -275,12 +276,17 @@ describe('item authoring and destructive actions', () => {
     const pathWithItem = await currentPath();
 
     // Cancel leaves both the item and the route intact.
-    const cancelAction = await openMenu(await kindMenu('Account'), 'Delete Account');
+    const cancelAction = await openMenu(
+      await kindMenu('Account'),
+      `Delete ${isolate('Account')}`
+    );
     await cancelAction.click();
 
     const dialog = await modal();
     await dialog.waitForDisplayed();
-    await expect(dialog.$('h2')).toHaveText(`Delete "${EDITED_ACCOUNT.displayName}"`);
+    await expect(dialog.$('h2')).toHaveText(
+      `Delete "${isolate(EDITED_ACCOUNT.displayName)}"`
+    );
     await expect(dialog.$('p')).toHaveText(
       "Are you sure you want to continue? This can't be undone."
     );
@@ -291,12 +297,17 @@ describe('item authoring and destructive actions', () => {
     await expect(itemRow(EDITED_ACCOUNT.displayName)).toBeDisplayed();
 
     // Reopen, type the exact label, and confirm.
-    const confirmAction = await openMenu(await kindMenu('Account'), 'Delete Account');
+    const confirmAction = await openMenu(
+      await kindMenu('Account'),
+      `Delete ${isolate('Account')}`
+    );
     await confirmAction.click();
 
     const confirmDialog = await modal();
     await confirmDialog.waitForDisplayed();
-    await expect(confirmDialog.$('h2')).toHaveText(`Delete "${EDITED_ACCOUNT.displayName}"`);
+    await expect(confirmDialog.$('h2')).toHaveText(
+      `Delete "${isolate(EDITED_ACCOUNT.displayName)}"`
+    );
 
     await $('#alert-confirmation-input').setValue(EDITED_ACCOUNT.displayName);
     await (await modalButton('Delete')).click();
@@ -318,7 +329,7 @@ describe('item authoring and destructive actions', () => {
 
     const dialog = await modal();
     await dialog.waitForDisplayed();
-    await expect(dialog.$('h2')).toHaveText(`Delete "${TARGET_VAULT}"`);
+    await expect(dialog.$('h2')).toHaveText(`Delete "${isolate(TARGET_VAULT)}"`);
 
     const password = await $('#delete-vault-password');
     await password.setValue('definitely-the-wrong-password');

@@ -18,6 +18,7 @@ import { waitForPath } from '../helpers/auth';
 import {
   expectItemRow,
   fieldValue,
+  isolate,
   itemRows,
   navLink,
   panelHeading,
@@ -36,7 +37,7 @@ import {
  * number/security code/PIN are typed into the real forms (that is the
  * journey), but the stored plaintext is never read back or asserted.
  */
-const CARD_SUBTITLE = `ending in ${CARD.number.slice(-4)}`;
+const CARD_SUBTITLE = `ending in ${isolate(CARD.number.slice(-4))}`;
 const NOTE_SUBTITLE = NOTE.body.split('\n')[0].trim();
 
 async function expectAllSeededRows(): Promise<void> {
@@ -94,7 +95,7 @@ describe('vaults and item detail views', () => {
     expect(await openItem(CARD.cardholder)).toBe(seed.items.card.id);
     await expect(panelHeading()).toHaveText(CARD.cardholder);
     await expect(panelVaultName()).toHaveText(PERSONAL_VAULT);
-    await expect(fieldValue('cardholder')).toHaveText(CARD.cardholder);
+    await expect(fieldValue('cardholder name')).toHaveText(CARD.cardholder);
     await expect(fieldValue('brand')).toHaveText(CARD.brand);
     await expect(fieldValue('expiry')).toHaveText(
       `${CARD.expiryMonth}/${CARD.expiryYear}`

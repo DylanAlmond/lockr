@@ -1,12 +1,25 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import svgLoader from 'vite-svg-loader';
+import browserslist from 'browserslist';
+import { browserslistToTargets } from 'lightningcss';
 
 const host = process.env.TAURI_DEV_HOST;
+
+// Support floor: Safari 15.4 / Chromium 105 (WebKitGTK 2.36+). :has() is kept
+// and is the hard CSS floor; Lightning CSS flattens nesting to this target.
+const cssTargets = browserslistToTargets(browserslist(['safari >= 15.4', 'chrome >= 105']));
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [vue(), svgLoader()],
+
+  css: {
+    transformer: 'lightningcss',
+    lightningcss: {
+      targets: cssTargets
+    }
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

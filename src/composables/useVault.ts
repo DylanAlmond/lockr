@@ -7,10 +7,12 @@ import {
   SecretInput,
   Vault
 } from '../types';
+import { parseAppError, type ApiError } from '../types/errors';
 import { invoke } from '../util/ipc';
+import { useErrorStore } from '../stores/errorStore';
 
 const isLoading = ref(false);
-const error = ref<string | null>(null);
+const error = useErrorStore().current;
 
 export interface CreateItemProps {
   vaultId: string;
@@ -33,42 +35,66 @@ export interface UpdateItemProps {
 
 
 export function useVault() {
+  const store = useErrorStore();
+
+  function beginOperation(): ApiError | null {
+    store.clear();
+    return store.current.value;
+  }
+
+  function finishOperation(startedWith: ApiError | null): void {
+    // Do not clear an error set by a concurrent operation while this one ran.
+    if (store.current.value === startedWith) {
+      store.clear();
+    }
+  }
+
   async function listVaultIds(): Promise<string[]> {
+    const started = beginOperation();
     try {
-      return await invoke<string[]>('list_vault_ids');
+      const ids = await invoke<string[]>('list_vault_ids');
+      finishOperation(started);
+      return ids;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return [];
     }
   }
 
   async function getUnlockedVaults(): Promise<Vault[]> {
+    const started = beginOperation();
     try {
-      return await invoke<Vault[]>('get_unlocked_vaults');
+      const vaults = await invoke<Vault[]>('get_unlocked_vaults');
+      finishOperation(started);
+      return vaults;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return [];
     }
   }
 
   async function getVaultById(vaultId: string): Promise<Vault | null> {
+    const started = beginOperation();
     try {
-      return await invoke<Vault>('get_vault_by_id', { vaultId });
+      const vault = await invoke<Vault>('get_vault_by_id', { vaultId });
+      finishOperation(started);
+      return vault;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
 
   async function createVault(data: Partial<Omit<Vault, 'id'>>): Promise<Vault | null> {
     isLoading.value = true;
-    error.value = null;
+    const started = beginOperation();
 
     try {
       const vault = await invoke<Vault>('create_vault', { name: data.name, color: data.color });
+      finishOperation(started);
       return vault;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     } finally {
       isLoading.value = false;
@@ -76,25 +102,29 @@ export function useVault() {
   }
 
   async function updateVault(vaultId: string, data: Partial<Omit<Vault, 'id'>>): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke('update_vault', {
         vaultId,
         name: data.name ?? undefined,
         color: data.color ?? undefined
       });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
 
   async function deleteVault(vaultId: string, masterPassword: string): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke('delete_vault', { vaultId, masterPassword });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
@@ -105,11 +135,13 @@ export function useVault() {
    * so the cached credentials do not survive.
    */
   async function lockVault(vaultId: string | null): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke('lock_vault', { vaultId });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
@@ -117,34 +149,43 @@ export function useVault() {
   // ============ Items (generic surface, all kinds) ============
 
   async function getItembyId(itemId: string): Promise<SafeItem | null> {
+    const started = beginOperation();
     try {
-      return await invoke<SafeItem>('get_item_by_id', { itemId });
+      const item = await invoke<SafeItem>('get_item_by_id', { itemId });
+      finishOperation(started);
+      return item;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
 
   async function getAllItems(filter?: ItemFilter): Promise<SafeItem[]> {
+    const started = beginOperation();
     try {
-      return await invoke<SafeItem[]>('get_all_items', { filter: filter || {} });
+      const items = await invoke<SafeItem[]>('get_all_items', { filter: filter || {} });
+      finishOperation(started);
+      return items;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return [];
     }
   }
 
   async function addItem(props: CreateItemProps): Promise<SafeItem | null> {
+    const started = beginOperation();
     try {
-      return await invoke<SafeItem>('add_item', {
+      const item = await invoke<SafeItem>('add_item', {
         vaultId: props.vaultId,
         displayName: props.displayName || null,
         icon: props.icon || null,
         data: props.data,
         secrets: props.secrets ?? null
       });
+      finishOperation(started);
+      return item;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
@@ -156,13 +197,17 @@ export function useVault() {
     itemId: string,
     fieldKey: string
   ): Promise<string | null> {
+    const started = beginOperation();
     try {
-      return await invoke<string>('get_item_secret', { vaultId, itemId, fieldKey });
+      const secret = await invoke<string>('get_item_secret', { vaultId, itemId, fieldKey });
+      finishOperation(started);
+      return secret;
     } catch (e) {
-      error.value = String(e);
+      const parsed = parseAppError(e);
+      store.set(parsed);
       // Errors propagate: null must mean 'no value exists' only, so
       // callers can never mistake a failed fetch for an empty secret
-      throw e;
+      throw parsed;
     }
   }
 
@@ -175,11 +220,13 @@ export function useVault() {
     itemId: string,
     fieldKey: string
   ): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke('copy_item_secret', { vaultId, itemId, fieldKey });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
@@ -190,11 +237,13 @@ export function useVault() {
     fieldKey: string,
     value: string | null
   ): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke('update_item_secret', { vaultId, itemId, fieldKey, value });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
@@ -204,8 +253,9 @@ export function useVault() {
     itemId: string,
     data: UpdateItemProps
   ): Promise<SafeItem | null> {
+    const started = beginOperation();
     try {
-      return await invoke<SafeItem>('update_item', {
+      const item = await invoke<SafeItem>('update_item', {
         vaultId,
         itemId,
         displayName: data.displayName ?? undefined,
@@ -215,18 +265,22 @@ export function useVault() {
         color: data.color ?? undefined,
         data: data.data ?? undefined
       });
+      finishOperation(started);
+      return item;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
 
   async function deleteItem(vaultId: string, itemId: string): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke('delete_item', { vaultId, itemId });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
@@ -236,10 +290,13 @@ export function useVault() {
     itemId: string,
     targetVaultId: string
   ): Promise<SafeItem | null> {
+    const started = beginOperation();
     try {
-      return await invoke<SafeItem>('move_item', { vaultId, itemId, targetVaultId });
+      const item = await invoke<SafeItem>('move_item', { vaultId, itemId, targetVaultId });
+      finishOperation(started);
+      return item;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
@@ -250,58 +307,73 @@ export function useVault() {
    * same soft handling the strength display had before the rename.
    */
   async function getItemPasswordStrength(vaultId: string, itemId: string): Promise<Entropy | null> {
+    const started = beginOperation();
     try {
-      return await invoke<Entropy>('get_item_password_strength', { vaultId, itemId });
+      const strength = await invoke<Entropy>('get_item_password_strength', { vaultId, itemId });
+      finishOperation(started);
+      return strength;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
 
   async function getPasswordStrength(password: string): Promise<Entropy | null> {
+    const started = beginOperation();
     try {
-      return await invoke<Entropy>('get_password_strength', { password });
+      const strength = await invoke<Entropy>('get_password_strength', { password });
+      finishOperation(started);
+      return strength;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
 
   async function flushVault(vaultId: string): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke<boolean>('flush_vault', { vaultId });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
 
   async function flushAll(): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke<boolean>('flush_all');
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
 
   async function setAutosave(enabled: boolean): Promise<boolean> {
+    const started = beginOperation();
     try {
       await invoke<boolean>('set_autosave', { enabled });
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }
 
   async function isVaultDirty(vaultId: string): Promise<boolean> {
+    const started = beginOperation();
     try {
-      return await invoke<boolean>('is_vault_dirty', { vaultId });
+      const dirty = await invoke<boolean>('is_vault_dirty', { vaultId });
+      finishOperation(started);
+      return dirty;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }

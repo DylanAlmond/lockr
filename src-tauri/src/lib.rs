@@ -7,6 +7,7 @@ pub mod logging;
 pub mod login_throttle;
 mod models;
 pub mod password_policy;
+pub mod search;
 pub mod session;
 pub mod user_manager;
 pub mod validation;
@@ -14,7 +15,7 @@ mod vault_manager;
 
 use std::sync::Mutex;
 
-pub use error::VaultError;
+pub use error::{ApiError, ParamValue, ValidationError, VaultError, ALLOWED_PARAM_KEYS};
 pub use models::*;
 use tauri::Manager;
 

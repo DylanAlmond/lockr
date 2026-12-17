@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Image } from '@lucide/vue';
 import { selectImageFile, processImageToBase64 } from '../../util/imageUpload.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
+import { useErrorStore } from '../../stores/errorStore.ts';
+import { actionMessages, t } from '../../i18n';
+
+const { set: setError } = useErrorStore();
 
 interface Props {
   modelValue?: string | null;
@@ -11,10 +15,11 @@ interface Props {
   hint?: string;
 }
 
-withDefaults(defineProps<Props>(), {
-  modelValue: null,
-  ariaLabel: 'Click to upload image'
+const props = withDefaults(defineProps<Props>(), {
+  modelValue: null
 });
+
+const uploadLabel = computed(() => props.ariaLabel ?? t(actionMessages.uploadImage));
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
@@ -36,7 +41,10 @@ async function handleUpload() {
     const base64 = await processImageToBase64(file);
     emit('update:modelValue', base64);
   } catch (error) {
-    console.error('Icon upload failed:', error);
+    setError(error);
+    if (import.meta.env.DEV) {
+      console.error('Icon upload failed:', error);
+    }
   } finally {
     isUploading.value = false;
   }
@@ -51,7 +59,7 @@ async function handleUpload() {
       @click="handleUpload"
       role="button"
       tabindex="0"
-      :aria-label="ariaLabel"
+      :aria-label="uploadLabel"
       :aria-disabled="isUploading"
       @keydown.enter="handleUpload"
       @keydown.space.prevent="handleUpload"

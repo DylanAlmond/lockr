@@ -1,4 +1,5 @@
-import { walk, readText, matchesInSources, assert, assertNoHits, isCommentLine, linesOf, makeCheck } from './lib.mjs';
+import { root, walk, readText, matchesInSources, assert, assertNoHits, isCommentLine, linesOf, makeCheck } from './lib.mjs';
+import { auditCopy } from '../i18n-copy-audit.mjs';
 
 const sources = walk('src');
 
@@ -8,7 +9,8 @@ const CONSOLE_ALLOWLIST = new Map([
   ['src/composables/useRouterHistory.ts', 'history diagnostic; no secret'],
   ['src/components/ui/IconUpload.vue', 'error label'],
   ['src/components/ui/ItemField.vue', 'error label'],
-  ['src/components/views/RegisterView.vue', 'error object; revisited by G8/G9']
+  ['src/components/views/RegisterView.vue', 'error object; revisited by G8/G9'],
+  ['src/types/errors.ts', 'dev-only unknown error code diagnostic; code only']
 ]);
 
 export const checks = [
@@ -57,7 +59,14 @@ export const checks = [
     id: 'static:source-storage',
     owner: 'G2',
     run() {
-      const hits = matchesInSources(sources, /localStorage|sessionStorage|indexedDB/);
+      // The device-level locale choice is the only browser storage allowed in
+      // src/ (lockr.locale in src/i18n/locale.ts); access is wrapped so a
+      // disabled/throwing store degrades to detection-only.
+      const STORAGE_ALLOWLIST = new Set(['src/i18n/locale.ts']);
+      const hits = matchesInSources(
+        sources,
+        /localStorage|sessionStorage|indexedDB/
+      ).filter((hit) => !STORAGE_ALLOWLIST.has(hit.path));
       assertNoHits(hits, 'browser storage use in src/');
     }
   }),
@@ -188,6 +197,19 @@ export const checks = [
       assert(
         !/Version Beta\s+\d+\.\d+\.\d+/.test(text),
         `${path} hardcodes a version literal; the version must come from getVersion()`
+      );
+    }
+  }),
+
+  makeCheck({
+    id: 'static:source-i18n-copy',
+    owner: '#173',
+    run() {
+      const { failures } = auditCopy(root);
+      assert(
+        failures.length === 0,
+        `hardcoded user-facing copy or String(error) stringification in src/:\n` +
+          failures.slice(0, 20).map((failure) => `  ${failure}`).join('\n')
       );
     }
   }),
