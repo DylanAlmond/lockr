@@ -161,13 +161,15 @@ jobs:
 
       - name: Upload failure artefacts
         # Screenshots, page source, the service's backend log and the visual
-        # diff/actual images. `warn` keeps a failure before the suite started
-        # (nothing written yet) from hiding the actual test failure behind a
-        # missing-artefact error.
+        # diff/actual images. `include-hidden-files` is required because the
+        # artefact directory is the dot-prefixed `e2e/.artifacts`. `warn` keeps
+        # a failure before the suite started (nothing written yet) from hiding
+        # the actual test failure behind a missing-artefact error.
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-artifacts-${{ matrix.os }}
           path: e2e/.artifacts
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
