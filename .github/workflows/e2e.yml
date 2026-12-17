@@ -66,6 +66,7 @@ jobs:
       # Linux-only hints; ignored by the Windows and macOS runners.
       GDK_BACKEND: x11
       WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      LOCKR_VISUAL_UPDATE: "1"
 
     steps:
       - name: Check out
@@ -158,6 +159,15 @@ jobs:
         # release scan is one step in the same matrix job, so there is no
         # second build matrix.
         run: yarn test:e2e:release-posture
+
+      - name: Upload temp baselines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: temp-baselines-${{ matrix.os }}
+          path: e2e/visual/baselines
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload failure artefacts
         # Screenshots, page source, the service's backend log and the visual
