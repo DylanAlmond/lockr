@@ -10,6 +10,7 @@ import IdentityEdit from './IdentityEdit.vue';
 import NoteDetails from './NoteDetails.vue';
 import NoteEdit from './NoteEdit.vue';
 import useAppStore from '../../stores/appStore.ts';
+import { itemsMessages, t } from '../../i18n';
 
 const route = useRoute();
 const { state, setActiveItem } = useAppStore();
@@ -60,7 +61,7 @@ watch(
 
   <!-- Empty state when no item is clicked -->
   <div v-else class="empty-panel">
-    <p>Select an item to view details</p>
+    <p>{{ t(itemsMessages.selectItemPrompt) }}</p>
   </div>
 </template>
 

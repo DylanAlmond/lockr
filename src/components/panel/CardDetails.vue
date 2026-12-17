@@ -4,7 +4,17 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Eye, EyeOff, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  getIntl,
+  itemsMessages,
+  kindMessages,
+  locale,
+  modalMessages,
+  t
+} from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import { VAULT_COLORS } from '../../util/constants.ts';
@@ -31,7 +41,10 @@ const parentVault = ref<Vault | null>(null);
 const card = computed(() => (state.activeItem?.kind === 'card' ? state.activeItem : null));
 
 const displayLabel = computed(
-  () => card.value?.display_name || card.value?.cardholder_name || 'Untitled'
+  () =>
+    card.value?.display_name ||
+    card.value?.cardholder_name ||
+    t(commonMessages.untitled)
 );
 const displayInitial = computed(() =>
   toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
@@ -40,17 +53,20 @@ const displayInitial = computed(() =>
 const lastEdited = computed(() =>
   card.value ? formatDateTime(getIntl(), card.value.updated_at) : ''
 );
+const lastEditedLabel = computed(() =>
+  t(itemsMessages.lastEdited, { date: lastEdited.value })
+);
 
 interface SecretFieldView {
   key: CardSecretKey;
   label: string;
 }
 
-const secretFields: SecretFieldView[] = [
-  { key: SECRET_FIELD_CARD_NUMBER, label: 'card number' },
-  { key: SECRET_FIELD_SECURITY_CODE, label: 'security code' },
-  { key: SECRET_FIELD_PIN, label: 'pin' }
-];
+const secretFields = computed<SecretFieldView[]>(() => [
+  { key: SECRET_FIELD_CARD_NUMBER, label: t(fieldMessages.cardNumber) },
+  { key: SECRET_FIELD_SECURITY_CODE, label: t(fieldMessages.securityCode) },
+  { key: SECRET_FIELD_PIN, label: t(fieldMessages.pin) }
+]);
 
 // Copy/-eye affordances exist only for fields that have a value
 function secretPresent(key: string): boolean {
@@ -82,7 +98,7 @@ const secretReveals: Record<CardSecretKey, SecretReveal> = {
 
 // Masked placeholder echoes the value's structure via the shared helper
 // (card number keeps the real last 4); absent fields resolve to null →
-// ItemField shows 'No Value'.
+// ItemField renders its localized no-value fallback.
 function secretDisplay(field: SecretFieldView): string | null {
   const reveal = secretReveals[field.key];
   if (reveal.visible.value) return reveal.value.value;
@@ -139,7 +155,7 @@ async function handleDelete() {
 
 const miscMenuItems = computed<DropdownItem[]>(() => [
   {
-    label: 'Move to Vault',
+    label: t(actionMessages.moveToVault),
     disabled: !card.value,
     onSelect: () => {
       if (!card.value) return;
@@ -150,16 +166,15 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: 'Delete Card',
+    label: t(actionMessages.deleteKind, { kind: t(kindMessages.cardName) }),
     onSelect: () => {
+      const name = card.value?.display_name || card.value?.cardholder_name;
       openModal(markRaw(AlertModal), {
-        title:
-          'Delete ' +
-          (card.value?.display_name || card.value?.cardholder_name
-            ? `"${displayLabel.value}"`
-            : 'Card'),
-        message: "Are you sure you want to continue? This can't be undone.",
-        actionLabel: 'Delete',
+        title: name
+          ? t(modalMessages.deleteTitle, { name })
+          : t(modalMessages.deleteUnnamedTitle, { kind: t(kindMessages.cardName) }),
+        message: t(modalMessages.deleteMessage),
+        actionLabel: t(commonMessages.delete),
         confirmationValue: card.value?.display_name || card.value?.cardholder_name || undefined,
         onClose: () => {},
         onConfirm: () => handleDelete()
@@ -192,7 +207,7 @@ watch(
 
 <template>
   <!-- Empty -->
-  <div v-if="!card" class="wrapper">No card found.</div>
+  <div v-if="!card" class="wrapper">{{ t(itemsMessages.cardNotFound) }}</div>
 
   <!-- View Mode -->
   <div v-else class="wrapper">
@@ -203,12 +218,12 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || 'Unknown Vault' }}</span>
+        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
       </div>
 
       <nav class="header-toolbar">
         <Button
-          aria-label="Favourite"
+          :aria-label="t(actionMessages.favourite)"
           icon-only
           variant="outline"
           size="small"
@@ -221,13 +236,13 @@ watch(
         />
 
         <Button variant="outline" size="small" :icon-component="Pencil" @click="goToEdit">
-          Edit
+          {{ t(commonMessages.edit) }}
         </Button>
 
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            aria-label="Card Menu"
+            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.cardName) })"
             icon-only
             variant="label"
             size="small"
@@ -241,7 +256,12 @@ watch(
     <main class="thin-scrollbar">
       <section class="descriptor-section">
         <div class="item-icon">
-          <img v-if="safeIconUrl(card.icon)" :src="safeIconUrl(card.icon) ?? undefined" alt="Card icon" class="icon-image" />
+          <img
+            v-if="safeIconUrl(card.icon)"
+            :src="safeIconUrl(card.icon) ?? undefined"
+            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.cardName) })"
+            class="icon-image"
+          />
           <span v-else class="icon-text">{{ displayInitial }}</span>
           <Star
             v-if="card.favourite"
@@ -256,10 +276,13 @@ watch(
       <section class="card-data-section">
         <div class="details-fields">
           <!-- Non-secret fields -->
-          <ItemField label="cardholder" :displayValue="card.cardholder_name" />
-          <ItemField label="brand" :displayValue="card.brand" />
           <ItemField
-            label="expiry"
+            :label="t(fieldMessages.cardholderName)"
+            :displayValue="card.cardholder_name"
+          />
+          <ItemField :label="t(fieldMessages.brand)" :displayValue="card.brand" />
+          <ItemField
+            :label="t(fieldMessages.expiry)"
             :displayValue="`${String(card.expiry_month).padStart(2, '0')}/${card.expiry_year}`"
           />
         </div>
@@ -277,7 +300,9 @@ watch(
             <template #actions>
               <Button
                 v-if="secretPresent(field.key)"
-                :aria-label="`Toggle ${field.label} visibility`"
+                :aria-label="
+                  t(actionMessages.toggleFieldVisibility, { field: field.label })
+                "
                 icon-only
                 variant="outline"
                 size="small"
@@ -290,13 +315,13 @@ watch(
       </section>
 
       <section class="tags-section">
-        <h2>tags</h2>
+        <h2>{{ t(fieldMessages.tags) }}</h2>
         <TagList :modelValue="card.tags" />
       </section>
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${lastEdited} ` }}</span>
+        <span>{{ lastEditedLabel }}</span>
       </section>
     </main>
   </div>
