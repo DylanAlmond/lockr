@@ -20,6 +20,10 @@
 
   --color-green: hsl(131 50% 50%);
   --color-red: hsl(0 70% 50%);
+  --color-red-tint: hsl(0 70% 97.5%);
+  --color-red-tint-strong: hsl(0 70% 94%);
+  --color-red-border: hsl(0 70% 84%);
+  --color-red-dark: hsl(0 70% 38%);
 
   /* Per-script system fallback after Cal Sans; no bundled fonts. */
   /* Arabic glyph shaping and line-height/clipping are checked in manual QA. */

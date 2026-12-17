@@ -292,6 +292,29 @@ describe('ErrorBanner', () => {
     const dismiss = wrapper.get('button');
     expect(dismiss.attributes('aria-label')).toBe('Dismiss');
     expect(dismiss.attributes('title')).toBe('Dismiss');
+    expect(dismiss.text()).toBe('Dismiss');
+    expect(wrapper.get('[role="alert"]').classes()).toContain('error-banner--workspace');
+  });
+
+  it('supports the constrained auth placement and is mounted by the layouts, not the app root', () => {
+    const store = useErrorStore();
+    store.set(apiError('auth.wrong_password'));
+    const wrapper = mount(ErrorBanner, { props: { placement: 'auth' } });
+    expect(wrapper.get('[role="alert"]').classes()).toContain('error-banner--auth');
+
+    const app = readFileSync(join(process.cwd(), 'src/App.vue'), 'utf8');
+    const shell = readFileSync(
+      join(process.cwd(), 'src/components/layout/AppShell.vue'),
+      'utf8'
+    );
+    const login = readFileSync(
+      join(process.cwd(), 'src/components/views/LoginView.vue'),
+      'utf8'
+    );
+    expect(app).not.toContain('<ErrorBanner');
+    expect(shell).toContain('<ErrorBanner placement="workspace" />');
+    expect(login).toContain('<ErrorBanner placement="auth" />');
+    wrapper.unmount();
   });
 
   it('is dismissed and clears the store when the dismiss button is clicked', async () => {

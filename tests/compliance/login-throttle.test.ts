@@ -293,14 +293,14 @@ describe('renderer:login-throttle', () => {
     await wrapper.find('form').trigger('submit');
     await flushPromises();
 
-    expect(wrapper.find('.error-text').text()).toContain(
+    expect(wrapper.find('.error-banner__message').text()).toContain(
       'Failed to unlock vaults'
     );
 
     await router.replace('/auth');
     await flushPromises();
 
-    expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('.error-banner__message').exists()).toBe(false);
     expect(wrapper.find('form').exists()).toBe(false);
   });
 
@@ -331,6 +331,7 @@ describe('renderer:login-throttle', () => {
     rejectLogin?.('Wrong master password');
     await flushPromises();
 
+    expect(wrapper.find('.error-banner__message').exists()).toBe(false);
     expect(wrapper.find('.error-text').exists()).toBe(false);
     expect(wrapper.find('form').exists()).toBe(false);
   });
@@ -382,12 +383,12 @@ describe('renderer:login-throttle', () => {
     await wrapper.find('input[name="master_password"]').setValue('wrong-password');
     await wrapper.find('form').trigger('submit');
     await flushPromises();
-    expect(wrapper.find('.error-text').text()).toContain('Failed to unlock');
+    expect(wrapper.find('.error-banner__message').text()).toContain('Failed to unlock');
 
     await router.push('/auth?user=user-2');
     await flushPromises();
 
-    expect(wrapper.find('.error-text').exists()).toBe(false);
+    expect(wrapper.find('.error-banner__message').exists()).toBe(false);
     expect(wrapper.find('form').exists()).toBe(true);
   });
 

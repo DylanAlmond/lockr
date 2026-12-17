@@ -129,7 +129,7 @@ describe('localized auth surfaces', () => {
     expect(wrapper.get('img').attributes('alt')).toContain('[!!');
   });
 
-  it('renders LoginView form copy, alt text and inline errors from descriptors', async () => {
+  it('renders LoginView form copy, alt text and banner errors from descriptors', async () => {
     const { wrapper } = await mountLogin('/auth?user=user-1');
 
     const input = wrapper.get('input[name="master_password"]');
@@ -142,7 +142,7 @@ describe('localized auth surfaces', () => {
 
     await wrapper.get('form').trigger('submit');
     await settle();
-    expect(wrapper.get('.error-text').text()).toBe(
+    expect(wrapper.get('.error-banner--auth .error-banner__message').text()).toBe(
       'Please select a user and enter a master password.'
     );
 
@@ -152,7 +152,7 @@ describe('localized auth surfaces', () => {
     expect(input.attributes('placeholder')).toContain('[!!');
     expect(wrapper.get('img').attributes('alt')).toContain('[!!');
     expect(submit.text()).toContain('[!!');
-    expect(wrapper.get('.error-text').text()).toContain('[!!');
+    expect(wrapper.get('.error-banner--auth .error-banner__message').text()).toContain('[!!');
   });
 
   it('localizes the throttle countdown and its duration live on the login form', async () => {
@@ -322,7 +322,7 @@ describe('localized auth surfaces', () => {
     await wrapper.get('form').trigger('submit');
     await settle();
 
-    expect(wrapper.get('.error-text').text()).toBe(
+    expect(wrapper.get('.error-banner--auth .error-banner__message').text()).toBe(
       'Failed to unlock vaults. Is the password correct?'
     );
     expect(wrapper.text()).not.toContain('raw backend prose');
@@ -331,10 +331,35 @@ describe('localized auth surfaces', () => {
     await setLocale('en-XA');
     await settle();
 
-    expect(wrapper.get('.error-text').text()).toContain('[!!');
-    expect(wrapper.get('.error-text').text()).not.toBe(
+    expect(wrapper.get('.error-banner--auth .error-banner__message').text()).toContain('[!!');
+    expect(wrapper.get('.error-banner--auth .error-banner__message').text()).not.toBe(
       'Failed to unlock vaults. Is the password correct?'
     );
+  });
+
+  it('renders a structured wrong-password failure in the auth banner and dismisses it', async () => {
+    const { wrapper } = await mountLogin('/auth?user=user-1', (command) => {
+      if (command === 'get_users') return [ALICE];
+      if (command === 'get_login_throttle') {
+        return { locked: false, retryAfterSecs: 0 };
+      }
+      if (command === 'login_user') {
+        throw { code: 'auth.wrong_password', params: {} };
+      }
+      return undefined;
+    });
+    await wrapper.get('input[name="master_password"]').setValue('wrong-password');
+    await wrapper.get('form').trigger('submit');
+    await settle();
+
+    const banner = wrapper.get('.error-banner--auth');
+    expect(banner.attributes('role')).toBe('alert');
+    expect(banner.get('.error-banner__message').text()).toBe('Wrong master password.');
+    expect(wrapper.find('.error-text').exists()).toBe(false);
+
+    await banner.get('button').trigger('click');
+    await settle();
+    expect(wrapper.find('.error-banner--auth').exists()).toBe(false);
   });
 
   it('maps password feedback codes to descriptors and ignores unknown codes', async () => {

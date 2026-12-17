@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Sidebar from './Sidebar.vue';
 import Titlebar from './Titlebar.vue';
+import ErrorBanner from '../ui/ErrorBanner.vue';
 </script>
 
 <template>
@@ -11,6 +12,8 @@ import Titlebar from './Titlebar.vue';
       <Titlebar with-sidebar>
         <slot name="titlebar" />
       </Titlebar>
+
+      <ErrorBanner placement="workspace" />
 
       <div class="content">
         <slot />

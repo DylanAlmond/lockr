@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from '../../components/ui/Button.vue';
+import ErrorBanner from '../../components/ui/ErrorBanner.vue';
 import Input from '../../components/ui/Input.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
@@ -9,7 +10,7 @@ import { MAX_MASTER_PASSWORD_LENGTH } from '../../util/limits.ts';
 import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { formatDuration } from '../../util/time.ts';
-import { apiError, type ApiError } from '../../types/errors.ts';
+import { apiError } from '../../types/errors.ts';
 import {
   authMessages,
   commonMessages,
@@ -17,7 +18,6 @@ import {
   isolate,
   locale,
   navMessages,
-  tError,
   t
 } from '../../i18n/index.ts';
 import { useErrorStore } from '../../stores/errorStore.ts';
@@ -30,7 +30,6 @@ const router = useRouter();
 const errorStore = useErrorStore();
 
 const masterPassword = ref('');
-const error = ref<ApiError | null>(null);
 const isLoading = ref(false);
 const throttle = ref<LoginThrottleStatus | null>(null);
 let throttleTimer: number | null = null;
@@ -52,10 +51,6 @@ const preSubmitThrottleMessage = computed(() =>
       })
     : ''
 );
-const visibleError = computed(() => {
-  if (isThrottled.value) return preSubmitThrottleMessage.value;
-  return error.value ? tError(error.value) : '';
-});
 
 const availableUsers = ref<User[]>([]);
 const usersLoaded = ref(false);
@@ -89,6 +84,7 @@ watch(
 );
 
 onMounted(async () => {
+  errorStore.clear();
   availableUsers.value = (await getUsers()) || [];
   usersLoaded.value = true;
   // The immediate watcher already refreshed the picker; only re-apply once
@@ -139,7 +135,6 @@ function applyThrottle(status: LoginThrottleStatus | null) {
     if (throttle.value.retryAfterSecs <= 0) {
       clearThrottleTimer();
       throttle.value = null;
-      error.value = null;
     }
   }, 1000);
 }
@@ -163,7 +158,6 @@ function applyRouteUser() {
   // or a typed password from the previous screen. In-flight login results are
   // ignored through `loginSequence`.
   loginSequence += 1;
-  error.value = null;
   errorStore.clear();
   masterPassword.value = '';
   isLoading.value = false;
@@ -214,7 +208,6 @@ function handleWheel(e: WheelEvent) {
 
 function selectUser(user: User) {
   selectedUser.value = user;
-  error.value = null;
   errorStore.clear();
   router.push({ path: '/auth', query: { user: user.id } });
 }
@@ -230,7 +223,7 @@ async function handleLogin() {
   }
 
   if (!selectedUser.value || !masterPassword.value) {
-    error.value = apiError('validation.login_required');
+    errorStore.set(apiError('validation.login_required'));
     return;
   }
 
@@ -238,7 +231,7 @@ async function handleLogin() {
   const userId = selectedUser.value.id;
 
   isLoading.value = true;
-  error.value = null;
+  errorStore.clear();
 
   const showFailure = async () => {
     // A route change while the verifier was running already cleared the
@@ -248,8 +241,15 @@ async function handleLogin() {
     await refreshThrottle();
     if (isStale(sequence)) return;
 
-    // While locked, `visibleError` renders the derived countdown instead.
-    error.value = isThrottled.value ? null : apiError('auth.no_vaults');
+    if (isThrottled.value) {
+      // While locked, the derived countdown renders instead of the failure.
+      errorStore.clear();
+    } else {
+      const current = errorStore.current.value;
+      if (!current || current.code === 'internal.unexpected') {
+        errorStore.set(apiError('auth.no_vaults'));
+      }
+    }
     isLoading.value = false;
   };
 
@@ -258,8 +258,13 @@ async function handleLogin() {
     if (isStale(sequence)) {
       // The profile was abandoned while the verifier ran. A success has
       // already unlocked the core; tear it down instead of leaving an active
-      // session behind the picker.
-      if (vaults) await logout();
+      // session behind the picker. A stale failure must not leak into the
+      // global error banner for the screen the user moved to.
+      if (vaults) {
+        await logout();
+      } else {
+        errorStore.clear();
+      }
       return;
     }
 
@@ -278,6 +283,8 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
 </script>
 
 <template>
+  <ErrorBanner placement="auth" />
+
   <!-- Login Form (User Selected) -->
   <form v-if="hasUser" @submit.prevent="handleLogin" class="login-form">
     <div class="user-profile">
@@ -355,7 +362,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
     </ul>
   </div>
 
-  <p v-if="visibleError" class="error-text">{{ visibleError }}</p>
+  <p v-if="preSubmitThrottleMessage" class="error-text">{{ preSubmitThrottleMessage }}</p>
 </template>
 
 <style scoped>
