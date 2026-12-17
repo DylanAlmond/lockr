@@ -8,19 +8,26 @@
  * sidebar, list rows, detail panels and modals are exercised with realistic
  * expansion rather than a synthetic CSS override.
  */
+import type {
+  AccountValues,
+  CardValues,
+  IdentityValues,
+  NoteValues
+} from './seed';
+
 export const LONG_VAULT =
   'Long Strings Vault With A Deliberately Extended Name For Layout Checks';
 
 const LONG_WORD = 'ExtraordinarilyLongUnbrokenIdentifierTokenForWrappingChecks';
 
-export const LONG_ACCOUNT = {
+export const LONG_ACCOUNT: AccountValues = {
   displayName: `Primary Operations Account ${LONG_WORD} Regional Billing And Reconciliation Team With Extended Identifier`,
   username: `operations.reconciliation.primary-contact-identifier.${LONG_WORD.toLowerCase()}`,
   email: `very.long.contact.address.${'segment.'.repeat(5)}${LONG_WORD.toLowerCase()}@example.test`,
   password: 'Long-Account-Pass-91!'
 };
 
-export const LONG_CARD = {
+export const LONG_CARD: CardValues = {
   cardholder: `Cardholder ${LONG_WORD} Extended Corporate Purchasing Name`,
   brand: 'International Corporate Payment Network Brand',
   expiryMonth: '07',
@@ -30,7 +37,7 @@ export const LONG_CARD = {
   pin: '4321'
 };
 
-export const LONG_NOTE = {
+export const LONG_NOTE: NoteValues = {
   title: `Quarterly Security Review Notes With Extended Operational Details ${LONG_WORD}`,
   body: [
     'Long mixed-content note: هذا نص عربي ممتد لاختبار التفاف الأسطر واتجاه النص في لوحة التفاصيل والواجهة.',
@@ -40,7 +47,7 @@ export const LONG_NOTE = {
   ].join('\n')
 };
 
-export const LONG_IDENTITY = {
+export const LONG_IDENTITY: IdentityValues = {
   fullName: `Identity Holder ${LONG_WORD} Extended Full Legal Name`,
   email: `identity.${LONG_WORD.toLowerCase()}@example.test`,
   phone: '+1 555 0100 extension 12345678901234567890',

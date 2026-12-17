@@ -1,5 +1,6 @@
-import { itemRow, vaultLink } from './ui';
+import { itemRow, vaultLink, vaultRow } from './ui';
 import { waitForPath, waitForPathMatching } from './auth';
+import { UUID_PATTERN } from '../fixtures/seed';
 
 /**
  * Visual regression helpers for #136.
@@ -37,7 +38,7 @@ export const MISMATCH_THRESHOLD_PERCENT = 0.01;
 const DYNAMIC_HIDE_SELECTORS = ['.item-group > h2', '.language-probe', '.copyright'];
 const DYNAMIC_REMOVE_SELECTORS = ['.timestamp-section'];
 
-const UUID_SUFFIX = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_SUFFIX = new RegExp(`/${UUID_PATTERN}$`, 'i');
 
 export interface VisualMismatch {
   tag: string;
@@ -228,14 +229,6 @@ export async function closeVisualPanelIfOpen(): Promise<void> {
   await waitForPanelState(false);
 }
 
-export async function openVisualPanel(): Promise<void> {
-  const toggle = await $('button[name="toggle-panel"]');
-  if (await toggle.isDisplayed() && !(await panelIsOpen())) {
-    await toggle.click();
-    await waitForPanelState(true);
-  }
-}
-
 export async function openVisualItem(label: string): Promise<void> {
   await closeVisualPanelIfOpen();
 
@@ -261,9 +254,114 @@ export async function openVisualVault(name: string): Promise<void> {
   await link.waitForClickable();
   await link.click();
   await waitForPathMatching(
-    /^\/vault\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i
+    new RegExp(`^/vault/${UUID_PATTERN}/?$`, 'i')
   );
   await waitForPanelState(false);
+}
+
+/**
+ * Runtime direction assertions independent of the pixel baselines: the
+ * sidebar must sit on the physical inline-start edge and the narrow slide-over
+ * panel must anchor to the inline-end edge of the content area. A deliberately
+ * broken `[dir="rtl"]` rule fails here even if someone regenerated baselines
+ * from the broken UI.
+ */
+export async function assertShellDirection(locale: VisualLocale): Promise<void> {
+  const geometry = (await browser.execute(() => {
+    const sidebar = document.querySelector('header.sidebar')?.getBoundingClientRect();
+    const main = document.querySelector('.main-wrapper')?.getBoundingClientRect();
+    return {
+      sidebarLeft: sidebar?.left ?? null,
+      sidebarRight: sidebar?.right ?? null,
+      mainLeft: main?.left ?? null,
+      mainRight: main?.right ?? null,
+      width: window.innerWidth
+    };
+  })) as {
+    sidebarLeft: number | null;
+    sidebarRight: number | null;
+    mainLeft: number | null;
+    mainRight: number | null;
+    width: number;
+  };
+
+  if (
+    geometry.sidebarLeft === null ||
+    geometry.sidebarRight === null ||
+    geometry.mainLeft === null ||
+    geometry.mainRight === null
+  ) {
+    throw new Error('The shell geometry was not available');
+  }
+
+  if (locale.dir === 'rtl') {
+    if (
+      !(
+        geometry.sidebarLeft >= geometry.mainRight - 1 &&
+        Math.abs(geometry.sidebarRight - geometry.width) <= 1
+      )
+    ) {
+      throw new Error(
+        `RTL shell direction broken: sidebar is not on the physical right ` +
+          `(sidebar ${geometry.sidebarLeft}..${geometry.sidebarRight}, main ` +
+          `${geometry.mainLeft}..${geometry.mainRight}, viewport ${geometry.width})`
+      );
+    }
+    return;
+  }
+
+  if (
+    !(
+      Math.abs(geometry.sidebarLeft) <= 1 &&
+      geometry.mainLeft >= geometry.sidebarRight - 1
+    )
+  ) {
+    throw new Error(
+      `LTR shell direction broken: sidebar is not on the physical left ` +
+        `(sidebar ${geometry.sidebarLeft}..${geometry.sidebarRight}, main ` +
+        `${geometry.mainLeft}..${geometry.mainRight})`
+    );
+  }
+}
+
+export async function assertOpenPanelDirection(locale: VisualLocale): Promise<void> {
+  const geometry = (await browser.execute(() => {
+    const panel = document.querySelector('.items-content > aside')?.getBoundingClientRect();
+    const content = document.querySelector('.items-content')?.getBoundingClientRect();
+    return {
+      panelLeft: panel?.left ?? null,
+      panelRight: panel?.right ?? null,
+      contentLeft: content?.left ?? null,
+      contentRight: content?.right ?? null
+    };
+  })) as {
+    panelLeft: number | null;
+    panelRight: number | null;
+    contentLeft: number | null;
+    contentRight: number | null;
+  };
+
+  if (
+    geometry.panelLeft === null ||
+    geometry.panelRight === null ||
+    geometry.contentLeft === null ||
+    geometry.contentRight === null
+  ) {
+    throw new Error('The detail panel geometry was not available');
+  }
+
+  const anchoredInlineEnd =
+    locale.dir === 'rtl'
+      ? Math.abs(geometry.panelLeft - geometry.contentLeft) <= 1
+      : Math.abs(geometry.panelRight - geometry.contentRight) <= 1;
+
+  if (!anchoredInlineEnd) {
+    throw new Error(
+      `Detail panel direction broken for ${locale.tag}: panel ` +
+        `${geometry.panelLeft}..${geometry.panelRight} is not anchored to the ` +
+        `inline-end of content ${geometry.contentLeft}..${geometry.contentRight}`
+    );
+  }
 }
 
 export function menuItemAt(index: number) {
@@ -311,10 +409,7 @@ export async function openVaultMenuAction(
   vaultName: string,
   index: number
 ): Promise<void> {
-  const row = await $(
-    `//li[contains(concat(" ", normalize-space(@class), " "), " vault-item ")]` +
-      `[.//span[normalize-space()="${vaultName}"]]`
-  );
+  const row = await vaultRow(vaultName);
   const trigger = row.$('.vault-menu button');
 
   await row.moveTo();
@@ -366,8 +461,7 @@ export async function leaveVisualSettings(): Promise<void> {
  * Returns a mismatch record for aggregation or null when within tolerance.
  */
 export async function checkVisualSnapshot(
-  tag: string,
-  ignoreSelectors: string[] = []
+  tag: string
 ): Promise<VisualMismatch | null> {
   const collect = async (selectors: string[]): Promise<WebdriverIO.Element[]> => {
     const elements: WebdriverIO.Element[] = [];
@@ -382,12 +476,10 @@ export async function checkVisualSnapshot(
 
   const hideElements = await collect(DYNAMIC_HIDE_SELECTORS);
   const removeElements = await collect(DYNAMIC_REMOVE_SELECTORS);
-  const ignore = await collect(ignoreSelectors);
 
   const result = (await browser.checkScreen(tag, {
     hideElements,
     removeElements,
-    ignore,
     returnAllCompareData: true,
     saveAboveTolerance: MISMATCH_THRESHOLD_PERCENT
   })) as {

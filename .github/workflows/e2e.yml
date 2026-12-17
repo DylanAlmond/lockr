@@ -35,7 +35,6 @@ name: e2e
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
   push:
     branches:
       - main
@@ -67,11 +66,6 @@ jobs:
       # Linux-only hints; ignored by the Windows and macOS runners.
       GDK_BACKEND: x11
       WEBKIT_DISABLE_DMABUF_RENDERER: "1"
-      # Label a pull request `visual-baselines` to run the visual matrix in
-      # update mode on all three OSes and upload the refreshed per-OS
-      # baselines as workflow artifacts for a maintainer to commit. Normal
-      # runs compare strictly against the committed baselines.
-      LOCKR_VISUAL_UPDATE: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'visual-baselines') && '1' || '0' }}
 
     steps:
       - name: Check out
@@ -164,18 +158,6 @@ jobs:
         # release scan is one step in the same matrix job, so there is no
         # second build matrix.
         run: yarn test:e2e:release-posture
-
-      - name: Upload updated visual baselines
-        # Only the `visual-baselines` label enables update mode; a maintainer
-        # downloads each per-OS artifact and commits the refreshed PNGs. Run
-        # even if an unrelated spec failed, so captured baselines are not lost.
-        if: ${{ !cancelled() && contains(github.event.pull_request.labels.*.name, 'visual-baselines') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: visual-baselines-${{ matrix.os }}
-          path: e2e/visual/baselines/${{ matrix.os == 'windows-latest' && 'windows' || matrix.os == 'macos-latest' && 'macos' || 'linux' }}
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Upload failure artefacts
         # Screenshots, page source, the service's backend log and the visual

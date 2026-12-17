@@ -24,6 +24,7 @@ import {
 import { currentPath, waitForPath } from '../helpers/auth';
 import {
   dialogNoteBody,
+  modal,
   panelToolbarButton,
   tagItem
 } from '../helpers/ui';
@@ -31,6 +32,8 @@ import {
   MISMATCH_THRESHOLD_PERCENT,
   VISUAL_LOCALES,
   VISUAL_VIEWPORTS,
+  assertOpenPanelDirection,
+  assertShellDirection,
   checkVisualSnapshot,
   closeVisibleModal,
   leaveVisualSettings,
@@ -54,9 +57,8 @@ import {
  * This is the only spec that calls the visual service. It drives the real
  * debug binary through the embedded provider, seeds via the ordinary UI
  * helpers, and checks en-GB and ar at 1440x980 and 940x600. Baselines are
- * committed per OS under `e2e/visual/baselines/<os>`; update them with
- * `yarn test:e2e --update-visual-baseline` on each target or from the
- * `visual-baselines` pull-request label in the e2e workflow.
+ * committed per OS under `e2e/visual/baselines/<os>`; refresh them with
+ * `yarn test:e2e --update-visual-baseline` on each target OS.
  */
 const APP_VERSION: string = JSON.parse(
   readFileSync(path.resolve(process.cwd(), 'src-tauri', 'tauri.conf.json'), 'utf8')
@@ -141,7 +143,7 @@ async function startCreateForm(): Promise<void> {
   const newItem = await openMenuItemAt(create, 1);
   await newItem.click();
 
-  const dialog = await $('div[role="dialog"][aria-modal="true"]');
+  const dialog = await modal();
   await dialog.waitForDisplayed();
   await browser.waitUntil(
     async () =>
@@ -158,7 +160,7 @@ async function startNoteCreateForm(): Promise<void> {
 
   const body = await dialogNoteBody();
   await body.waitForDisplayed();
-  const title = await $('div[role="dialog"] .item-field input[type="text"]');
+  const title = await (await modal()).$('.item-field input[type="text"]');
   await title.waitForDisplayed();
   await title.setValue('Visual Note');
   await body.setValue('A deterministic note body for the visual matrix.');
@@ -191,11 +193,11 @@ async function openAboutModal(): Promise<void> {
   const about = await openMenuItemAt(appMenu, 2);
   await about.click();
 
-  const dialog = await $('div[role="dialog"][aria-modal="true"]');
+  const dialog = await modal();
   await dialog.waitForDisplayed();
   await browser.waitUntil(
     async () => {
-      const version = await $('div[role="dialog"] .version');
+      const version = await dialog.$('.version');
       if (!(await version.isExisting())) return false;
       return (await version.getText()).includes(APP_VERSION);
     },
@@ -295,6 +297,7 @@ describe('visual regression matrix', function () {
       await unlock.click();
       await waitForPath('/all-items');
       await waitForAllItemCount(8);
+      await assertShellDirection(locale);
 
       // 3. Shell surfaces: all-items, vault-scoped list, every detail kind,
       //    slide-over panel states, edit/create forms, settings, about, and
@@ -305,6 +308,7 @@ describe('visual regression matrix', function () {
       await captureState(record, locale, 'vault');
 
       await openVisualItem(ACCOUNT.displayName);
+      await assertOpenPanelDirection(locale);
       await captureState(record, locale, 'account-details');
 
       const panelToggle = await $('button[name="toggle-panel"]');
@@ -346,18 +350,18 @@ describe('visual regression matrix', function () {
       await openVisualItem(ACCOUNT.displayName);
       const move = await openMenuItemAt(await $('aside .menu-button'), 0);
       await move.click();
-      await (await $('div[role="dialog"][aria-modal="true"]')).waitForDisplayed();
+      await (await modal()).waitForDisplayed();
       await captureState(record, locale, 'move-modal');
       await closeVisibleModal();
 
       const deleteItem = await openMenuItemAt(await $('aside .menu-button'), 1);
       await deleteItem.click();
-      await (await $('div[role="dialog"][aria-modal="true"]')).waitForDisplayed();
+      await (await modal()).waitForDisplayed();
       await captureState(record, locale, 'delete-item-alert');
       await closeVisibleModal();
 
       await openVaultMenuAction(TARGET_VAULT, 1);
-      await (await $('div[role="dialog"][aria-modal="true"]')).waitForDisplayed();
+      await (await modal()).waitForDisplayed();
       await captureState(record, locale, 'delete-vault-modal');
       await closeVisibleModal();
 
@@ -370,7 +374,7 @@ describe('visual regression matrix', function () {
 
       const deleteLong = await openMenuItemAt(await $('aside .menu-button'), 1);
       await deleteLong.click();
-      await (await $('div[role="dialog"][aria-modal="true"]')).waitForDisplayed();
+      await (await modal()).waitForDisplayed();
       await captureState(record, locale, 'long-delete-modal');
       await closeVisibleModal();
 

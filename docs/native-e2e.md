@@ -313,14 +313,15 @@ missing baseline fail with the baseline, actual and diff paths. Actual and diff 
 to `e2e/.artifacts/visual` and uploaded with the rest of `e2e/.artifacts` by the `e2e` workflow on
 failure. Intentional changes are refreshed for the current OS with
 `yarn test:e2e --update-visual-baseline` (or `LOCKR_VISUAL_UPDATE=1`); the update mode replaces
-existing baselines on that OS and is never enabled for normal CI comparisons. On a pull request,
-adding the `visual-baselines` label runs the matrix in update mode on all three hosted OSes and
-uploads `visual-baselines-<os>` artifacts; a maintainer downloads each OS artifact and commits the
-PNGs. Remove the label/artifacts afterwards so subsequent runs compare strictly.
+existing baselines on that OS and is never enabled for normal CI comparisons. Because baselines
+are per-OS, run the update command on each target OS (or copy its refreshed baseline directory)
+and commit the resulting PNGs.
 
-The `ar` baselines catch a deliberately broken direction rule: temporarily reversing a
+The committed `ar` baselines catch a deliberately broken direction rule: temporarily reversing a
 `[dir="rtl"]` layout rule (for example the slide-over panel transform) produces mismatches in the
-`ar` snapshots and fails the spec.
+`ar` snapshots and fails the spec. The matrix also asserts runtime shell and slide-over geometry
+directly (sidebar on the physical start edge, slide-over anchored to the inline-end edge), so a
+broken direction rule cannot be hidden by regenerating baselines from the broken UI.
 
 ## Writing a spec: traps worth knowing
 
@@ -430,8 +431,7 @@ added). Treat the screenshot and page source as the primary diagnosis.
   with `cargo build --release` and scans `src-tauri/target/release/lockr[.exe]`, reusing the same
   `src-tauri/target` cache; the first run compiles the release profile (slower), later runs reuse it;
 - uploads `e2e/.artifacts` per OS on failure with a 7-day retention (including visual actual/diff
-  images), and uploads per-OS `visual-baselines-<os>` artifacts when a pull request carries the
-  `visual-baselines` label so a maintainer can commit refreshed baselines;
+  images);
 - adds no secrets and does not change the SBOM or audit jobs.
 
 A cold cache is roughly 12-18 minutes on Ubuntu and 15-25 minutes on Windows/macOS, dominated by
