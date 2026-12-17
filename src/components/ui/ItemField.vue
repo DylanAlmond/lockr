@@ -27,8 +27,6 @@ interface Props {
   maxlength?: number;
   /** Bidi override for the displayed or edited value. */
   direction?: 'auto' | 'ltr' | 'rtl';
-  /** Alias accepted for callers mirroring the native `dir` attribute. */
-  dir?: 'auto' | 'ltr' | 'rtl';
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -50,7 +48,7 @@ const emit = defineEmits<{
 const copied = ref(false);
 const copiedLabel = computed(() => t(commonMessages.copied));
 const noValueLabel = computed(() => t(commonMessages.noValue));
-const valueDirection = computed(() => props.direction ?? props.dir ?? 'auto');
+const valueDirection = computed(() => props.direction ?? 'auto');
 const copyFieldLabel = computed(() =>
   t(actionMessages.copyField, { field: isolate(props.label) })
 );
@@ -120,8 +118,7 @@ watch(
     props.input,
     props.required,
     props.placeholder,
-    props.direction,
-    props.dir
+    props.direction
   ],
   () => {
     if (cooldownTimer) {

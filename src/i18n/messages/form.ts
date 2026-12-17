@@ -5,10 +5,6 @@ export const formMessages = defineMessages<{
   newCardTitle: Record<never, never>;
   newNoteTitle: Record<never, never>;
   newIdentityTitle: Record<never, never>;
-  accountNotFound: Record<never, never>;
-  cardNotFound: Record<never, never>;
-  noteNotFound: Record<never, never>;
-  identityNotFound: Record<never, never>;
   passwordFetchFailed: Record<never, never>;
 }>({
   newAccountTitle: {
@@ -30,26 +26,6 @@ export const formMessages = defineMessages<{
     id: 'form.newIdentityTitle',
     defaultMessage: 'New Identity',
     description: 'Title of the create identity form'
-  },
-  accountNotFound: {
-    id: 'form.accountNotFound',
-    defaultMessage: 'No account found.',
-    description: 'Empty state shown when the account being edited cannot be found'
-  },
-  cardNotFound: {
-    id: 'form.cardNotFound',
-    defaultMessage: 'No card found.',
-    description: 'Empty state shown when the card being edited cannot be found'
-  },
-  noteNotFound: {
-    id: 'form.noteNotFound',
-    defaultMessage: 'No note found.',
-    description: 'Empty state shown when the note being edited cannot be found'
-  },
-  identityNotFound: {
-    id: 'form.identityNotFound',
-    defaultMessage: 'No identity found.',
-    description: 'Empty state shown when the identity being edited cannot be found'
   },
   passwordFetchFailed: {
     id: 'form.passwordFetchFailed',

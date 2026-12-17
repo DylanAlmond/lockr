@@ -7,11 +7,14 @@ import AuthView from '../../src/components/views/AuthView.vue';
 import LoginView from '../../src/components/views/LoginView.vue';
 import RegisterView from '../../src/components/views/RegisterView.vue';
 import {
+  authMessages,
   clearStoredLocale,
+  errorBannerMessages,
   isolate,
   localeDisplayName,
   masterPasswordSuggestionText,
   masterPasswordWarningText,
+  passwordPolicyMessages,
   setLocale,
   settingsMessages,
   t
@@ -164,9 +167,13 @@ describe('localized auth surfaces', () => {
 
     const submit = wrapper.get('button[type="submit"]');
     expect(wrapper.get('.error-text').text()).toBe(
-      'Too many failed login attempts. Try again in 5 minutes.'
+      t(errorBannerMessages.throttleCountdown, {
+        duration: isolate('5 minutes')
+      })
     );
-    expect(submit.text()).toBe('Try again in 5 minutes');
+    expect(submit.text()).toBe(
+      t(authMessages.tryAgainIn, { duration: isolate('5 minutes') })
+    );
 
     await setLocale('en-XA');
     await settle();
@@ -222,11 +229,17 @@ describe('localized auth surfaces', () => {
     expect(wrapper.get('.password-policy__title').text()).toBe('Master password rules');
     expect(wrapper.text()).toContain('At least 12 characters');
     expect(wrapper.text()).toContain('At most 1024 characters');
-    expect(wrapper.text()).toContain('Strength: Good or better');
+    expect(wrapper.text()).toContain(
+      t(passwordPolicyMessages.ruleMinimumStrength, {
+        strength: isolate('Good')
+      })
+    );
     expect(wrapper.text()).toContain(
       'Not based on your name, Lockr or "master password"'
     );
-    expect(wrapper.get('.password-strength').text()).toBe('Strength: Weak');
+    expect(wrapper.get('.password-strength').text()).toBe(
+      t(authMessages.passwordStrength, { strength: isolate('Weak') })
+    );
     expect(wrapper.get('.password-hint').text()).toBe(
       'This is a very common password.'
     );
@@ -241,7 +254,9 @@ describe('localized auth surfaces', () => {
     expect(submit.text()).toContain('[!!');
     expect(wrapper.get('.password-policy__title').text()).toContain('[!!');
     expect(wrapper.text()).toContain('[!!');
-    expect(wrapper.get('.password-strength').text()).not.toBe('Strength: Weak');
+    expect(wrapper.get('.password-strength').text()).not.toBe(
+      t(authMessages.passwordStrength, { strength: isolate('Weak') })
+    );
     expect(wrapper.get('.password-hint').text()).not.toBe(
       'This is a very common password.'
     );
@@ -283,7 +298,11 @@ describe('localized auth surfaces', () => {
 
     expect(wrapper.text()).toContain('At least 15 characters');
     expect(wrapper.text()).toContain('At most 64 characters');
-    expect(wrapper.text()).toContain('Strength: Fair or better');
+    expect(wrapper.text()).toContain(
+      t(passwordPolicyMessages.ruleMinimumStrength, {
+        strength: isolate('Fair')
+      })
+    );
     expect(wrapper.text()).not.toContain('future_rule_code');
     expect(wrapper.text()).not.toContain('future_warning_code');
   });

@@ -3,17 +3,12 @@ import { defineMessages } from '../defineMessages';
 export const modalMessages = defineMessages<{
   confirmPrompt: { readonly value: string };
   deleteTitle: { readonly name: string };
-  deleteUnnamedTitle: { readonly kind: string };
   deleteMessage: Record<never, never>;
-  deleteVaultTitle: { readonly name: string };
   deleteVaultBody: Record<never, never>;
   deleteVaultFailure: Record<never, never>;
   moveItemDescription: { readonly item: string };
   moveItemDescriptionFallback: Record<never, never>;
   moveItemNoVaults: Record<never, never>;
-  vaultEditTitle: Record<never, never>;
-  vaultNewTitle: Record<never, never>;
-  newItemTitle: Record<never, never>;
 }>({
   confirmPrompt: {
     id: 'modal.confirmPrompt',
@@ -25,24 +20,12 @@ export const modalMessages = defineMessages<{
     id: 'modal.delete.title',
     defaultMessage: 'Delete "{name}"',
     description:
-      'CRITICAL: Confirmation title for deleting a named item; name is the user-generated item name'
-  },
-  deleteUnnamedTitle: {
-    id: 'modal.delete.unnamedTitle',
-    defaultMessage: 'Delete {kind}',
-    description:
-      'CRITICAL: Confirmation title for deleting an unnamed item; kind is the translated item kind name'
+      'CRITICAL: Confirmation title for deleting a named item or vault; name is the user-generated item or vault name'
   },
   deleteMessage: {
     id: 'modal.delete.message',
     defaultMessage: "Are you sure you want to continue? This can't be undone.",
     description: 'CRITICAL: Body copy in the confirmation dialog for deleting an item'
-  },
-  deleteVaultTitle: {
-    id: 'modal.deleteVault.title',
-    defaultMessage: 'Delete "{name}"',
-    description:
-      'CRITICAL: Confirmation title for deleting a vault; name is the user-generated vault name'
   },
   deleteVaultBody: {
     id: 'modal.deleteVault.body',
@@ -73,20 +56,5 @@ export const modalMessages = defineMessages<{
     id: 'modal.moveItem.noVaults',
     defaultMessage: 'No other unlocked vaults available to move this item to.',
     description: 'Hint shown when there is no destination vault for moving an item'
-  },
-  vaultEditTitle: {
-    id: 'modal.vault.editTitle',
-    defaultMessage: 'Edit Vault',
-    description: 'Title of the modal that edits an existing vault'
-  },
-  vaultNewTitle: {
-    id: 'modal.vault.newTitle',
-    defaultMessage: 'New Vault',
-    description: 'Title of the modal that creates a new vault'
-  },
-  newItemTitle: {
-    id: 'modal.newItem.title',
-    defaultMessage: 'New Item',
-    description: 'Title of the picker modal that starts creating a new item'
   }
 });

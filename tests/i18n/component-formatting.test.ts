@@ -5,7 +5,7 @@ import ItemList from '../../src/components/panel/ItemList.vue';
 import NoteDetails from '../../src/components/panel/NoteDetails.vue';
 import CardDetails from '../../src/components/panel/CardDetails.vue';
 import AboutAppModal from '../../src/components/ui/AboutAppModal.vue';
-import { clearStoredLocale, itemsMessages, locale, setLocale, t } from '../../src/i18n';
+import { clearStoredLocale, commonMessages, isolate, locale, setLocale, t } from '../../src/i18n';
 import type { SafeItem } from '../../src/types';
 
 const fixtures = vi.hoisted(() => ({
@@ -200,22 +200,26 @@ describe('locale-aware component formatting', () => {
     await settle();
 
     expect(wrapper.get('.timestamp-section').text()).toContain(
-      'Last edited Sunday, 6 December 2026 at 15:04:05'
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, 6 December 2026 at 15:04:05')
+      })
     );
     expect(wrapper.get('.icon-text').text()).toBe('I');
 
     await setLocale('en-XA');
     await settle();
     expect(wrapper.get('.timestamp-section').text()).toContain(
-      t(itemsMessages.lastEdited, {
-        date: 'Sunday, December 6, 2026 at 3:04:05 PM'
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, December 6, 2026 at 3:04:05 PM')
       })
     );
 
     locale.value = 'tr';
     await nextTick();
     expect(wrapper.get('.timestamp-section').text()).toContain(
-      'Last edited 6 Aralık 2026 Pazar 15:04:05'
+      t(commonMessages.lastEdited, {
+        date: isolate('6 Aralık 2026 Pazar 15:04:05')
+      })
     );
     expect(wrapper.get('.icon-text').text()).toBe('İ');
   });
@@ -244,13 +248,16 @@ describe('locale-aware component formatting', () => {
     expect(wrapper.text()).toContain('expiry: 07/2030');
   });
 
-  it('keeps the About copyright year Gregorian across locales', async () => {
+  it('keeps the About copyright symbol and Gregorian year across locales', async () => {
     const wrapper = mount(AboutAppModal);
     const year = String(new Date().getFullYear());
     expect(wrapper.get('.copyright').text()).toContain(year);
+    expect(wrapper.get('.copyright').text()).toContain('©');
+    expect(wrapper.get('.copyright').text()).toBe(`© ${year} Dylan Almond`);
 
     locale.value = 'ar';
     await nextTick();
     expect(wrapper.get('.copyright').text()).toContain(year);
+    expect(wrapper.get('.copyright').text()).toContain('©');
   });
 });

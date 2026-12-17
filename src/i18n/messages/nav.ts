@@ -22,7 +22,6 @@ export const navMessages = defineMessages<{
   showDetails: Record<never, never>;
   windowMinimize: Record<never, never>;
   windowMaximize: Record<never, never>;
-  windowClose: Record<never, never>;
 }>({
   allItems: {
     id: 'nav.allItems',
@@ -82,17 +81,19 @@ export const navMessages = defineMessages<{
   newVault: {
     id: 'nav.newVault',
     defaultMessage: 'New Vault',
-    description: 'Create menu item and accessible name for adding a vault'
+    description:
+      'Create menu item, accessible name for adding a vault and title of the new-vault modal'
   },
   newItem: {
     id: 'nav.newItem',
     defaultMessage: 'New Item',
-    description: 'Create menu item and button label for adding an item'
+    description:
+      'Create menu item, button label and picker modal title for adding an item'
   },
   editVault: {
     id: 'nav.editVault',
     defaultMessage: 'Edit Vault',
-    description: 'Vault menu item that opens the vault editor'
+    description: 'Vault menu item and title of the modal that edits an existing vault'
   },
   deleteVault: {
     id: 'nav.deleteVault',
@@ -128,10 +129,5 @@ export const navMessages = defineMessages<{
     id: 'nav.windowMaximize',
     defaultMessage: 'Maximize',
     description: 'Accessible name for the platform window maximize control'
-  },
-  windowClose: {
-    id: 'nav.windowClose',
-    defaultMessage: 'Close',
-    description: 'Accessible name for the platform window close control'
   }
 });

@@ -17,7 +17,7 @@ Window controls are a separate issue: on Windows they belong at the physical top
 - Use **native logical properties** for directionality, driven by a reactive `dir` on `<html>`.
 - Keep a small explicit `[dir="rtl"]` layer only for properties with no logical form: transforms, shadows, gradients, fixed chrome, icon mirroring.
 - Use `[dir="rtl"]`, not `:dir()`.
-- Window controls are **platform chrome, not direction-owned**: macOS physical top-left, Windows/Linux physical top-right; the cluster is an LTR island so button order is stable. Reserve space on the platform side; the macOS left cluster is a prerequisite on `main`.
+- Window controls are **platform chrome, not direction-owned**: macOS physical top-left, Windows/Linux physical top-right; the cluster is an LTR island so button order is stable. Reserve space on the platform side; the macOS left cluster is a merged prerequisite on the `i18n/implementation` integration branch and lands on `main` with integration PR #174.
 - Apply a bidi policy: `dir="auto"` for human text, `dir="ltr"` for secrets and machine-readable identifiers, and `<bdi>`/isolates for values interpolated into sentences.
 - Mirror only directional icons (`ArrowLeft/Right`, `ChevronLeft/Right`, `LogOut`) using the individual `scale` property, so existing `transform` rotations survive.
 - Use per-script system font fallback after Cal Sans; no bundled fonts.

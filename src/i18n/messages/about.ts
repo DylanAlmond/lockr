@@ -21,6 +21,7 @@ export const aboutMessages = defineMessages<{
   copyright: {
     id: 'about.copyright',
     defaultMessage: '© {year} Dylan Almond',
-    description: 'Copyright line in the About modal; year is the Gregorian current year'
+    description:
+      'Copyright line in the About modal; keep the © symbol and Dylan Almond literal, year is the Gregorian current year'
   }
 });

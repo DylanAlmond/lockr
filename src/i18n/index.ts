@@ -18,6 +18,7 @@ export {
   LOCALES,
   PSEUDO_LOCALE_TAG,
   getLocaleEntry,
+  getSelectableLocaleEntry,
   isSelectableLocale,
   isSelectableStatus,
   selectableLocales

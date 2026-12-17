@@ -56,7 +56,7 @@ const lastEdited = computed(() =>
   identity.value ? formatDateTime(getIntl(), identity.value.updated_at) : ''
 );
 const lastEditedLabel = computed(() =>
-  t(itemsMessages.lastEdited, { date: lastEdited.value })
+  t(commonMessages.lastEdited, { date: isolate(lastEdited.value) })
 );
 
 async function toggleFavourite() {
@@ -116,7 +116,7 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
       openModal(markRaw(AlertModal), {
         title: name
           ? t(modalMessages.deleteTitle, { name: isolate(name) })
-          : t(modalMessages.deleteUnnamedTitle, {
+          : t(actionMessages.deleteKind, {
               kind: isolate(t(kindMessages.identityName))
             }),
         message: t(modalMessages.deleteMessage),

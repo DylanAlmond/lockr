@@ -179,7 +179,7 @@ The approved terms per locale, forbidden variants and the shared do-not-translat
   but the identifiers themselves are not);
 - brand names such as `Visa` or `Mastercard`;
 - message IDs, error-code identifiers, placeholder names, ICU syntax, allowlisted tags
-  (`<strong>`, `<b>`, `<em>`, `<code>`) or the identifier-like card expiry format `MM/YYYY`.
+  (`<strong>`, `<b>`, `<bdi>`, `<em>`, `<code>`) or the identifier-like card expiry format `MM/YYYY`.
 
 Use the vocabulary in the root [GLOSSARY.md](../../GLOSSARY.md): **vault**, **item**, **item kind**,
 **field key**, **secret field**, **safe view**. In particular, the generic thing stored in a vault is
@@ -229,9 +229,10 @@ yarn test:compliance                # static compliance checks (requires a prior
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-`yarn i18n:copy` scans every `src/**/*.{ts,vue}` file for static template text, text-bearing
-attributes (`aria-label`, `placeholder`, `title`, `alt`, `label`, `hint` and descriptive ARIA
-text), prose-like script/template literals and `String(e)` stringification. The only exempt
+`yarn i18n:copy` scans every `src/**/*.{ts,vue}` file for static template text (letters in any
+Unicode script, including Arabic, Hebrew and CJK), text-bearing attributes (`aria-label`,
+`placeholder`, `title`, `alt`, `label`, `hint` and descriptive ARIA text), prose-like
+script/template literals and `String(e)` stringification. The only exempt
 sources are `src/seed.ts` (demo fixture content), `src/support-gate.ts` (the static English Linux
 unsupported screen required by #160), descriptor modules (`src/i18n/messages/**`,
 `src/i18n/errors.ts`) and generated catalogues. It is also enforced as the

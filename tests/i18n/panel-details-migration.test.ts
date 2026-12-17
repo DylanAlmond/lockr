@@ -255,7 +255,11 @@ describe('account details surface', () => {
       'Persönlich'
     ]);
     expect(wrapper.get('.password-strength').text()).toBe('Good');
-    expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
+    expect(wrapper.get('.timestamp-section').text()).toBe(
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, 6 December 2026 at 15:04:05')
+      })
+    );
     expect(wrapper.get('[aria-label="Favourite"]').exists()).toBe(true);
     expect(wrapper.get(`[aria-label="${isolate('Account')} Menu"]`).exists()).toBe(true);
     expect(wrapper.get('[aria-label="View Password"]').exists()).toBe(true);
@@ -292,8 +296,8 @@ describe('account details surface', () => {
         .exists()
     ).toBe(true);
     expect(wrapper.find('.timestamp-section').text()).toBe(
-      t(itemsMessages.lastEdited, {
-        date: 'Sunday, December 6, 2026 at 3:04:05 PM'
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, December 6, 2026 at 3:04:05 PM')
       })
     );
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
@@ -356,7 +360,11 @@ describe('card details surface', () => {
       'travel',
       'Privat'
     ]);
-    expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
+    expect(wrapper.get('.timestamp-section').text()).toBe(
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, 6 December 2026 at 15:04:05')
+      })
+    );
     expect(
       wrapper.get(`[aria-label="Toggle ${isolate('card number')} visibility"]`).exists()
     ).toBe(true);
@@ -396,8 +404,8 @@ describe('card details surface', () => {
     ).toBe(true);
     expect(wrapper.get('.tags-section h2').text()).toBe(t(fieldMessages.tags));
     expect(wrapper.find('.timestamp-section').text()).toBe(
-      t(itemsMessages.lastEdited, {
-        date: 'Sunday, December 6, 2026 at 3:04:05 PM'
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, December 6, 2026 at 3:04:05 PM')
       })
     );
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
@@ -449,7 +457,11 @@ describe('identity details surface', () => {
       'home',
       'Zuhause'
     ]);
-    expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
+    expect(wrapper.get('.timestamp-section').text()).toBe(
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, 6 December 2026 at 15:04:05')
+      })
+    );
     expect(wrapper.get(`[aria-label="${isolate('Identity')} Menu"]`).exists()).toBe(true);
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       'Move to Vault',
@@ -471,8 +483,8 @@ describe('identity details surface', () => {
     ]);
     expect(wrapper.get('.tags-section h2').text()).toBe(t(fieldMessages.tags));
     expect(wrapper.find('.timestamp-section').text()).toBe(
-      t(itemsMessages.lastEdited, {
-        date: 'Sunday, December 6, 2026 at 3:04:05 PM'
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, December 6, 2026 at 3:04:05 PM')
       })
     );
     expect(
@@ -543,7 +555,11 @@ describe('note details surface', () => {
       'Notizen'
     ]);
     expect(wrapper.get('.display-name').text()).toBe('Recovery Notes');
-    expect(wrapper.text()).toContain('Last edited Sunday, 6 December 2026 at 15:04:05');
+    expect(wrapper.get('.timestamp-section').text()).toBe(
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, 6 December 2026 at 15:04:05')
+      })
+    );
     expect(wrapper.get(`[aria-label="${isolate('Note')} Menu"]`).exists()).toBe(true);
     expect(wrapper.findAll('.dropdown-stub-item').map((node) => node.text())).toEqual([
       'Move to Vault',
@@ -560,8 +576,8 @@ describe('note details surface', () => {
     );
     expect(wrapper.get('.display-name').text()).toBe('Recovery Notes');
     expect(wrapper.find('.timestamp-section').text()).toBe(
-      t(itemsMessages.lastEdited, {
-        date: 'Sunday, December 6, 2026 at 3:04:05 PM'
+      t(commonMessages.lastEdited, {
+        date: isolate('Sunday, December 6, 2026 at 3:04:05 PM')
       })
     );
     expect(
@@ -603,7 +619,7 @@ describe('note details surface', () => {
     await untitled.findAll('.dropdown-stub-item')[1]?.trigger('click');
     const localized = fixtures.openModal.mock.calls[2]?.[1] as Record<string, string>;
     expect(localized.title).toBe(
-      t(modalMessages.deleteUnnamedTitle, { kind: isolate(t(kindMessages.noteName)) })
+      t(actionMessages.deleteKind, { kind: isolate(t(kindMessages.noteName)) })
     );
   });
 });

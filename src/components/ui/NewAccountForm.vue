@@ -5,7 +5,6 @@ import Button from './Button.vue';
 import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
 import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
-import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import {
   MAX_ACCOUNT_USERNAME_LENGTH,
   MAX_DISPLAY_NAME_LENGTH,
@@ -20,6 +19,7 @@ import {
   fieldMessages,
   formMessages,
   locale,
+  passwordStrengthLabel,
   t
 } from '../../i18n';
 import { toLocaleUpperCase } from '../../util/format.ts';
@@ -194,7 +194,7 @@ onMounted(async () => {
           >
             <template #actions>
               <span v-if="passwordEntropy !== null" class="password-strength">
-                {{ t(PASSWORDSTRENGTHS[passwordEntropy.score]) }}
+                {{ passwordStrengthLabel(passwordEntropy.score) }}
               </span>
             </template>
           </ItemField>

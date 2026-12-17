@@ -45,7 +45,7 @@ const displayInitial = computed(() => {
 const probeDate = new Date();
 const probeValues = computed(() => ({
   language: isolate(localeDisplayName(locale.value)),
-  date: formatDateTime(getIntl(), probeDate)
+  date: isolate(formatDateTime(getIntl(), probeDate))
 }));
 
 const hasChanges = computed(() => {

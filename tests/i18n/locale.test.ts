@@ -6,8 +6,10 @@ import {
   locale,
   matchRegistryLocale,
   readStoredLocale,
+  setLocale,
   writeStoredLocale
 } from '../../src/i18n/locale';
+import { loadLocaleCatalogue } from '../../src/i18n/catalogue';
 import type { LocaleEntry } from '../../src/i18n/locales';
 
 const launchLocales: readonly LocaleEntry[] = [
@@ -16,6 +18,11 @@ const launchLocales: readonly LocaleEntry[] = [
   { tag: 'ar', dir: 'rtl', status: 'beta' },
   { tag: 'zh-Hant', dir: 'ltr', status: 'beta' },
   { tag: 'sr-Latn', dir: 'ltr', status: 'beta' }
+];
+
+const draftLocales: readonly LocaleEntry[] = [
+  ...launchLocales,
+  { tag: 'fr', dir: 'ltr', status: 'draft' }
 ];
 
 describe('locale detection', () => {
@@ -56,6 +63,34 @@ describe('locale detection', () => {
     expect(detectLocale(['ar-EG'])).toBe('ar');
     expect(detectLocale(['fr-FR'])).toBe('en-GB');
   });
+
+  it('ignores draft entries during matching and detection', () => {
+    expect(matchRegistryLocale('fr', draftLocales)).toBeNull();
+    expect(matchRegistryLocale('fr-FR', draftLocales)).toBeNull();
+    expect(detectLocale(['fr', 'fr-FR'], draftLocales)).toBe('en-GB');
+    // A selectable locale with the same base still matches; the draft is skipped.
+    expect(matchRegistryLocale('de-AT', draftLocales)).toBe('de');
+  });
+
+  it('keeps source, reviewed and beta entries selectable', () => {
+    const entries: readonly LocaleEntry[] = [
+      { tag: 'en-GB', dir: 'ltr', status: 'source' },
+      {
+        tag: 'nl',
+        dir: 'ltr',
+        status: 'reviewed',
+        reviewedBy: ['reviewer'],
+        reviewedAt: '2026-12-17'
+      },
+      { tag: 'de', dir: 'ltr', status: 'beta' },
+      { tag: 'fr', dir: 'ltr', status: 'draft' }
+    ];
+    expect(matchRegistryLocale('en-GB', entries)).toBe('en-GB');
+    expect(matchRegistryLocale('nl-BE', entries)).toBe('nl');
+    expect(matchRegistryLocale('de-AT', entries)).toBe('de');
+    expect(matchRegistryLocale('fr', entries)).toBeNull();
+    expect(detectLocale(['fr', 'nl-BE'], entries)).toBe('nl');
+  });
 });
 
 describe('locale storage', () => {
@@ -93,6 +128,33 @@ describe('locale storage', () => {
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en-GB');
     clearStoredLocale();
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('removes a stored draft locale and refuses to persist one', () => {
+    localStorage.setItem(LOCALE_STORAGE_KEY, 'fr');
+    expect(readStoredLocale(draftLocales)).toBeNull();
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
+
+    writeStoredLocale('fr', draftLocales);
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('rejects setLocale for a draft entry and leaves the active locale intact', async () => {
+    await expect(setLocale('fr', draftLocales)).rejects.toThrow(/Unsupported locale/i);
+    expect(locale.value).toBe('en-GB');
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('loads no draft catalogue even when its JSON file exists', async () => {
+    const draftDe: readonly LocaleEntry[] = [
+      { tag: 'en-GB', dir: 'ltr', status: 'source' },
+      { tag: 'de', dir: 'ltr', status: 'draft' }
+    ];
+    const blocked = await loadLocaleCatalogue('de', draftDe);
+    expect(blocked['common.action.save']).toBe('Save');
+
+    const selectable = await loadLocaleCatalogue('de', launchLocales);
+    expect(selectable['common.action.save']).toBe('Speichern');
   });
 
   it('degrades to detection when storage throws', () => {

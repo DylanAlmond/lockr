@@ -14,6 +14,7 @@ import {
   authMessages,
   commonMessages,
   errorBannerMessages,
+  isolate,
   locale,
   navMessages,
   tError,
@@ -46,7 +47,9 @@ const remainingSeconds = computed(() =>
 const countdownLabel = computed(() => formatDuration(remainingSeconds.value));
 const preSubmitThrottleMessage = computed(() =>
   isThrottled.value
-    ? t(errorBannerMessages.throttleCountdown, { duration: countdownLabel.value })
+    ? t(errorBannerMessages.throttleCountdown, {
+        duration: isolate(countdownLabel.value)
+      })
     : ''
 );
 const visibleError = computed(() => {
@@ -309,7 +312,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
     >
       <span v-if="isLoading">{{ t(commonMessages.loading) }}</span>
       <span v-else-if="isThrottled">
-        {{ t(authMessages.tryAgainIn, { duration: countdownLabel }) }}
+        {{ t(authMessages.tryAgainIn, { duration: isolate(countdownLabel) }) }}
       </span>
       <span v-else>{{ t(authMessages.unlock) }}</span>
     </Button>

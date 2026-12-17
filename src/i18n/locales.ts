@@ -52,6 +52,19 @@ export function getLocaleEntry(
   return entries.find((entry) => entry.tag.toLowerCase() === needle);
 }
 
+/**
+ * Exact registry lookup restricted to selectable statuses. Runtime detection,
+ * storage and catalogue loading all use this so a draft entry can never become
+ * active or have its catalogue loaded.
+ */
+export function getSelectableLocaleEntry(
+  tag: string,
+  entries: readonly LocaleEntry[] = LOCALES
+): LocaleEntry | undefined {
+  const entry = getLocaleEntry(tag, entries);
+  return entry && isSelectableLocale(entry) ? entry : undefined;
+}
+
 export function selectableLocales(
   entries: readonly LocaleEntry[] = LOCALES
 ): readonly LocaleEntry[] {

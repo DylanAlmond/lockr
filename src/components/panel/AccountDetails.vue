@@ -14,7 +14,7 @@ import {
   kindMessages,
   locale,
   modalMessages,
-  strengthMessages,
+  passwordStrengthLabel,
   t
 } from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
@@ -50,22 +50,14 @@ const lastEdited = computed(() =>
   account.value ? formatDateTime(getIntl(), account.value.updated_at) : ''
 );
 const lastEditedLabel = computed(() =>
-  t(itemsMessages.lastEdited, { date: lastEdited.value })
+  t(commonMessages.lastEdited, { date: isolate(lastEdited.value) })
 );
 
 const passwordEntropy = ref<Entropy | null>(null);
-const strengthDescriptors = [
-  strengthMessages.veryWeak,
-  strengthMessages.weak,
-  strengthMessages.fair,
-  strengthMessages.good,
-  strengthMessages.excellent
-] as const;
 const strengthLabel = computed(() => {
   const score = passwordEntropy.value?.score;
   if (score === undefined) return '';
-  const descriptor = strengthDescriptors[score] ?? strengthDescriptors[0];
-  return t(descriptor);
+  return passwordStrengthLabel(score);
 });
 
 const parentVault = ref<Vault | null>(null);
@@ -155,7 +147,7 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
           ? t(modalMessages.deleteTitle, {
               name: isolate(account.value.display_name)
             })
-          : t(modalMessages.deleteUnnamedTitle, {
+          : t(actionMessages.deleteKind, {
               kind: isolate(t(kindMessages.accountName))
             }),
         message: t(modalMessages.deleteMessage),

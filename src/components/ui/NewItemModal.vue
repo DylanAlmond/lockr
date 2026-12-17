@@ -9,7 +9,7 @@ import NewIdentityForm from './NewIdentityForm.vue';
 import NewNoteForm from './NewNoteForm.vue';
 import { CreateItemProps } from '../../composables/useVault.ts';
 import useAppStore from '../../stores/appStore.ts';
-import { commonMessages, kindMessages, modalMessages, t } from '../../i18n';
+import { commonMessages, kindMessages, navMessages, t } from '../../i18n';
 
 type ItemType = 'account' | 'card' | 'note' | 'identity';
 
@@ -110,7 +110,7 @@ function navigateToCreated(vaultId: string, itemId: string) {
 <template>
   <div v-if="!selectedType" class="picker-container">
     <header>
-      <h2>{{ t(modalMessages.newItemTitle) }}</h2>
+      <h2>{{ t(navMessages.newItem) }}</h2>
     </header>
 
     <main>

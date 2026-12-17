@@ -370,6 +370,39 @@ describe('inline auth errors', () => {
       'Please enter a name and a master password.'
     );
   });
+
+  it('keeps RegisterView inline error state in the shared error store', async () => {
+    const store = useErrorStore();
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: defineComponent({ render: () => h('div') }) },
+        { path: '/auth/new', component: RegisterView },
+        { path: '/all-items', component: defineComponent({ render: () => h('div') }) }
+      ]
+    });
+    await router.push('/auth/new');
+    await router.isReady();
+
+    const wrapper = mount(RegisterView, { global: { plugins: [router] } });
+    await flushPromises();
+    await wrapper.get('form').trigger('submit');
+    await nextTick();
+
+    const validation = apiError('validation.registration_required');
+    expect(store.current.value).toEqual(validation);
+    expect(wrapper.get('.error-text').text()).toBe(tError(validation));
+
+    store.set(apiError('auth.registration_failed'));
+    await nextTick();
+    expect(wrapper.get('.error-text').text()).toBe(
+      'Failed to create a new user.'
+    );
+
+    store.clear();
+    await nextTick();
+    expect(wrapper.find('.error-text').exists()).toBe(false);
+  });
 });
 
 describe('error params allowlist', () => {

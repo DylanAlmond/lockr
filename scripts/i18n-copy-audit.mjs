@@ -73,6 +73,7 @@ export const TECHNICAL_LITERALS = new Set([
 ]);
 
 const STRINGIFY_ERROR_RE = /\bString\s*\(\s*(?:e|err|error)\s*\)/;
+const HAS_LETTER_RE = /\p{L}/u;
 
 function walkFiles(directory, extension) {
   if (!existsSync(directory)) return [];
@@ -192,7 +193,7 @@ function scanTemplateAst(node, relativePath, failures) {
 
     if (current.type === 2) {
       const text = String(current.content ?? '').trim();
-      if (/[A-Za-z]/.test(text)) {
+      if (HAS_LETTER_RE.test(text)) {
         failures.push(`${relativePath}: hardcoded static template text ${JSON.stringify(text)}`);
       }
     }
@@ -205,7 +206,7 @@ function scanTemplateAst(node, relativePath, failures) {
           if (
             value &&
             COPY_TEXT_ATTRIBUTES.has(name) &&
-            /[A-Za-z]/.test(value)
+            HAS_LETTER_RE.test(value)
           ) {
             failures.push(
               `${relativePath}: hardcoded ${name} attribute ${JSON.stringify(value)}`

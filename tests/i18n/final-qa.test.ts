@@ -65,6 +65,38 @@ describe('final QA static guards', () => {
     );
   });
 
+  it('catches non-Latin hardcoded template text and text attributes in any script', () => {
+    withFixture(
+      {
+        'src/components/NonLatin.vue': `
+          <template>
+            <p>حذف العنصر</p>
+            <span>מחק פריט</span>
+            <strong>删除项目</strong>
+            <button aria-label="حذف العنصر" title="删除">x</button>
+            <i>123 — © …</i>
+          </template>
+          <script setup lang="ts">
+            const brand = 'Lockr';
+            const product = 'Visa';
+          </script>
+        `
+      },
+      (root) => {
+        const text = auditCopy(root).failures.join('\n');
+        expect(text).toContain('hardcoded static template text "حذف العنصر"');
+        expect(text).toContain('hardcoded static template text "מחק פריט"');
+        expect(text).toContain('hardcoded static template text "删除项目"');
+        expect(text).toContain('hardcoded aria-label attribute "حذف العنصر"');
+        expect(text).toContain('hardcoded title attribute "删除"');
+        expect(text).not.toContain('123');
+        expect(text).not.toContain('©');
+        expect(text).not.toContain('Lockr');
+        expect(text).not.toContain('Visa');
+      }
+    );
+  });
+
   it('catches hardcoded script copy and String(e) but allows technical and developer strings', () => {
     withFixture(
       {

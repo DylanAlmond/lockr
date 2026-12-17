@@ -1,5 +1,11 @@
 import enGB from './locales/en-GB.json';
-import { DEFAULT_LOCALE, PSEUDO_LOCALE_TAG } from './locales';
+import {
+  DEFAULT_LOCALE,
+  LOCALES,
+  PSEUDO_LOCALE_TAG,
+  getSelectableLocaleEntry,
+  type LocaleEntry
+} from './locales';
 
 export type MessageCatalogue = Record<string, string>;
 
@@ -42,7 +48,13 @@ function baseLanguageOf(tag: string): string {
   return tag.split('-')[0] ?? tag;
 }
 
-function loaderFor(tag: string): CatalogueLoader | undefined {
+function loaderFor(
+  tag: string,
+  entries: readonly LocaleEntry[] = LOCALES
+): CatalogueLoader | undefined {
+  // Validate at the loader boundary too: a draft or unknown registry entry is
+  // never loaded, even if a catalogue JSON file exists on disk.
+  if (!getSelectableLocaleEntry(tag, entries)) return undefined;
   if (tag === PSEUDO_LOCALE_TAG) {
     return (
       devPseudoModules[`./locales/${tag}.json`] ??
@@ -52,13 +64,16 @@ function loaderFor(tag: string): CatalogueLoader | undefined {
   return catalogueModules[`./locales/${tag}.json`];
 }
 
-async function loadRawCatalogue(tag: string): Promise<MessageCatalogue> {
+async function loadRawCatalogue(
+  tag: string,
+  entries: readonly LocaleEntry[] = LOCALES
+): Promise<MessageCatalogue> {
   if (tag === DEFAULT_LOCALE) return enGB as MessageCatalogue;
 
   const cached = rawCache.get(tag);
   if (cached) return cached;
 
-  const loader = loaderFor(tag);
+  const loader = loaderFor(tag, entries);
   if (!loader) {
     // A missing optional catalogue falls back to English rather than failing.
     rawCache.set(tag, {});
@@ -82,14 +97,23 @@ async function loadRawCatalogue(tag: string): Promise<MessageCatalogue> {
  * other catalogues are lazy dynamic imports cached per tag. Missing catalogues
  * resolve to English so a missing file never breaks startup or switching.
  */
-export async function loadLocaleCatalogue(tag: string): Promise<MessageCatalogue> {
+export async function loadLocaleCatalogue(
+  tag: string,
+  entries: readonly LocaleEntry[] = LOCALES
+): Promise<MessageCatalogue> {
+  // Draft and unknown tags resolve to English and are never cached under the
+  // rejected tag, so a later promotion/registry change still loads normally.
+  if (!getSelectableLocaleEntry(tag, entries)) {
+    return enGB as MessageCatalogue;
+  }
+
   const cached = mergedCache.get(tag);
   if (cached) return cached;
 
   const base = baseLanguageOf(tag);
   const [baseMessages, exactMessages] = await Promise.all([
-    base !== tag ? loadRawCatalogue(base) : Promise.resolve<MessageCatalogue>({}),
-    loadRawCatalogue(tag)
+    base !== tag ? loadRawCatalogue(base, entries) : Promise.resolve<MessageCatalogue>({}),
+    loadRawCatalogue(tag, entries)
   ]);
 
   const merged = mergeCatalogues(

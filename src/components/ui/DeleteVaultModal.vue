@@ -50,7 +50,7 @@ async function handleDelete() {
   <form @submit.prevent="handleDelete" :aria-busy="isLoading">
     <article class="container">
       <header>
-        <h2 dir="auto">{{ t(modalMessages.deleteVaultTitle, { name: isolate(vault.name) }) }}</h2>
+        <h2 dir="auto">{{ t(modalMessages.deleteTitle, { name: isolate(vault.name) }) }}</h2>
       </header>
 
       <main>

@@ -8,7 +8,7 @@ import useAppStore from '../../stores/appStore.ts';
 import { VAULT_COLORS } from '../../util/constants.ts';
 import { MAX_VAULT_NAME_LENGTH } from '../../util/limits.ts';
 import { useRouter } from 'vue-router';
-import { commonMessages, fieldMessages, modalMessages, t } from '../../i18n';
+import { commonMessages, fieldMessages, navMessages, t } from '../../i18n';
 
 const props = defineProps<{
   vault?: Vault | null;
@@ -76,7 +76,7 @@ async function handleConfirm() {
   <form @submit.prevent="handleConfirm" :aria-busy="isLoading">
     <article class="container">
       <header>
-        <h2>{{ isEditMode ? t(modalMessages.vaultEditTitle) : t(modalMessages.vaultNewTitle) }}</h2>
+        <h2>{{ isEditMode ? t(navMessages.editVault) : t(navMessages.newVault) }}</h2>
       </header>
 
       <main>

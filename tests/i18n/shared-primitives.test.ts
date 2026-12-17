@@ -96,7 +96,7 @@ describe('shared descriptor modules', () => {
     expect(actionMessages.toggleFieldVisibility.id).toBe('action.toggleFieldVisibility');
 
     expect(modalMessages.deleteTitle.id).toBe('modal.delete.title');
-    expect(modalMessages.deleteVaultTitle.id).toBe('modal.deleteVault.title');
+    expect(actionMessages.deleteKind.id).toBe('action.deleteKind');
     expect(modalMessages.confirmPrompt.id).toBe('modal.confirmPrompt');
     expect(aboutMessages.version.id).toBe('about.version');
     expect(aboutMessages.description.id).toBe('about.description');
@@ -136,6 +136,8 @@ describe('shared descriptor modules', () => {
 
     expect(actionMessages.copyField.description.startsWith('CRITICAL:')).toBe(true);
     expect(actionMessages.revealField.description.startsWith('CRITICAL:')).toBe(true);
+    expect(actionMessages.deleteKind.description.startsWith('CRITICAL:')).toBe(true);
+    expect(modalMessages.deleteTitle.description.startsWith('CRITICAL:')).toBe(true);
   });
 
   it('consolidates Cancel, Save, No Value, kind names and field labels', () => {
@@ -144,7 +146,22 @@ describe('shared descriptor modules', () => {
     ) as Record<string, string>;
     const values = Object.values(messages);
 
-    for (const consolidated of ['Cancel', 'Save', 'No Value']) {
+    for (const consolidated of [
+      'Cancel',
+      'Save',
+      'No Value',
+      'Close',
+      'New Item',
+      'New Vault',
+      'Edit Vault',
+      'No account found.',
+      'No card found.',
+      'No identity found.',
+      'No note found.',
+      'Last edited {date}',
+      'Delete "{name}"',
+      'Delete {kind}'
+    ]) {
       expect(values.filter((value) => value === consolidated)).toHaveLength(1);
     }
     for (const kindName of ['Account', 'Card', 'Note', 'Identity']) {

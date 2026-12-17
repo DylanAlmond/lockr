@@ -12,7 +12,6 @@ export const itemsMessages = defineMessages<{
   iconAlt: Record<never, never>;
   cardEndingIn: { readonly last4: string };
   selectItemPrompt: Record<never, never>;
-  lastEdited: { readonly date: string };
   kindMenuLabel: { readonly kind: string };
   kindIconAlt: { readonly kind: string };
   noEmail: Record<never, never>;
@@ -77,12 +76,6 @@ export const itemsMessages = defineMessages<{
     defaultMessage: 'Select an item to view details',
     description: 'Empty-state prompt in the detail panel when no item is selected'
   },
-  lastEdited: {
-    id: 'items.detail.lastEdited',
-    defaultMessage: 'Last edited {date}',
-    description:
-      'Item detail footer showing when the item was last edited; date is locale-formatted'
-  },
   kindMenuLabel: {
     id: 'items.detail.kindMenuLabel',
     defaultMessage: '{kind} Menu',
@@ -103,21 +96,25 @@ export const itemsMessages = defineMessages<{
   accountNotFound: {
     id: 'items.empty.accountNotFound',
     defaultMessage: 'No account found.',
-    description: 'Empty state shown when the selected account item cannot be loaded'
+    description:
+      'Empty state shown when the selected account item cannot be loaded in a details or edit view'
   },
   cardNotFound: {
     id: 'items.empty.cardNotFound',
     defaultMessage: 'No card found.',
-    description: 'Empty state shown when the selected card item cannot be loaded'
+    description:
+      'Empty state shown when the selected card item cannot be loaded in a details or edit view'
   },
   identityNotFound: {
     id: 'items.empty.identityNotFound',
     defaultMessage: 'No identity found.',
-    description: 'Empty state shown when the selected identity item cannot be loaded'
+    description:
+      'Empty state shown when the selected identity item cannot be loaded in a details or edit view'
   },
   noteNotFound: {
     id: 'items.empty.noteNotFound',
     defaultMessage: 'No note found.',
-    description: 'Empty state shown when the selected note item cannot be loaded'
+    description:
+      'Empty state shown when the selected note item cannot be loaded in a details or edit view'
   }
 });
