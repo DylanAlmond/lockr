@@ -1,6 +1,6 @@
 # ADR-0006: ICU4X folding for search
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 - **Deciders:** DylanAlmond
 

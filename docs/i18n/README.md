@@ -6,6 +6,7 @@ review contract for the catalogues in `src/i18n/locales/`.
 
 - Terminology and approved/forbidden terms: [translation-glossary.md](translation-glossary.md)
 - Architecture and implementation plan: [plan.md](plan.md) and [ADR-0004](../adr/0004-formatjs-icu-message-runtime.md)
+- Visual and oldest-platform release QA: [qa-checklist.md](qa-checklist.md)
 - Propose a new locale with the [locale issue form](../../.github/ISSUE_TEMPLATE/i18n-locale.yml)
 
 ## Where translations live
@@ -218,11 +219,23 @@ yarn i18n:new <tag> --dir ltr|rtl   # scaffold a draft locale
 yarn i18n:extract                   # regenerate en-GB.json from descriptors
 yarn i18n:check                     # extract drift, formatjs verify, full catalogue checks
 yarn i18n:verify                    # formatjs verify alias for existing catalogues
+yarn i18n:copy                      # hardcoded-copy and String(e) source audit
 yarn i18n:pseudo                    # generate dev-only en-XA.json smoke test
-yarn lint
+yarn rtl:check                      # physical-property and :dir() guard
+yarn lint                           # ESLint; formatjs rules are errors
 yarn test
 yarn build
+yarn test:compliance                # static compliance checks (requires a prior build)
+cargo test --manifest-path src-tauri/Cargo.toml
 ```
+
+`yarn i18n:copy` scans every `src/**/*.{ts,vue}` file for static template text, text-bearing
+attributes (`aria-label`, `placeholder`, `title`, `alt`, `label`, `hint` and descriptive ARIA
+text), prose-like script/template literals and `String(e)` stringification. The only exempt
+sources are `src/seed.ts` (demo fixture content), `src/support-gate.ts` (the static English Linux
+unsupported screen required by #160), descriptor modules (`src/i18n/messages/**`,
+`src/i18n/errors.ts`) and generated catalogues. It is also enforced as the
+`static:source-i18n-copy` compliance check and by `tests/i18n/final-qa.test.ts`.
 
 `yarn i18n:check` validates:
 
@@ -235,11 +248,23 @@ yarn build
   fail on any missing key; missing non-critical keys for `beta`/`draft` are reported as notes;
 - `ERROR_MESSAGES` covers every `ErrorCode` with an `error.<code>` descriptor and `en-GB` entry.
 
+## Release QA
+
+Final QA hardening is tracked in [qa-checklist.md](qa-checklist.md). Automated guards cover
+extraction drift, registry/catalogue agreement, critical keys, error coverage, placeholder/tag/
+plural parity, hardcoded copy and `String(e)`, physical-direction declarations, `:dir()` and icon
+mirroring, plus the jsdom renderer suite and Rust search budget tests. The Arabic (`ar`) RTL and
+`en-XA` pseudo-locale visual checklist and the oldest-platform manual pass on macOS 14,
+Windows 10 22H2 and Ubuntu 22.04 remain human release sign-off steps with screenshots; the
+checklist records the automated evidence and leaves those fields open until a real-platform pass
+is recorded.
+
 ## Review checklist
 
 - [ ] One locale per PR; only the locale catalogue (and, when promoting/correcting, registry review
       fields) changed; English/descriptor changes are separate.
-- [ ] `yarn i18n:check`, `yarn lint`, `yarn test`, `yarn build` and `yarn i18n:pseudo` pass.
+- [ ] `yarn i18n:check`, `yarn i18n:copy`, `yarn rtl:check`, `yarn lint`, `yarn test`,
+      `yarn test:compliance` (after `yarn build`) and `yarn i18n:pseudo` pass.
 - [ ] Every commit has a `Signed-off-by:` trailer.
 - [ ] Status and review fields match the table above; draft locales stay out of the switcher.
 - [ ] All critical keys are present; for promotion to `reviewed`, every critical key was human

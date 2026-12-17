@@ -85,6 +85,7 @@ the first failure, printing the row id and the observed value.
 | `static:source-url-secrets` | No `password`/`secret`/`card_number` token in `src/router`, `useSearch.ts`, `useRouterHistory.ts` |
 | `static:source-zeroization` | Zero `.fill(0)`, `zeroize(`, or overwrite-then-drop patterns in `src/` |
 | `static:source-logs` | Every `console.*` call site is in the allowlist (dev fixture, error labels); none interpolates a value from a variable named `password`/`secret`/`value` |
+| `static:source-i18n-copy` | Every `src/**/*.{ts,vue}` file passes `scripts/i18n-copy-audit.mjs`: no hardcoded static template text or text-bearing attributes, no prose-like script/template literals outside the documented exempt files (`src/seed.ts`, `src/support-gate.ts`, descriptor modules), and no `String(e)` stringification |
 | `static:source-password-inputs` | `LoginView` and `RegisterView` pass `type="password"` |
 | `static:about-version-source` | `src/components/ui/AboutAppModal.vue` imports `getVersion` from `@tauri-apps/api/app`, calls it, and contains no hardcoded `Version Beta <x.y.z>` literal; the native E2E spec compares the displayed text with `tauri.conf.json` |
 | `static:source-upload-accept` | `ACCEPTED_IMAGE_TYPES` is PNG/JPEG/WebP, `MAX_UPLOAD_BYTES` is 5 MiB, `input.accept` derives from the list, and **both** upload pipelines call `assertUploadAllowed` before `readAsDataURL` |

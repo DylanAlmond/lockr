@@ -14,6 +14,7 @@
     "i18n:check": "yarn i18n:extract && git diff --exit-code src/i18n/locales/en-GB.json && yarn i18n:verify && node scripts/i18n-check.mjs",
     "i18n:pseudo": "node scripts/i18n-pseudo.mjs",
     "i18n:new": "node scripts/i18n-new.mjs",
+    "i18n:copy": "node scripts/i18n-copy-audit.mjs",
     "rtl:check": "node scripts/rtl-check.mjs",
     "test": "node scripts/i18n-pseudo.mjs && vitest run",
     "test:compliance": "node scripts/compliance/run.mjs",

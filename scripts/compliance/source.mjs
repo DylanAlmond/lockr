@@ -1,4 +1,5 @@
-import { walk, readText, matchesInSources, assert, assertNoHits, isCommentLine, linesOf, makeCheck } from './lib.mjs';
+import { root, walk, readText, matchesInSources, assert, assertNoHits, isCommentLine, linesOf, makeCheck } from './lib.mjs';
+import { auditCopy } from '../i18n-copy-audit.mjs';
 
 const sources = walk('src');
 
@@ -196,6 +197,19 @@ export const checks = [
       assert(
         !/Version Beta\s+\d+\.\d+\.\d+/.test(text),
         `${path} hardcodes a version literal; the version must come from getVersion()`
+      );
+    }
+  }),
+
+  makeCheck({
+    id: 'static:source-i18n-copy',
+    owner: '#173',
+    run() {
+      const { failures } = auditCopy(root);
+      assert(
+        failures.length === 0,
+        `hardcoded user-facing copy or String(error) stringification in src/:\n` +
+          failures.slice(0, 20).map((failure) => `  ${failure}`).join('\n')
       );
     }
   }),

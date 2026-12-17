@@ -71,7 +71,7 @@ and the manual oldest-platform release checklist.
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) (v16+)
+- [Node.js](https://nodejs.org/) 20.19+, 22.13+ or 24+ (CI pins Node 24; Yarn 4 via Corepack)
 - [Rust](https://www.rust-lang.org/tools/install) (Latest stable)
 - [Tauri CLI](https://tauri.app/v1/guides/getting-started/prerequisites)
 
@@ -101,6 +101,10 @@ _The compiled installer/binary will be located in `src-tauri/target/release/bund
 ## Testing
 
 ```bash
+yarn lint                     # ESLint, including i18n rules enforced at error
+yarn i18n:check               # extraction drift + catalogue/registry/critical-key checks
+yarn i18n:copy                # hardcoded copy and String(e) audit
+yarn rtl:check                # physical-property guard for RTL
 yarn test                     # vitest + @vue/test-utils + jsdom
 yarn build                    # required before the bundle checks
 yarn test:compliance          # static compliance checks
@@ -108,13 +112,16 @@ yarn test:e2e:typecheck       # type-check the native harness and specs
 yarn test:e2e                 # native WebdriverIO suite; builds the debug app
 yarn test:e2e:release-posture # build the release profile and scan it for the debug-only driver
 cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml --release test_search_stays_within_performance_budget
 ```
 
 The native suite drives the real debug application through WebdriverIO and Tauri's embedded
 WebDriver provider. CI runs it on Windows (WebView2), macOS (WKWebView) and Linux (WebKitGTK).
 See [docs/native-e2e.md](docs/native-e2e.md) for prerequisites, coverage and limitations, and
 [docs/platform-support.md](docs/platform-support.md) for supported targets and what remains
-manual. Playwright is not used; see [ADR-0003](docs/adr/0003-native-e2e-harness.md).
+manual. Playwright is not used; see [ADR-0003](docs/adr/0003-native-e2e-harness.md). Release QA
+for Arabic RTL, the `en-XA` pseudo-locale and the oldest supported platforms is tracked in
+[docs/i18n/qa-checklist.md](docs/i18n/qa-checklist.md).
 
 ## Project Structure
 
@@ -146,8 +153,11 @@ manual. Playwright is not used; see [ADR-0003](docs/adr/0003-native-e2e-harness.
 The interface ships in British English (`en-GB`) with German (`de`), Spanish (`es`) and Arabic
 (`ar`, right-to-left) available as Beta languages on the auth screen and in Settings. Beta
 catalogues are complete for launch but await human review; see the
-[translation guide](docs/i18n/README.md) and
-[translation glossary](docs/i18n/translation-glossary.md).
+[translation guide](docs/i18n/README.md), the
+[translation glossary](docs/i18n/translation-glossary.md) and the
+[release QA checklist](docs/i18n/qa-checklist.md). The Arabic RTL and pseudo-locale visual
+checklist and the oldest-platform manual pass are release sign-off steps; automated checks cover
+copy, catalogues, errors, direction, search and the support floor.
 
 ## Contributing
 
