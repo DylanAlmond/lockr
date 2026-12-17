@@ -51,6 +51,7 @@
     "@wdio/mocha-framework": "9.31.9",
     "@wdio/spec-reporter": "9.31.2",
     "@wdio/tauri-service": "1.5.1",
+    "@wdio/visual-service": "9.3.0",
     "browserslist": "^4.29.6",
     "eslint": "^10.16.0",
     "eslint-plugin-formatjs": "^8.5.0",

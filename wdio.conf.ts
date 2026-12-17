@@ -26,6 +26,29 @@ const dataDir = process.env.LOCKR_E2E_DATA_DIR ?? path.join(dataRoot, 'appdata')
 const embeddedPort = process.env.LOCKR_E2E_PORT ? Number(process.env.LOCKR_E2E_PORT) : 4445;
 const artifacts = path.join(root, 'e2e', '.artifacts');
 
+/**
+ * Native WebView2, WKWebView and WebKitGTK rasterise text and CSS differently
+ * (fonts, subpixel AA, scrollbars), so every OS keeps its own committed
+ * baseline directory. `formatImageName` appends the runtime DPR so a display
+ * scaling change cannot silently compare against a differently sized image.
+ */
+function baselineOs(): 'windows' | 'macos' | 'linux' {
+  if (process.platform === 'win32') return 'windows';
+  if (process.platform === 'darwin') return 'macos';
+  return 'linux';
+}
+
+const updateVisualBaseline =
+  process.argv.includes('--update-visual-baseline') ||
+  process.env.LOCKR_VISUAL_UPDATE === '1';
+// @wdio/image-comparison-core detects update mode from process.argv; mirror
+// our injected env flag there so existing baselines are replaced too.
+if (updateVisualBaseline && !process.argv.includes('--update-visual-baseline')) {
+  process.argv.push('--update-visual-baseline');
+}
+const visualBaselineFolder = path.join(root, 'e2e', 'visual', 'baselines', baselineOs());
+const visualScreenshotFolder = path.join(artifacts, 'visual');
+
 if (!Number.isInteger(embeddedPort) || embeddedPort <= 0 || embeddedPort > 65_535) {
   throw new Error(`LOCKR_E2E_PORT is not a usable port: ${process.env.LOCKR_E2E_PORT}`);
 }
@@ -77,6 +100,25 @@ export const config: WebdriverIO.Config = {
         backendLogLevel: 'debug'
         // captureFrontendLogs needs @wdio/tauri-plugin, which ADR-0003 rules
         // out (it requires withGlobalTauri). Do not enable it.
+      }
+    ],
+    [
+      '@wdio/visual-service',
+      {
+        // Committed per-OS baselines; missing baselines fail unless a
+        // deliberate update run is requested with `--update-visual-baseline`.
+        baselineFolder: visualBaselineFolder,
+        screenshotPath: visualScreenshotFolder,
+        formatImageName: '{tag}-dpr-{dpr}',
+        savePerInstance: false,
+        autoSaveBaseline: updateVisualBaseline,
+        clearRuntimeFolder: false,
+        alwaysSaveActualImage: true,
+        disableBlinkingCursor: true,
+        disableCSSAnimation: true,
+        waitForFontsLoaded: true,
+        hideScrollBars: true,
+        ignoreRegionPadding: 1
       }
     ]
   ],

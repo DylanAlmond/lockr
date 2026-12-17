@@ -135,12 +135,23 @@ impl VaultManager {
         Ok(&mut uv.vault)
     }
 
-    /// Returns a list of all currently unlocked vaults
+    /// Returns a list of all currently unlocked vaults in a stable name order.
+    /// `unlocked_vaults` is a HashMap, so returning its values directly would
+    /// reorder the sidebar and vault pickers between runs.
     pub fn get_unlocked_vaults(&self) -> Vec<SafeVault> {
-        self.unlocked_vaults
+        let mut vaults: Vec<SafeVault> = self
+            .unlocked_vaults
             .values()
             .map(|uv| uv.vault.into_safe())
-            .collect()
+            .collect();
+        vaults.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.id.to_string().cmp(&b.id.to_string()))
+        });
+        vaults
     }
 
     /// The vault currently holding `item_id`, if it is in RAM. The command
@@ -1079,6 +1090,24 @@ mod tests {
         let vaults_dir = temp_dir.join("vaults");
         std::fs::create_dir_all(&vaults_dir).unwrap();
         std::fs::write(vaults_dir.join(format!("{}.vault", vault_id)), encrypted).unwrap();
+    }
+
+    #[test]
+    fn test_get_unlocked_vaults_is_sorted_by_name() {
+        let temp_dir = setup();
+        let mut manager = VaultManager::new(temp_dir).unwrap();
+        for name in ["Zulu", "alpha", "Mike"] {
+            manager
+                .create_vault(name.to_string(), "#6240BF".to_string(), MASTER_PW, &KEY)
+                .unwrap();
+        }
+
+        let names: Vec<String> = manager
+            .get_unlocked_vaults()
+            .into_iter()
+            .map(|vault| vault.name)
+            .collect();
+        assert_eq!(names, ["alpha", "Mike", "Zulu"]);
     }
 
     #[test]

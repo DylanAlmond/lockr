@@ -5,6 +5,7 @@
   and the automated evidence recorded for the i18n implementation.
 - **Related:** [implementation plan](plan.md), [translation guide](README.md),
   [translation glossary](translation-glossary.md),
+  [native E2E and visual regression](../native-e2e.md#visual-regression),
   [platform support](../platform-support.md), [ADRs 0004-0009](../adr/).
 
 ## Status summary
@@ -12,8 +13,9 @@
 | Area | Status | Notes |
 | --- | --- | --- |
 | Automated guards, catalogues, build, tests, search budget | **Verified 2026-12-17** | Exact commands and results in section 1 |
+| Automated native visual regression (`en-GB`, `ar`, long strings) | **Verified 2026-12-17** | Native WebdriverIO visual matrix at 1440x980 and 940x600; 86 committed baselines per OS under `e2e/visual/baselines/`. Strict comparison passed in the `e2e` CI workflow on macOS, Ubuntu and Windows at commit `ea1f808`, and locally on Windows; a deliberately broken RTL direction rule produced 12 `ar` narrow diffs and failed the suite. See [native E2E](../native-e2e.md#visual-regression). This is webview capture regression, not the manual OS-window checklist below |
 | Arabic (`ar`) RTL visual checklist and screenshots | **Deferred (not claimed)** | Structure covered by jsdom invariants and `yarn rtl:check`; screenshots have not been captured. Ticket #173 closed by dev acceptance with Windows as current focus; macOS/Linux manual checks are non-blocking |
-| `en-XA` pseudo-locale visual checklist and screenshots | **Deferred (not claimed)** | Pseudo-locale generation and expansion are verified automatically; visual expansion pass has not been run |
+| `en-XA` pseudo-locale visual checklist and screenshots | **Deferred (not claimed)** | Pseudo-locale generation and expansion are verified automatically; visual expansion pass has not been run. `en-XA` is dev-only and not in the production-build native visual matrix |
 | Oldest platforms: macOS 14, Windows 10 22H2, Ubuntu 22.04 | **Deferred (not claimed)** | No macOS or Ubuntu host and no native visual capture in the QA environment; nothing is claimed as passed. Manual platform passes are deferred/non-blocking for this effort |
 | Beta-to-reviewed translation review | **Not required for beta launch** | `de`, `es`, `ar` remain `beta`; human review remains the promotion path per [README.md](README.md) |
 | Branch status | **PR #174 ready for review; CI green** | All implementation slices #159-#173 are merged into `i18n/implementation`; nothing is claimed as merged to `main` until integration PR #174 lands |
@@ -43,7 +45,8 @@ and native E2E alignment.
 | `yarn rtl:check` | **pass** (exit 0) | `rtl-check: ok (41 file(s), 2186 declaration(s), 17 approved physical-only case(s))`. No `:dir()`, no physical direction declarations outside the allowlist. Icon mirroring test (`tests/i18n/icon-mirroring.test.ts`) confirms `.dir-icon` only on the five allowlisted icons and no `scaleX` mirroring. |
 | `yarn build` | **pass** (exit 0) | `vue-tsc --noEmit` and Vite production build succeeded. |
 | `yarn test` | **pass** | 42 test files, 295 tests passed (vitest + `@vue/test-utils` + jsdom). |
-| `yarn test:e2e` (CI + local) | **pass** | GitHub Actions native E2E workflow green on macOS, Ubuntu and Windows for the six specs after aligning selectors/text with localized labels and bidi isolates; the four previously failing specs were re-run locally on Windows and passed (17 tests total). |
+| `yarn test:e2e` (CI + local) | **pass** | GitHub Actions native E2E workflow green on macOS, Ubuntu and Windows for the six journey specs after aligning selectors/text with localized labels and bidi isolates; the four previously failing specs were re-run locally on Windows and passed (17 tests total). The seventh spec (`visual-regression.spec.ts`) is covered by the row below. |
+| `yarn test:e2e --spec e2e/specs/visual-regression.spec.ts` (CI + local) | **pass** | Strict comparison against the committed per-OS baselines passed on macOS, Ubuntu and Windows in GitHub Actions run `50123657433` at commit `ea1f808` (7 native specs total), and locally on Windows. Baselines were captured on each hosted OS and committed under `e2e/visual/baselines/{windows,macos,linux}` (86 snapshots per OS: `en-GB` + `ar` × 2 viewports). A deliberately broken `[dir="rtl"]` open slide-over transform produced 12 `ar` narrow diffs and failed the spec; the mutation was reverted. Runtime shell/slide-over geometry assertions also enforce the direction rules independently of the pixel baselines. |
 | `yarn test:compliance` | **pass** (exit 0) | 40 active static checks passed after `yarn build`, including `static:source-i18n-copy` and the support-floor checks. |
 | `yarn test:e2e:typecheck` | **pass** (exit 0) | Native harness and specs type-checked. |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | **pass** | 182 tests passed (153 library tests + 29 integration compliance tests), 0 failed. Includes every error mapping/serialisation test, all search fold vectors, tag/multi-vault/filter/no-secrets tests and the debug-scaled performance smoke. |
@@ -77,6 +80,12 @@ CI coverage in `.github/workflows/compliance.yml`: `yarn lint` (i18n rules at `e
   (fold vectors, tags, filters, secrets excluded, multi-vault, performance budget).
 - **Support floor:** `tests/compliance/support-floor*.test.ts`, `static:support-floor-*`,
   and the built-CSS checks run by `yarn test:compliance` after `yarn build`.
+- **Native visual regression:** `yarn test:e2e --spec e2e/specs/visual-regression.spec.ts` drives
+  the real debug binary in the `e2e` workflow on Windows, macOS and Linux. It captures `en-GB` and
+  `ar` at 1440x980 and 940x600 across auth, shell, details, forms, settings, About, modals,
+  slide-over/panel states and long-string fixtures, comparing per-OS committed baselines under
+  `e2e/visual/baselines/`. `en-XA` stays dev-only and out of this native production-bundle matrix;
+  the manual checklists in sections 2-5 remain separate release sign-off steps.
 
 ## 2. Manual Arabic (`ar`) RTL visual checklist
 
@@ -152,7 +161,9 @@ ticked surface; record them in section 5. Do not tick an item without a real run
 ## 3. Manual `en-XA` pseudo-locale visual checklist
 
 `en-XA.json` is generated by `yarn i18n:pseudo` / `yarn dev` and is dev-only; it is not selectable
-in production builds. Select `en-XA` on the auth screen or in Settings.
+in production builds. Select `en-XA` on the auth screen or in Settings. The automated native
+visual matrix covers `en-GB` and `ar` only, using explicit long-string fixtures for expansion
+coverage; this dev-only pseudo-locale pass remains manual.
 
 - [ ] Every visible string shows pseudo-expanded text (for example `[!! ... !!]` or expanded
       forms); no raw message IDs and no untranslated English UI copy remain.
@@ -221,8 +232,9 @@ For **each** platform, tick only after performing the step on that platform and 
 
 Screenshots are release QA artefacts and are not committed to this repository unless the release
 owner chooses to attach them to the release record. Capture the composited OS window (including
-window chrome) for each required surface/locale/platform; webview-only E2E captures are not a
-substitute for the visual checklist.
+window chrome) for each required surface/locale/platform; the automated webview-only visual
+baselines in `e2e/visual/baselines/` are per-OS regression references, not a substitute for the
+manual OS-window visual checklist and screenshot register below.
 
 | Platform | Locale | Surface(s) | Screenshot path / attachment | Captured by | Date | Result |
 | --- | --- | --- | --- | --- | --- | --- |

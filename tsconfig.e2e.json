@@ -9,7 +9,8 @@
       "@wdio/globals/types",
       "@wdio/types",
       "@wdio/mocha-framework",
-      "@wdio/tauri-service"
+      "@wdio/tauri-service",
+      "@wdio/visual-service"
     ],
     "strict": true,
     "noEmit": true,

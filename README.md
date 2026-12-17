@@ -110,6 +110,10 @@ yarn build                    # required before the bundle checks
 yarn test:compliance          # static compliance checks
 yarn test:e2e:typecheck       # type-check the native harness and specs
 yarn test:e2e                 # native WebdriverIO suite; builds the debug app
+yarn test:e2e --spec e2e/specs/visual-regression.spec.ts
+                              # per-OS RTL/long-string visual matrix (#136)
+yarn test:e2e --update-visual-baseline
+                              # refresh the current OS's committed baselines
 yarn test:e2e:release-posture # build the release profile and scan it for the debug-only driver
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml --release test_search_stays_within_performance_budget

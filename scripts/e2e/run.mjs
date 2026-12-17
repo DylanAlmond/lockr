@@ -13,6 +13,7 @@
  *   yarn test:e2e                          build once, then run every spec
  *   yarn test:e2e --no-build               reuse the existing debug binary
  *   yarn test:e2e --spec e2e/specs/x.ts    run one spec (still per-process)
+ *   yarn test:e2e --update-visual-baseline replace this OS's visual baselines
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -39,7 +40,7 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const options = { specs: [], build: true };
+  const options = { specs: [], build: true, updateVisualBaseline: false };
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -48,6 +49,8 @@ function parseArgs(argv) {
       options.build = false;
     } else if (arg === '--build') {
       options.build = true;
+    } else if (arg === '--update-visual-baseline') {
+      options.updateVisualBaseline = true;
     } else if (arg === '--spec') {
       const value = argv[index + 1];
       if (!value) fail('--spec needs a path');
@@ -140,6 +143,16 @@ async function main() {
 
   if (!existsSync(wdioCli)) fail(`WebdriverIO CLI missing at ${wdioCli}; run yarn install`);
 
+  // Fresh visual diff/actual artefacts for this run; committed baselines live
+  // under e2e/visual/baselines and are never removed here.
+  rmSync(path.join(root, 'e2e', '.artifacts', 'visual'), {
+    recursive: true,
+    force: true
+  });
+
+  const updateVisualBaseline =
+    options.updateVisualBaseline || process.env.LOCKR_VISUAL_UPDATE === '1';
+
   let failures = 0;
 
   for (const spec of specs) {
@@ -159,7 +172,8 @@ async function main() {
       ...process.env,
       LOCKR_E2E_DATA_ROOT: runRoot,
       LOCKR_E2E_DATA_DIR: dataDir,
-      LOCKR_E2E_PORT: String(port)
+      LOCKR_E2E_PORT: String(port),
+      ...(updateVisualBaseline ? { LOCKR_VISUAL_UPDATE: '1' } : {})
     };
 
     console.log(`\n[e2e] ${relative}`);
