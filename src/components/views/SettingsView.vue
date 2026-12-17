@@ -201,12 +201,13 @@ watch(
   font-family: var(--font-geo);
   font-size: 1.25rem;
   font-weight: 500;
-  margin: auto 0;
-  margin-left: auto;
+  margin-block: auto;
+  margin-inline-start: auto;
+  margin-inline-end: 0;
 }
 
 .back-button {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .settings-page {
@@ -220,7 +221,8 @@ watch(
   flex-direction: column;
   gap: 3rem;
   max-width: 32rem;
-  margin: 0 auto;
+  margin-block: 0;
+  margin-inline: auto;
   padding: 2.5rem 1.5rem;
 }
 

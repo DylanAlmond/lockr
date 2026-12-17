@@ -44,6 +44,9 @@ jobs:
       - name: Check i18n catalogues
         run: yarn i18n:check
 
+      - name: Check RTL physical properties
+        run: yarn rtl:check
+
       - name: Build frontend
         run: yarn build
 

@@ -205,7 +205,7 @@ main {
   gap: 1rem;
   padding: 0.875rem 1.25rem;
   font: inherit;
-  text-align: left;
+  text-align: start;
   color: inherit;
   background: transparent;
   border: 1px solid var(--color-border);

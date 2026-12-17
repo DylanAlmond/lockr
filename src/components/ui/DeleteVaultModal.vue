@@ -116,7 +116,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  text-align: left;
+  text-align: start;
   font-size: 0.875rem;
 }
 

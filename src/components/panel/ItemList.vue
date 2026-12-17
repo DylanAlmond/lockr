@@ -277,8 +277,7 @@ watch(
   flex-direction: column;
   box-sizing: border-box;
   padding-top: 1rem;
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+  padding-inline: 0.5rem;
 
   height: 100%;
 }
@@ -286,7 +285,7 @@ watch(
 .filter-wrapper {
   display: flex;
   justify-content: space-between;
-  padding-right: 0.5rem;
+  padding-inline-end: 0.5rem;
 }
 
 .results-wrapper {
@@ -334,7 +333,7 @@ watch(
     font-family: var(--font-geo);
     color: var(--color-text-tertiary);
     font-weight: 400;
-    padding-left: 0.5rem;
+    padding-inline-start: 0.5rem;
   }
 }
 
@@ -416,7 +415,7 @@ watch(
 
   > svg {
     position: absolute;
-    right: -0.6rem;
+    inset-inline-end: -0.6rem;
     bottom: -0.2rem;
   }
 }

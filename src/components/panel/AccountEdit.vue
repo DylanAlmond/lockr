@@ -372,7 +372,7 @@ main {
 }
 
 .password-strength {
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-green);
@@ -403,7 +403,7 @@ main {
   align-items: center;
   gap: 0.75rem;
   padding: 1.5rem;
-  padding-right: 0rem;
+  padding-inline-end: 0rem;
 
   @supports (text-box-trim: trim-both) {
     text-box-trim: trim-both;

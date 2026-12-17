@@ -253,7 +253,7 @@ footer {
 }
 
 .password-strength {
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-green);

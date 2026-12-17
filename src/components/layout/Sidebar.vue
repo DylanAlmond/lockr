@@ -237,7 +237,7 @@ onMounted(refreshVaults);
 
   background: var(--color-bg-nav);
 
-  border-right: 1px solid var(--color-border);
+  border-inline-end: 1px solid var(--color-border);
 }
 
 .logo-container {
@@ -249,7 +249,7 @@ onMounted(refreshVaults);
   height: 4rem;
 
   padding: 0.75rem;
-  padding-right: 0.5rem;
+  padding-inline-end: 0.5rem;
 }
 
 /* macOS traffic lights are pinned to the physical top-left, over the sidebar
@@ -397,7 +397,7 @@ onMounted(refreshVaults);
 
 .vault-item :deep(.vault-menu) {
   flex-shrink: 0;
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
 }
 
 .vaults-container[open] .vaults-chevron {
@@ -412,8 +412,8 @@ onMounted(refreshVaults);
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 1rem;
-  padding-right: 0.5rem;
+  padding-block: 0.5rem;
+  padding-inline: 1rem 0.5rem;
   box-sizing: border-box;
   cursor: pointer;
 
@@ -426,7 +426,7 @@ onMounted(refreshVaults);
   }
 
   button {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   &:focus-visible {

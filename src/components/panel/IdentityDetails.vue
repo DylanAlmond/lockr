@@ -363,7 +363,7 @@ main {
 
   > svg {
     position: absolute;
-    right: -1rem;
+    inset-inline-end: -1rem;
     bottom: -0.5rem;
   }
 }
@@ -410,7 +410,7 @@ main {
   align-items: center;
   gap: 0.75rem;
   padding: 1.5rem;
-  padding-right: 0rem;
+  padding-inline-end: 0rem;
 
   @supports (text-box-trim: trim-both) {
     text-box-trim: trim-both;

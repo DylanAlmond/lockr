@@ -25,7 +25,10 @@ and is the hard CSS floor. CSS nesting is flattened at build time; every `100dvh
 `height: 100vh` fallback before it; `text-box-trim` stays inside
 `@supports (text-box-trim: trim-both)`; `corner-shape` stays inside
 `@supports (corner-shape: squircle)`; and `:dir()` is not used (RTL uses `[dir="rtl"]`). The build
-and static compliance checks verify these constraints.
+and static compliance checks verify these constraints. `yarn rtl:check` runs the physical-property
+guard in CI; new physical direction declarations fail unless they are an approved physical-only
+case in the `scripts/rtl-check.mjs` allowlist (platform chrome reservations, the decorative auth
+shield centring, and the login mask gradient reversed in the explicit RTL layer).
 
 ### Linux boot capability gate
 
@@ -80,7 +83,9 @@ release: macOS 14 Sonoma, Windows 10 22H2 and Ubuntu 22.04 with its WebKitGTK se
 4. **Dates:** confirm item timestamps, timestamps in detail views and month grouping render
    correctly.
 5. **Arabic RTL:** when the beta locale is available, switch to Arabic and check the sidebar,
-   detail panel, modals, mirrored icons and bidi values in RTL.
+   detail panel, slide-over panel, modals, mirrored icons and bidi values in RTL. Confirm Arabic
+   diacritics do not clip and line heights hold with the per-script system fallback fonts (no
+   bundled fonts), and confirm window controls stay on the physical platform edge.
 6. **Search:** search across vaults and tags; confirm results and empty states behave.
 7. **Long strings:** use long item names, notes and tags; check list rows, detail panels and modals
    do not clip or overflow.

@@ -265,7 +265,7 @@ function handleNativeInvalid() {
   text-overflow: ellipsis;
   white-space: nowrap;
 
-  text-align: left;
+  text-align: start;
 
   @supports (text-box-trim: trim-both) {
     text-box-trim: trim-both;

@@ -45,7 +45,7 @@ const router = useRouter();
 <style scoped>
 .back-button {
   --button-icon-color: var(--color-bg);
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .auth-language {

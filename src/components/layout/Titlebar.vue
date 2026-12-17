@@ -113,7 +113,8 @@ onUnmounted(() => {
   width: 100%;
   height: 4rem;
 
-  padding: 0.75rem 0.5rem 0.75rem 1rem;
+  padding-block: 0.75rem;
+  padding-inline: 1rem 0.5rem;
 
   border-bottom: 1px solid var(--color-border);
   overflow: hidden;

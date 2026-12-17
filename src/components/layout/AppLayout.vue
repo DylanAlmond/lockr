@@ -182,7 +182,7 @@ const createMenuItems = computed<DropdownItem[]>(() => [
   min-height: 0;
 
   background: var(--color-bg);
-  border-left: 1px solid var(--color-border);
+  border-inline-start: 1px solid var(--color-border);
 }
 
 .panel-content {
@@ -198,7 +198,7 @@ const createMenuItems = computed<DropdownItem[]>(() => [
 
   position: absolute;
   top: 50%;
-  left: 0;
+  inset-inline-start: 0;
 
   width: 28px;
   height: 48px;
@@ -211,8 +211,13 @@ const createMenuItems = computed<DropdownItem[]>(() => [
 
   background-color: var(--color-bg);
 
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+/* Physical-only layer: the horizontal transform sign has no logical form. */
+[dir='rtl'] .panel-toggle {
+  transform: translate(100%, -100%);
 }
 
 /*
@@ -239,7 +244,9 @@ const createMenuItems = computed<DropdownItem[]>(() => [
 
   .items-content > aside {
     position: absolute;
-    inset: 0 0 0 auto;
+    inset-block: 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
 
     width: fit-content;
     height: 100%;
@@ -247,7 +254,7 @@ const createMenuItems = computed<DropdownItem[]>(() => [
     z-index: 10;
 
     background: var(--color-bg);
-    border-left: 1px solid var(--color-border);
+    border-inline-start: 1px solid var(--color-border);
 
     box-shadow: -8px 0 24px rgb(0 0 0 / 0.12);
 
@@ -256,6 +263,16 @@ const createMenuItems = computed<DropdownItem[]>(() => [
   }
 
   .items-content > aside.is-open {
+    transform: translateX(0);
+  }
+
+  /* Physical-only layer: shadow direction and closed/open translateX sign. */
+  [dir='rtl'] .items-content > aside {
+    box-shadow: 8px 0 24px rgb(0 0 0 / 0.12);
+    transform: translateX(-100%);
+  }
+
+  [dir='rtl'] .items-content > aside.is-open {
     transform: translateX(0);
   }
 
