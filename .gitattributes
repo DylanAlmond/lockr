@@ -1,4 +1,5 @@
 # Mark the yarn lockfile as having been generated.
 yarn.lock linguist-generated
-# Visual regression baselines are binary PNG artifacts
+# Visual regression baselines are binary PNG artifacts and generated snapshots.
 *.png binary
+e2e/visual/baselines/** linguist-generated=true
