@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Eye, EyeOff, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { getIntl, locale } from '../../i18n';
+import { getIntl, locale, t } from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import { PASSWORDSTRENGTHS, VAULT_COLORS } from '../../util/constants.ts';
@@ -262,7 +262,7 @@ watch(
         >
           <template #actions>
             <span v-if="passwordEntropy?.guesses" class="password-strength">
-              {{ PASSWORDSTRENGTHS[passwordEntropy.score] }}
+              {{ t(PASSWORDSTRENGTHS[passwordEntropy.score]) }}
             </span>
 
             <!-- Only show the Eye toggle if a password actually exists -->

@@ -19,6 +19,7 @@ export const commonMessages = defineMessages<{
   unknownVault: Record<never, never>;
   copied: Record<never, never>;
   editing: Record<never, never>;
+  lastEdited: { readonly date: string };
   loading: Record<never, never>;
   saving: Record<never, never>;
   creating: Record<never, never>;
@@ -118,6 +119,12 @@ export const commonMessages = defineMessages<{
       id: 'common.state.editing',
       defaultMessage: 'Editing',
       description: 'Heading shown above an item edit form'
+    },
+    lastEdited: {
+      id: 'common.state.lastEdited',
+      defaultMessage: 'Last edited {date}',
+      description:
+        'Timestamp line on an item details or edit view; date is the locale-formatted last-updated date and time'
     },
     loading: {
       id: 'common.state.loading',

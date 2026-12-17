@@ -12,7 +12,7 @@ import {
 } from '../../util/limits.ts';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
 import { apiError, parseAppError, type ApiError } from '../../types/errors.ts';
-import { tError } from '../../i18n/index.ts';
+import { t, tError } from '../../i18n/index.ts';
 import { useErrorStore } from '../../stores/errorStore.ts';
 
 const { register, checkMasterPassword } = useUser();
@@ -130,7 +130,7 @@ async function handleRegister() {
         class="password-strength"
         :class="`password-strength--${passwordCheck.score}`"
       >
-        Strength: {{ PASSWORDSTRENGTHS[passwordCheck.score] }}
+        Strength: {{ t(PASSWORDSTRENGTHS[passwordCheck.score]) }}
       </p>
 
       <p
