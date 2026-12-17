@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { computed, useId } from 'vue';
 import { VAULT_COLORS } from '../../util/constants.ts';
+import { colorMessages, fieldMessages, t } from '../../i18n';
 
 interface ColorOption {
   hex: string;
@@ -16,7 +17,6 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   colors: () => VAULT_COLORS,
-  label: 'color',
   disabled: false
 });
 
@@ -24,15 +24,38 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
 }>();
 
+type ColorDescriptor = (typeof colorMessages)[keyof typeof colorMessages];
+
+const COLOR_LABELS: Record<string, ColorDescriptor> = {
+  '#6240BF': colorMessages.violet,
+  '#2563EB': colorMessages.blue,
+  '#059669': colorMessages.green,
+  '#D97706': colorMessages.amber,
+  '#DC2626': colorMessages.red,
+  '#DB2777': colorMessages.pink,
+  '#0891B2': colorMessages.cyan,
+  '#4B5563': colorMessages.slate
+};
+
 const labelId = useId();
+const resolvedLabel = computed(() => props.label ?? t(fieldMessages.color));
+const resolvedColors = computed(() =>
+  props.colors.map((color) => {
+    const descriptor = COLOR_LABELS[color.hex.toUpperCase()];
+    return {
+      ...color,
+      displayName: descriptor ? t(descriptor) : color.name
+    };
+  })
+);
 </script>
 
 <template>
   <div class="color-picker">
-    <h3 :id="labelId">{{ label }}</h3>
+    <h3 :id="labelId">{{ resolvedLabel }}</h3>
     <div class="color-swatches" role="radiogroup" :aria-labelledby="labelId">
       <button
-        v-for="color in props.colors"
+        v-for="color in resolvedColors"
         :key="color.hex"
         type="button"
         class="color-swatch"
@@ -41,7 +64,7 @@ const labelId = useId();
         :class="{ active: modelValue === color.hex }"
         :style="{ backgroundColor: color.hex, color: color.hex }"
         :aria-checked="modelValue === color.hex"
-        :aria-label="color.name"
+        :aria-label="color.displayName"
         @click="emit('update:modelValue', color.hex)"
       />
     </div>

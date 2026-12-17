@@ -3,6 +3,7 @@ import Button from './Button.vue';
 import Logo from '../../assets/logo.svg';
 import { getVersion } from '@tauri-apps/api/app';
 import { onMounted, ref } from 'vue';
+import { IntlText, aboutMessages, commonMessages, t } from '../../i18n';
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -21,20 +22,19 @@ onMounted(async () => {
   <article class="container">
     <header>
       <Logo class="logo" />
-      <span class="version">Version Beta {{ appVersion }}</span>
+      <span class="version">{{ t(aboutMessages.version, { version: appVersion }) }}</span>
     </header>
 
     <main>
       <p>
-        A desktop application built with
-        <strong>Tauri</strong>, <strong>Vue</strong>, and <strong>TypeScript</strong>.
+        <IntlText :message="aboutMessages.description" />
       </p>
 
-      <p class="copyright">© {{ currentYear }} Dylan Almond</p>
+      <p class="copyright">{{ t(aboutMessages.copyright, { year: currentYear }) }}</p>
     </main>
 
     <footer>
-      <Button @click="emit('close')">Close</Button>
+      <Button @click="emit('close')">{{ t(commonMessages.close) }}</Button>
     </footer>
   </article>
 </template>

@@ -3,6 +3,7 @@ import { ref, computed, onUnmounted, watch } from 'vue';
 import { Copy, Check } from '@lucide/vue';
 import Button from './Button.vue';
 import { ACCOUNT_PASSWORD_MASK } from '../../util/secrets.ts';
+import { actionMessages, commonMessages, t } from '../../i18n';
 
 type CopyableValue = string | null | (() => string | null | Promise<string | null>);
 
@@ -43,8 +44,13 @@ const emit = defineEmits<{
 }>();
 
 const copied = ref(false);
+const copiedLabel = computed(() => t(commonMessages.copied));
+const noValueLabel = computed(() => t(commonMessages.noValue));
+const copyFieldLabel = computed(() =>
+  t(actionMessages.copyField, { field: props.label })
+);
 // Cosmetic only: the real 30-second clipboard compare-and-clear lives in the
-// Rust core. This timer just resets the "Copied!" label.
+// Rust core. This timer just resets the copied feedback label.
 let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
 
 const hasCopyValue = computed(() => {
@@ -147,8 +153,8 @@ onUnmounted(() => {
 
       <!-- Display Mode -->
       <template v-else>
-        <span v-if="copied" class="copied">Copied!</span>
-        <span v-else>{{ displayValue || 'No Value' }}</span>
+        <span v-if="copied" class="copied">{{ copiedLabel }}</span>
+        <span v-else>{{ displayValue || noValueLabel }}</span>
       </template>
     </div>
 
@@ -158,7 +164,7 @@ onUnmounted(() => {
 
       <Button
         v-if="canCopy"
-        :aria-label="`Copy ${label}`"
+        :aria-label="copyFieldLabel"
         icon-only
         variant="outline"
         size="small"

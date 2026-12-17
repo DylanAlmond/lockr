@@ -6,7 +6,7 @@ import { useUser } from '../../composables/useUser';
 import Button from '../ui/Button.vue';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
 import { useVault } from '../../composables/useVault';
-import { markRaw, onMounted, ref, watch } from 'vue';
+import { computed, markRaw, onMounted, ref, watch } from 'vue';
 import { Vault } from '../../types/index.ts';
 import { useModal } from '../../composables/useModal.ts';
 import VaultModal from '../ui/VaultModal.vue';
@@ -15,7 +15,7 @@ import useAppStore from '../../stores/appStore.ts';
 import AboutAppModal from '../ui/AboutAppModal.vue';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { detectPlatform } from '../../util/platform.ts';
-import { locale } from '../../i18n';
+import { commonMessages, locale, navMessages, t } from '../../i18n';
 import { toLocaleUpperCase } from '../../util/format.ts';
 
 const platform = detectPlatform();
@@ -29,32 +29,34 @@ const { state } = useAppStore();
 const vaults = ref<Vault[]>([]);
 
 function userInitial(name?: string | null): string {
-  const label = name || 'No User';
+  const label = name || t(commonMessages.noUser);
   return toLocaleUpperCase(label[0] ?? '', locale.value);
 }
 
-const navItems = [
-  { icon: KeyRound, title: 'All Items', filter: undefined },
-  { icon: Star, title: 'Favourites', filter: 'favourites' },
-  { icon: Clock, title: 'Recently Accessed', filter: 'recently-accessed' }
-];
+const userName = computed(() => user.value?.name || t(commonMessages.noUser));
 
-const topMenu: DropdownItem[] = [
+const navItems = computed(() => [
+  { icon: KeyRound, title: t(navMessages.allItems), filter: undefined },
+  { icon: Star, title: t(navMessages.favourites), filter: 'favourites' },
+  { icon: Clock, title: t(navMessages.recentlyAccessed), filter: 'recently-accessed' }
+]);
+
+const topMenu = computed<DropdownItem[]>(() => [
   {
-    label: 'Logout',
+    label: t(navMessages.logout),
     onSelect: () => logout()
   },
   {
-    label: 'Settings',
+    label: t(navMessages.settings),
     onSelect: () => router.push({ name: 'settings' })
   },
   {
-    label: 'About',
+    label: t(navMessages.about),
     onSelect: () => {
       openModal(markRaw(AboutAppModal), { onClose: () => {}, onConfirm: () => {} });
     }
   }
-];
+]);
 
 // Helper to determine if a nav item is strictly active based on the query parameter
 function isNavActive(filter: string | undefined) {
@@ -86,7 +88,7 @@ function openCreateVaultModal(event: Event) {
 function vaultMenuItems(vault: Vault): DropdownItem[] {
   return [
     {
-      label: 'Edit Vault',
+      label: t(navMessages.editVault),
       onSelect: () => {
         openModal(markRaw(VaultModal), {
           vault,
@@ -96,7 +98,7 @@ function vaultMenuItems(vault: Vault): DropdownItem[] {
       }
     },
     {
-      label: 'Delete Vault',
+      label: t(navMessages.deleteVault),
       onSelect: () => {
         openModal(markRaw(DeleteVaultModal), { vault });
       }
@@ -120,7 +122,7 @@ onMounted(refreshVaults);
 
       <Dropdown :list="topMenu" #trigger="{ triggerProps }">
         <Button
-          aria-label="Vault Options"
+          :aria-label="t(navMessages.vaultOptions)"
           icon-only
           variant="label"
           size="small"
@@ -133,14 +135,19 @@ onMounted(refreshVaults);
     <div class="user-profile">
       <div class="user-info">
         <div class="user-icon">
-          <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
+          <img
+            v-if="safeIconUrl(user?.icon)"
+            :src="safeIconUrl(user?.icon) ?? undefined"
+            :alt="t(navMessages.userIconAlt)"
+            class="icon-image"
+          />
           <span v-else class="icon-text"> {{ userInitial(user?.name) }} </span>
         </div>
-        <span class="user-name">{{ user?.name || 'No User' }}</span>
+        <span class="user-name">{{ userName }}</span>
       </div>
 
       <Button
-        aria-label="Logout"
+        :aria-label="t(navMessages.logout)"
         icon-only
         variant="label"
         size="small"
@@ -165,15 +172,15 @@ onMounted(refreshVaults);
 
       <div class="vaults-container" open>
         <header class="vaults-header">
-          <span>My Vaults</span>
+          <span>{{ t(navMessages.myVaults) }}</span>
           <Button
             :icon-component="Plus"
             variant="neon"
             size="xs"
-            aria-label="New Vault"
+            :aria-label="t(navMessages.newVault)"
             @click="openCreateVaultModal"
           >
-            Add
+            {{ t(navMessages.add) }}
           </Button>
         </header>
 
@@ -194,7 +201,7 @@ onMounted(refreshVaults);
 
             <Dropdown class="vault-menu" :list="vaultMenuItems(vault)" #trigger="{ triggerProps }">
               <Button
-                aria-label="Vault Options"
+                :aria-label="t(navMessages.vaultOptions)"
                 icon-only
                 variant="label"
                 size="small"
@@ -209,12 +216,12 @@ onMounted(refreshVaults);
       <RouterLink
         to="/settings"
         class="nav-link settings-link"
-        aria-label="Settings"
+        :aria-label="t(navMessages.settings)"
         :class="{ active: route.path.startsWith('/settings') }"
       >
         <Settings :size="20" aria-hidden="true" />
 
-        <span>Settings</span>
+        <span>{{ t(navMessages.settings) }}</span>
       </RouterLink>
     </nav>
   </header>

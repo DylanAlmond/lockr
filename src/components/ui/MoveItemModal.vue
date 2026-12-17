@@ -6,6 +6,7 @@ import Button from './Button.vue';
 import { useVault } from '../../composables/useVault.ts';
 import useAppStore from '../../stores/appStore.ts';
 import Select from './Select.vue';
+import { actionMessages, commonMessages, fieldMessages, modalMessages, t } from '../../i18n';
 
 const { getUnlockedVaults } = useVault();
 const { state, moveActiveItem } = useAppStore();
@@ -40,6 +41,12 @@ const activeVaultId = computed(() => activeItem.value?.vault_id);
 
 const otherVaults = computed(() =>
   vaults.value.filter((v) => v.id !== activeVaultId.value)
+);
+
+const moveDescription = computed(() =>
+  itemLabel.value
+    ? t(modalMessages.moveItemDescription, { item: itemLabel.value })
+    : t(modalMessages.moveItemDescriptionFallback)
 );
 
 async function handleConfirm() {
@@ -77,18 +84,14 @@ onMounted(async () => {
   <form @submit.prevent="handleConfirm" :aria-busy="isLoading">
     <article class="container">
       <header>
-        <h2>Move to Vault</h2>
+        <h2>{{ t(actionMessages.moveToVault) }}</h2>
       </header>
 
       <main>
-        <p class="description">
-          Choose a vault to move
-          {{ itemLabel ? `"${itemLabel}"` : 'this item' }}
-          to.
-        </p>
+        <p class="description">{{ moveDescription }}</p>
 
         <div class="select-section">
-          <h2 id="move-vault-label">vault</h2>
+          <h2 id="move-vault-label">{{ t(fieldMessages.vault) }}</h2>
           <Select
             v-model="selectedVaultId"
             required
@@ -100,14 +103,16 @@ onMounted(async () => {
         </div>
 
         <p v-if="!otherVaults.length" class="empty-hint">
-          No other unlocked vaults available to move this item to.
+          {{ t(modalMessages.moveItemNoVaults) }}
         </p>
       </main>
 
       <footer>
-        <Button variant="outline" :disabled="isLoading" @click="emit('close')">Cancel</Button>
+        <Button variant="outline" :disabled="isLoading" @click="emit('close')">
+          {{ t(commonMessages.cancel) }}
+        </Button>
         <Button type="submit" :disabled="isLoading || !selectedVaultId || !otherVaults.length">
-          {{ isLoading ? 'Moving…' : 'Move' }}
+          {{ isLoading ? t(commonMessages.moving) : t(commonMessages.move) }}
         </Button>
       </footer>
     </article>

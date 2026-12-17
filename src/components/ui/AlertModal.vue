@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import Button from './Button.vue';
 import Input from './Input.vue';
 import { MAX_CONFIRMATION_VALUE_LENGTH } from '../../util/limits.ts';
+import { IntlText, commonMessages, modalMessages, t } from '../../i18n';
 
 const props = defineProps<{
   title: string;
@@ -35,7 +36,10 @@ const isConfirmDisabled = computed(
 
       <div v-if="confirmationValue" class="confirmation-field">
         <label for="alert-confirmation-input">
-          Type <strong>{{ confirmationValue }}</strong> to confirm
+          <IntlText
+            :message="modalMessages.confirmPrompt"
+            :values="{ value: confirmationValue }"
+          />
         </label>
         <Input
           id="alert-confirmation-input"
@@ -49,9 +53,9 @@ const isConfirmDisabled = computed(
     </main>
 
     <footer>
-      <Button variant="outline" @click="emit('close')">Cancel</Button>
+      <Button variant="outline" @click="emit('close')">{{ t(commonMessages.cancel) }}</Button>
       <Button :disabled="isConfirmDisabled" @click="emit('confirm')">
-        {{ props.actionLabel || 'Confirm' }}
+        {{ props.actionLabel || t(commonMessages.confirm) }}
       </Button>
     </footer>
   </article>

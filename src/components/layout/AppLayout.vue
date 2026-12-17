@@ -21,6 +21,7 @@ import { useModal } from '../../composables/useModal.ts';
 import NewItemModal from '../ui/NewItemModal.vue';
 import VaultModal from '../ui/VaultModal.vue';
 import { MAX_SEARCH_QUERY_LENGTH } from '../../util/limits.ts';
+import { navMessages, t } from '../../i18n';
 
 const route = useRoute();
 const router = useRouter();
@@ -48,9 +49,9 @@ watch(
   }
 );
 
-const createMenuItems = ref<DropdownItem[]>([
+const createMenuItems = computed<DropdownItem[]>(() => [
   {
-    label: 'New Vault',
+    label: t(navMessages.newVault),
     icon: Vault,
     onSelect: () => {
       openModal(markRaw(VaultModal), {
@@ -61,7 +62,7 @@ const createMenuItems = ref<DropdownItem[]>([
     }
   },
   {
-    label: 'New Item',
+    label: t(navMessages.newItem),
     icon: KeyRound,
     onSelect: () => {
       openModal(NewItemModal, {
@@ -78,7 +79,7 @@ const createMenuItems = ref<DropdownItem[]>([
       <div class="nav-button-container">
         <Button
           name="navigate-back"
-          aria-label="Back"
+          :aria-label="t(navMessages.back)"
           variant="label"
           :icon-component="ArrowLeft"
           icon-only
@@ -88,7 +89,7 @@ const createMenuItems = ref<DropdownItem[]>([
 
         <Button
           name="navigate-forward"
-          aria-label="Forward"
+          :aria-label="t(navMessages.forward)"
           variant="label"
           :icon-component="ArrowRight"
           icon-only
@@ -105,7 +106,7 @@ const createMenuItems = ref<DropdownItem[]>([
         v-model="searchQuery"
         :maxlength="MAX_SEARCH_QUERY_LENGTH"
         :icon-component="Search"
-        placeholder="Search..."
+        :placeholder="t(navMessages.searchPlaceholder)"
       />
 
       <Dropdown :list="createMenuItems" #trigger="{ triggerProps }">
@@ -116,7 +117,7 @@ const createMenuItems = ref<DropdownItem[]>([
           :disabled="isEditing"
           v-bind="triggerProps"
         >
-          Add
+          {{ t(navMessages.add) }}
         </Button>
       </Dropdown>
     </template>
@@ -137,7 +138,7 @@ const createMenuItems = ref<DropdownItem[]>([
           v-if="hasSelectedItem"
           class="panel-toggle"
           name="toggle-panel"
-          :aria-label="isPanelOpen ? 'Hide details' : 'Show details'"
+          :aria-label="isPanelOpen ? t(navMessages.hideDetails) : t(navMessages.showDetails)"
           variant="outline"
           :icon-component="isPanelOpen ? ChevronRight : ChevronLeft"
           icon-only

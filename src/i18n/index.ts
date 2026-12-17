@@ -38,6 +38,15 @@ export {
   writeStoredLocale
 } from './locale';
 export { commonMessages } from './messages/common';
+export { navMessages } from './messages/nav';
+export { itemsMessages } from './messages/items';
+export { kindMessages } from './messages/kind';
+export { fieldMessages } from './messages/field';
+export { actionMessages } from './messages/action';
+export { modalMessages } from './messages/modal';
+export { aboutMessages } from './messages/about';
+export { colorMessages } from './messages/color';
+export { strengthMessages } from './messages/strength';
 export { settingsMessages } from './messages/settings';
 export { authMessages } from './messages/auth';
 export { ERROR_MESSAGES, errorBannerMessages, tError } from './errors';
