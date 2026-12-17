@@ -19,7 +19,10 @@ const options = computed(() =>
       tag: entry.tag,
       label:
         entry.status === 'beta'
-          ? `${autonym} (${t(settingsMessages.languageBeta)})`
+          ? t(settingsMessages.languageBetaOption, {
+              language: autonym,
+              beta: t(settingsMessages.languageBeta)
+            })
           : autonym
     };
   })

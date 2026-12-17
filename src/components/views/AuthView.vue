@@ -6,7 +6,7 @@ import { ArrowLeft } from '@lucide/vue';
 import { useRouter } from 'vue-router';
 import Button from '../ui/Button.vue';
 import LocaleSwitcher from '../ui/LocaleSwitcher.vue';
-import { authMessages, t } from '../../i18n';
+import { authMessages, navMessages, t } from '../../i18n';
 
 const router = useRouter();
 </script>
@@ -18,7 +18,7 @@ const router = useRouter();
         v-if="router.currentRoute.value.fullPath !== '/auth'"
         class="back-button"
         name="navigate-back"
-        aria-label="Back"
+        :aria-label="t(navMessages.back)"
         variant="label"
         :icon-component="ArrowLeft"
         icon-only

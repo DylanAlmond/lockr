@@ -59,14 +59,13 @@ pub const ESCALATION_DECAY_SECS: u64 = 24 * 60 * 60;
 /// The persisted file name. It lives beside the profile files.
 pub const THROTTLE_FILE: &str = "login-throttle.state";
 
-/// The advisory state the renderer reads before allowing submit.
+/// The advisory state the renderer reads before allowing submit. The renderer
+/// owns the localized countdown copy; the wire carries only timing data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginThrottleView {
     pub locked: bool,
     pub retry_after_secs: u64,
-    /// Backend-owned message for a rejected login. Empty when unlocked.
-    pub message: String,
 }
 
 impl LoginThrottleView {
@@ -74,44 +73,8 @@ impl LoginThrottleView {
         Self {
             locked: false,
             retry_after_secs: 0,
-            message: String::new(),
         }
     }
-}
-
-/// Format a countdown in natural language, e.g. `5 minutes` or
-/// `1 hour 2 minutes 3 seconds`. Used by the wire message and mirrored by the
-/// renderer's button countdown.
-pub fn format_duration(retry_after_secs: u64) -> String {
-    fn part(value: u64, unit: &str) -> String {
-        format!("{value} {unit}{}", if value == 1 { "" } else { "s" })
-    }
-
-    let hours = retry_after_secs / 3600;
-    let minutes = (retry_after_secs % 3600) / 60;
-    let seconds = retry_after_secs % 60;
-
-    let mut parts = Vec::new();
-    if hours > 0 {
-        parts.push(part(hours, "hour"));
-    }
-    if minutes > 0 {
-        parts.push(part(minutes, "minute"));
-    }
-    if seconds > 0 || parts.is_empty() {
-        parts.push(part(seconds, "second"));
-    }
-    parts.join(" ")
-}
-
-/// The public wire message. It names no credential and is the same for every
-/// locked installation. The renderer displays this string for a rejected login; the
-/// pre-submit countdown uses the same natural-language shape.
-pub fn throttled_message(retry_after_secs: u64) -> String {
-    format!(
-        "Too many failed login attempts. Try again in {}.",
-        format_duration(retry_after_secs)
-    )
 }
 
 pub fn now_epoch_secs() -> u64 {
@@ -122,8 +85,8 @@ pub fn now_epoch_secs() -> u64 {
 }
 
 /// Why an attempt did not produce a verifier value. The caller reports
-/// `Locked` as the generic throttle message and `Verifier` as its own
-/// authentication error.
+/// `Locked` as the generic throttle error (`auth.throttled`) and `Verifier`
+/// as its own authentication error.
 #[derive(Debug)]
 pub enum AdmitError<E> {
     Locked(LoginThrottleView),
@@ -181,7 +144,6 @@ impl LoginThrottle {
                 LoginThrottleView {
                     locked: true,
                     retry_after_secs,
-                    message: throttled_message(retry_after_secs),
                 }
             }
             _ => LoginThrottleView::unlocked(),
@@ -364,7 +326,6 @@ mod tests {
         let locked = throttle.record_failure_at(1_000);
         assert!(locked.locked);
         assert_eq!(locked.retry_after_secs, BASE_LOCKOUT_SECS);
-        assert_eq!(locked.message, throttled_message(BASE_LOCKOUT_SECS));
         assert_eq!(
             throttle
                 .status_at(1_000 + BASE_LOCKOUT_SECS - 1)
@@ -555,7 +516,6 @@ mod tests {
         let view = restarted.status_at(1_000);
         assert!(view.locked, "a restart cleared the lockout");
         assert_eq!(view.retry_after_secs, BASE_LOCKOUT_SECS);
-        assert_eq!(view.message, throttled_message(BASE_LOCKOUT_SECS));
 
         std::fs::remove_dir_all(dir).ok();
     }
@@ -629,18 +589,23 @@ mod tests {
         assert_eq!(lockout_duration(99), MAX_LOCKOUT_SECS);
     }
 
-    // rust:login-rate-limit - the wire message and renderer countdown use
-    // natural language, not a bare seconds count.
+    // rust:login-rate-limit - the throttle payload carries structured timing
+    // only; no English prose crosses IPC. The renderer localizes the countdown.
     #[test]
-    fn formats_lockout_naturally() {
-        assert_eq!(format_duration(0), "0 seconds");
-        assert_eq!(format_duration(5), "5 seconds");
-        assert_eq!(format_duration(60), "1 minute");
-        assert_eq!(format_duration(BASE_LOCKOUT_SECS), "5 minutes");
-        assert_eq!(format_duration(3661), "1 hour 1 minute 1 second");
+    fn throttle_view_serializes_only_structured_timing() {
+        let dir = temp_dir();
+        let mut throttle = LoginThrottle::new(dir.clone());
+        let locked = lock_at(&mut throttle, 1_000);
+        let value = serde_json::to_value(&locked).expect("throttle view serializes");
         assert_eq!(
-            throttled_message(BASE_LOCKOUT_SECS),
-            "Too many failed login attempts. Try again in 5 minutes."
+            value,
+            serde_json::json!({
+                "locked": true,
+                "retryAfterSecs": BASE_LOCKOUT_SECS
+            })
         );
+        assert!(!value.as_object().unwrap().contains_key("message"));
+        std::fs::remove_dir_all(dir).ok();
     }
+
 }

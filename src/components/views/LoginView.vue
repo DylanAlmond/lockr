@@ -10,7 +10,15 @@ import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { formatDuration } from '../../util/time.ts';
 import { apiError, type ApiError } from '../../types/errors.ts';
-import { errorBannerMessages, locale, tError, t } from '../../i18n/index.ts';
+import {
+  authMessages,
+  commonMessages,
+  errorBannerMessages,
+  locale,
+  navMessages,
+  tError,
+  t
+} from '../../i18n/index.ts';
 import { useErrorStore } from '../../stores/errorStore.ts';
 import { toLocaleUpperCase } from '../../util/format.ts';
 
@@ -28,9 +36,9 @@ let throttleSequence = 0;
 let loginSequence = 0;
 
 const isThrottled = computed(() => !!throttle.value?.locked);
-// One remaining-seconds source for the label and the button. The backend's
-// static `message` is never used for the live countdown; `retryAfterSecs` is
-// decremented by the timer and drives both displays.
+// One remaining-seconds source for the label and the button. The wire carries
+// only `retryAfterSecs`; the renderer localizes the copy and decrements the
+// timer to drive both displays.
 const remainingSeconds = computed(() =>
   Math.max(0, throttle.value?.retryAfterSecs ?? 0)
 );
@@ -50,7 +58,7 @@ const usersLoaded = ref(false);
 const selectedUser = ref<User | null>(null);
 
 function userInitial(name?: string | null): string {
-  const label = name || 'U';
+  const label = name || t(commonMessages.noUser);
   return toLocaleUpperCase(label[0] ?? '', locale.value);
 }
 
@@ -234,7 +242,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
         <img
           v-if="safeIconUrl(selectedUser?.icon)"
           :src="safeIconUrl(selectedUser?.icon) ?? undefined"
-          alt="User icon"
+          :alt="t(navMessages.userIconAlt)"
           class="icon-image"
         />
         <span v-else class="icon-text">{{ userInitial(selectedUser?.name) }}</span>
@@ -245,7 +253,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
     <Input
       v-model="masterPassword"
       type="password"
-      placeholder="Enter your master password..."
+      :placeholder="t(authMessages.masterPasswordPlaceholder)"
       name="master_password"
       :maxlength="MAX_MASTER_PASSWORD_LENGTH"
       autofocus
@@ -258,9 +266,11 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
       :disabled="isLoading || !masterPassword || isThrottled"
       fill
     >
-      <span v-if="isLoading">Loading...</span>
-      <span v-else-if="isThrottled">Try again in {{ countdownLabel }}</span>
-      <span v-else>Unlock</span>
+      <span v-if="isLoading">{{ t(commonMessages.loading) }}</span>
+      <span v-else-if="isThrottled">
+        {{ t(authMessages.tryAgainIn, { duration: countdownLabel }) }}
+      </span>
+      <span v-else>{{ t(authMessages.unlock) }}</span>
     </Button>
   </form>
 
@@ -275,7 +285,12 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
       <li v-for="user in availableUsers" :key="user.id">
         <div class="user-profile">
           <button class="user-button" @click="selectUser(user)" :aria-label="user.name">
-            <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
+            <img
+              v-if="safeIconUrl(user?.icon)"
+              :src="safeIconUrl(user?.icon) ?? undefined"
+              :alt="t(navMessages.userIconAlt)"
+              class="icon-image"
+            />
             <span v-else class="icon-text">{{ userInitial(user.name) }}</span>
           </button>
           <span>{{ user.name }}</span>
@@ -287,11 +302,11 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
           <button
             @click="router.push('/auth/new')"
             class="user-button new-user-button"
-            aria-label="New User"
+            :aria-label="t(authMessages.newUser)"
           >
             <Plus :size="40" />
           </button>
-          <span>New User</span>
+          <span>{{ t(authMessages.newUser) }}</span>
         </div>
       </li>
     </ul>
