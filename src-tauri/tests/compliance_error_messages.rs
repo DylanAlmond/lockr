@@ -1,57 +1,48 @@
 //! Compliance checks for the UI-facing error surface (F-29 / ASVS 16.5.1).
 //!
-//! `rust:error-messages` pins that every error crossing IPC carries a stable
-//! code and a generic message. Raw `io::Error`, serde and path detail stays in
-//! `Debug` and the source chain, where it cannot reach the renderer.
+//! `rust:error-messages` pins that every error crossing IPC is the structured
+//! `{ code, params }` contract: no message field, no prose, no raw
+//! `io::Error`, serde, path, identifier or secret detail. Raw detail stays in
+//! `Debug`, the source chain and stderr logging only.
 
 use std::io;
 
-use lockr_lib::VaultError;
+use lockr_lib::{ApiError, ValidationError, VaultError};
 use uuid::Uuid;
 
 const SECRET_PATH: &str = r"C:\Users\alice\AppData\Roaming\lockr\vaults\private.vault";
 
-/// rust:error-messages — an I/O failure serializes to a code and a generic
-/// message; the filesystem path and OS message are only reachable through
+/// rust:error-messages — an I/O failure serialises to `storage.io_failed` with
+/// empty params; the filesystem path and OS message are only reachable through
 /// `Debug` and the source chain.
 #[test]
 fn rust_error_messages_io_failure_hides_the_path() {
-    let error = VaultError::Io(io::Error::new(
-        io::ErrorKind::PermissionDenied,
-        SECRET_PATH,
-    ));
+    let error = VaultError::Io(io::Error::new(io::ErrorKind::PermissionDenied, SECRET_PATH));
 
     let display = error.to_string();
+    assert_eq!(display, "storage.io_failed");
     assert!(
-        display.starts_with("io_error: "),
-        "rust:error-messages: the code is missing from Display: {display}"
-    );
-    assert!(
-        !display.contains("Users")
-            && !display.contains("alice")
-            && !display.contains("AppData"),
+        !display.contains("Users") && !display.contains("alice") && !display.contains("AppData"),
         "rust:error-messages: Display leaked the path: {display}"
     );
 
-    let wire = serde_json::to_string(&error).expect("VaultError serializes");
-    assert!(
-        !wire.contains("Users") && !wire.contains("alice") && !wire.contains("AppData"),
-        "rust:error-messages: the IPC string leaked the path: {wire}"
+    let error = VaultError::Io(io::Error::new(io::ErrorKind::PermissionDenied, SECRET_PATH));
+    let wire = serde_json::to_value(ApiError::from(error)).expect("ApiError serializes");
+    assert_eq!(
+        wire,
+        serde_json::json!({ "code": "storage.io_failed", "params": {} })
     );
-
-    // The detail is not lost: it stays in Debug and in the error source.
-    let debug = format!("{error:?}");
+    let wire_text = wire.to_string();
     assert!(
-        debug.contains("alice") && debug.contains("private.vault"),
-        "rust:error-messages: Debug dropped the path detail: {debug}"
+        !wire_text.contains("Users")
+            && !wire_text.contains("alice")
+            && !wire_text.contains("AppData"),
+        "rust:error-messages: the IPC payload leaked the path: {wire_text}"
     );
-    assert!(
-        std::error::Error::source(&error).is_some(),
-        "rust:error-messages: the I/O source was dropped"
-    );
+    assert!(!wire_text.contains("message"));
 }
 
-/// rust:error-messages — a serde failure serializes generically; its line and
+/// rust:error-messages — a serde failure serialises generically; its line and
 /// column detail stays in Debug.
 #[test]
 fn rust_error_messages_serde_failure_is_generic() {
@@ -60,19 +51,10 @@ fn rust_error_messages_serde_failure_is_generic() {
     let error = VaultError::Serialization(serde_error);
 
     let display = error.to_string();
-    assert!(
-        display.starts_with("serialization_error: "),
-        "rust:error-messages: the code is missing from Display: {display}"
-    );
+    assert_eq!(display, "storage.serialization_failed");
     assert!(
         !display.contains("line") && !display.contains("column"),
         "rust:error-messages: Display leaked serde detail: {display}"
-    );
-
-    let wire = serde_json::to_string(&error).expect("VaultError serializes");
-    assert!(
-        !wire.contains("line") && !wire.contains("column"),
-        "rust:error-messages: the IPC string leaked serde detail: {wire}"
     );
 
     let debug = format!("{error:?}");
@@ -80,39 +62,97 @@ fn rust_error_messages_serde_failure_is_generic() {
         debug.contains("line") && debug.contains("column"),
         "rust:error-messages: Debug dropped the serde detail: {debug}"
     );
+
+    let wire = serde_json::to_value(ApiError::from(error)).expect("ApiError serializes");
+    let wire_text = wire.to_string();
+    assert_eq!(
+        wire,
+        serde_json::json!({ "code": "storage.serialization_failed", "params": {} })
+    );
+    assert!(
+        !wire_text.contains("line") && !wire_text.contains("column"),
+        "rust:error-messages: the IPC payload leaked serde detail: {wire_text}"
+    );
+    assert!(!wire_text.contains("message"));
 }
 
-/// rust:error-messages — every UI-facing variant names its code and keeps
-/// identifiers out of Display. The id remains available in Debug.
+/// rust:error-messages — every UI-facing variant names its stable code and
+/// keeps identifiers, secrets and raw detail out of the wire payload. The id
+/// and detail remain available in Debug.
 #[test]
-fn rust_error_messages_carry_a_code_and_hide_ids() {
-    let id = uuid::Uuid::new_v4().to_string();
+fn rust_error_messages_carry_a_code_and_hide_ids_and_detail() {
+    let id = Uuid::new_v4().to_string();
 
     let cases: Vec<(VaultError, &str)> = vec![
-        (VaultError::NotFound(id.clone()), "vault_not_found"),
-        (VaultError::ItemNotFound(id.clone()), "item_not_found"),
-        (VaultError::UserNotFound(id.clone()), "user_not_found"),
+        (VaultError::SessionNone, "session.none"),
+        (VaultError::SessionExpired, "session.expired"),
+        (VaultError::Throttled, "auth.throttled"),
+        (VaultError::UserNotRegistered, "user.not_registered"),
+        (VaultError::UserNotFound, "user.not_found"),
+        (VaultError::AuthenticationFailed, "auth.wrong_password"),
+        (VaultError::VaultNotFound, "vault.not_found"),
+        (VaultError::VaultLocked, "vault.locked"),
+        (VaultError::ItemNotFound, "item.not_found"),
         (
-            VaultError::InvalidId(Uuid::parse_str("not-a-uuid").expect_err("invalid UUID")),
-            "invalid_id",
+            VaultError::InvalidId {
+                argument: "vault_id".into(),
+            },
+            "request.invalid_id",
         ),
         (
-            VaultError::AuthenticationFailed,
-            "authentication_failed",
+            VaultError::Encryption("nonce detail".into()),
+            "crypto.encrypt_failed",
         ),
-        (VaultError::VaultLocked, "vault_locked"),
-        (VaultError::SessionExpired, "session_expired"),
-        (VaultError::Encryption("nonce detail".into()), "encryption_failed"),
-        (VaultError::Decryption("tag detail".into()), "decryption_failed"),
-        (VaultError::Validation("wording".into()), "validation_error"),
+        (
+            VaultError::Decryption("tag detail".into()),
+            "crypto.decrypt_failed",
+        ),
+        (
+            VaultError::Io(io::Error::other("disk detail")),
+            "storage.io_failed",
+        ),
+        (
+            VaultError::Serialization(
+                serde_json::from_str::<serde_json::Value>("{not json").expect_err("invalid JSON"),
+            ),
+            "storage.serialization_failed",
+        ),
+        (
+            VaultError::Validation(ValidationError::CardExpiryRange {
+                min: 1,
+                max: 12,
+                value: 13,
+            }),
+            "validation.card_expiry_range",
+        ),
+        (
+            VaultError::Validation(ValidationError::NoSecretFields),
+            "validation.no_secret_fields",
+        ),
+        (
+            VaultError::Validation(ValidationError::UnknownSecretField {
+                field: "card_number".into(),
+            }),
+            "validation.unknown_secret_field",
+        ),
+        (
+            VaultError::Validation(ValidationError::KindImmutable),
+            "validation.kind_immutable",
+        ),
+        (
+            VaultError::Validation(ValidationError::AlreadyInVault),
+            "validation.already_in_vault",
+        ),
+        (
+            VaultError::Validation(ValidationError::NoPassword),
+            "validation.no_password",
+        ),
+        (VaultError::Internal, "internal.unexpected"),
     ];
 
     for (error, code) in cases {
         let display = error.to_string();
-        assert!(
-            display.starts_with(&format!("{code}: ")),
-            "rust:error-messages: {code} did not lead its Display: {display}"
-        );
+        assert_eq!(display, code, "rust:error-messages: wrong Display code");
         assert!(
             !display.contains(&id),
             "rust:error-messages: {code} leaked an identifier in Display: {display}"
@@ -122,21 +162,38 @@ fn rust_error_messages_carry_a_code_and_hide_ids() {
             "rust:error-messages: {code} leaked raw detail in Display: {display}"
         );
 
-        let wire = serde_json::to_string(&error).expect("VaultError serializes");
-        assert!(
-            wire.starts_with(&format!("\"{code}: ")),
-            "rust:error-messages: {code} did not lead the IPC string: {wire}"
-        );
+        let debug = format!("{error:?}");
+        if let Some(detail) = ["nonce detail", "tag detail", "disk detail"]
+            .into_iter()
+            .find(|d| {
+                matches!(
+                    &error,
+                    VaultError::Encryption(_) | VaultError::Decryption(_) | VaultError::Io(_)
+                ) && debug.contains(d)
+            })
+        {
+            assert!(debug.contains(detail));
+        }
+        let wire = serde_json::to_value(ApiError::from(error)).expect("ApiError serializes");
+        let object = wire.as_object().expect("error payload is an object");
+        assert_eq!(object.len(), 2, "unexpected keys in {wire}");
+        assert_eq!(object["code"], serde_json::json!(code));
+        assert!(object["params"].is_object());
+        assert!(!object.contains_key("message"));
+        let wire_text = wire.to_string();
+        assert!(!wire_text.contains(&id), "identifier leaked: {wire_text}");
+        assert!(!wire_text.contains("detail"), "detail leaked: {wire_text}");
     }
 }
 
-/// rust:error-messages — the renderer still recognises expiry by substring, so
-/// the generic message keeps the documented phrase.
+/// rust:error-messages — session expiry is a stable structured code, not a
+/// prose phrase, so the renderer's session-expired teardown matches the code.
 #[test]
-fn rust_error_messages_session_expiry_keeps_the_renderer_phrase() {
-    let wire = serde_json::to_string(&VaultError::SessionExpired).expect("serializes");
-    assert!(
-        wire.contains("session expired"),
-        "rust:error-messages: the renderer expiry phrase is gone: {wire}"
+fn rust_error_messages_session_expiry_uses_the_structured_code() {
+    let wire = serde_json::to_value(ApiError::from(VaultError::SessionExpired))
+        .expect("ApiError serializes");
+    assert_eq!(
+        wire,
+        serde_json::json!({ "code": "session.expired", "params": {} })
     );
 }

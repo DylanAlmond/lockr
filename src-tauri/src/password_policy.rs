@@ -14,6 +14,7 @@ use serde::Serialize;
 use zxcvbn::{zxcvbn, Entropy};
 
 use crate::validation::{self, MAX_MASTER_PASSWORD_LENGTH, MAX_PROFILE_NAME_LENGTH};
+use crate::ValidationError;
 
 /// ASVS 6.2.1 requires at least 8 characters and recommends 15. Lockr uses
 /// 12: comfortably above the minimum, long enough to combine several words,
@@ -24,8 +25,7 @@ pub const MIN_MASTER_PASSWORD_CHARS: usize = 12;
 pub const MIN_MASTER_PASSWORD_SCORE: u8 = 3;
 
 /// The labels the rest of the UI already uses for zxcvbn scores.
-pub const PASSWORD_STRENGTH_LABELS: [&str; 5] =
-    ["Very Weak", "Weak", "Fair", "Good", "Excellent"];
+pub const PASSWORD_STRENGTH_LABELS: [&str; 5] = ["Very Weak", "Weak", "Fair", "Good", "Excellent"];
 
 pub fn strength_label(score: u8) -> &'static str {
     PASSWORD_STRENGTH_LABELS[usize::from(score.min(4))]
@@ -110,9 +110,7 @@ fn violation_message(
     context_ok: bool,
 ) -> String {
     if !maximum_ok {
-        format!(
-            "Master password must be at most {MAX_MASTER_PASSWORD_LENGTH} characters long."
-        )
+        format!("Master password must be at most {MAX_MASTER_PASSWORD_LENGTH} characters long.")
     } else if !length_ok {
         format!(
             "Master password must be at least {} characters long.",
@@ -219,14 +217,45 @@ pub fn evaluate(name: &str, password: &str) -> MasterPasswordEvaluation {
     }
 }
 
+/// Typed policy violation for the trusted-layer gate, in the same precedence
+/// order as [`violation_message`].
+fn violation(
+    length_ok: bool,
+    maximum_ok: bool,
+    strength_ok: bool,
+    context_ok: bool,
+) -> Option<ValidationError> {
+    if !maximum_ok {
+        Some(ValidationError::PasswordTooLong {
+            max: MAX_MASTER_PASSWORD_LENGTH,
+        })
+    } else if !length_ok {
+        Some(ValidationError::PasswordTooShort {
+            min: MIN_MASTER_PASSWORD_CHARS,
+        })
+    } else if !context_ok {
+        Some(ValidationError::PasswordContext)
+    } else if !strength_ok {
+        Some(ValidationError::PasswordTooWeak)
+    } else {
+        None
+    }
+}
+
 /// The trusted-layer gate used by registration.
-pub fn ensure_master_password(name: &str, password: &str) -> Result<(), String> {
+pub fn ensure_master_password(name: &str, password: &str) -> Result<(), ValidationError> {
     let evaluation = evaluate(name, password);
     if evaluation.acceptable {
-        Ok(())
-    } else {
-        Err(evaluation.error_message)
+        return Ok(());
     }
+    let maximum_ok = validation::within_limit(password, MAX_MASTER_PASSWORD_LENGTH);
+    Err(violation(
+        evaluation.length_ok,
+        maximum_ok,
+        evaluation.strength_ok,
+        evaluation.context_ok,
+    )
+    .unwrap_or(ValidationError::PasswordTooWeak))
 }
 
 #[cfg(test)]
@@ -272,10 +301,7 @@ mod tests {
         at_limit.push_str(&"x".repeat(MAX_MASTER_PASSWORD_LENGTH - at_limit.len()));
 
         let accepted_length = evaluate("Alice", &at_limit);
-        assert_eq!(
-            accepted_length.maximum_length,
-            MAX_MASTER_PASSWORD_LENGTH
-        );
+        assert_eq!(accepted_length.maximum_length, MAX_MASTER_PASSWORD_LENGTH);
         assert!(accepted_length
             .rules
             .iter()
@@ -285,12 +311,14 @@ mod tests {
         let rejected = evaluate("Alice", &over);
         assert!(!rejected.acceptable);
         assert!(rejected.error_message.contains("at most"));
-        assert!(!rejected
-            .rules
-            .iter()
-            .find(|rule| rule.text.contains("At most"))
-            .expect("maximum rule")
-            .met);
+        assert!(
+            !rejected
+                .rules
+                .iter()
+                .find(|rule| rule.text.contains("At most"))
+                .expect("maximum rule")
+                .met
+        );
         assert!(ensure_master_password("Alice", &over).is_err());
     }
 
@@ -311,8 +339,7 @@ mod tests {
         assert!(
             evaluation.acceptable,
             "a strong passphrase was rejected: score {} warning {:?}",
-            evaluation.score,
-            evaluation.warning
+            evaluation.score, evaluation.warning
         );
         assert!(evaluation.length_ok);
         assert!(evaluation.strength_ok);

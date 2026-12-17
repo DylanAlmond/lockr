@@ -9,13 +9,17 @@ import { MAX_MASTER_PASSWORD_LENGTH } from '../../util/limits.ts';
 import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { formatDuration } from '../../util/time.ts';
+import { apiError, type ApiError } from '../../types/errors.ts';
+import { errorBannerMessages, tError, t } from '../../i18n/index.ts';
+import { useErrorStore } from '../../stores/errorStore.ts';
 
 const { login, logout, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
 const router = useRouter();
+const errorStore = useErrorStore();
 
 const masterPassword = ref('');
-const error = ref('');
+const error = ref<ApiError | null>(null);
 const isLoading = ref(false);
 const throttle = ref<LoginThrottleStatus | null>(null);
 let throttleTimer: number | null = null;
@@ -32,12 +36,13 @@ const remainingSeconds = computed(() =>
 const countdownLabel = computed(() => formatDuration(remainingSeconds.value));
 const preSubmitThrottleMessage = computed(() =>
   isThrottled.value
-    ? `Too many failed login attempts. Try again in ${countdownLabel.value}.`
+    ? t(errorBannerMessages.throttleCountdown, { duration: countdownLabel.value })
     : ''
 );
-const visibleError = computed(() =>
-  isThrottled.value ? preSubmitThrottleMessage.value : error.value
-);
+const visibleError = computed(() => {
+  if (isThrottled.value) return preSubmitThrottleMessage.value;
+  return error.value ? tError(error.value) : '';
+});
 
 const availableUsers = ref<User[]>([]);
 const usersLoaded = ref(false);
@@ -94,7 +99,7 @@ function applyThrottle(status: LoginThrottleStatus | null) {
     if (throttle.value.retryAfterSecs <= 0) {
       clearThrottleTimer();
       throttle.value = null;
-      error.value = '';
+      error.value = null;
     }
   }, 1000);
 }
@@ -118,7 +123,8 @@ function applyRouteUser() {
   // or a typed password from the previous screen. In-flight login results are
   // ignored through `loginSequence`.
   loginSequence += 1;
-  error.value = '';
+  error.value = null;
+  errorStore.clear();
   masterPassword.value = '';
   isLoading.value = false;
 
@@ -151,7 +157,8 @@ function handleWheel(e: WheelEvent) {
 
 function selectUser(user: User) {
   selectedUser.value = user;
-  error.value = '';
+  error.value = null;
+  errorStore.clear();
   router.push({ path: '/auth', query: { user: user.id } });
 }
 
@@ -166,7 +173,7 @@ async function handleLogin() {
   }
 
   if (!selectedUser.value || !masterPassword.value) {
-    error.value = 'Please select a user and enter a master password.';
+    error.value = apiError('validation.login_required');
     return;
   }
 
@@ -174,7 +181,7 @@ async function handleLogin() {
   const userId = selectedUser.value.id;
 
   isLoading.value = true;
-  error.value = '';
+  error.value = null;
 
   const showFailure = async () => {
     // A route change while the verifier was running already cleared the
@@ -185,9 +192,7 @@ async function handleLogin() {
     if (isStale(sequence)) return;
 
     // While locked, `visibleError` renders the derived countdown instead.
-    error.value = isThrottled.value
-      ? ''
-      : 'Failed to unlock vaults. Is the password correct?';
+    error.value = isThrottled.value ? null : apiError('auth.no_vaults');
     isLoading.value = false;
   };
 

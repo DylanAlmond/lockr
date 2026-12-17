@@ -8,7 +8,8 @@ const CONSOLE_ALLOWLIST = new Map([
   ['src/composables/useRouterHistory.ts', 'history diagnostic; no secret'],
   ['src/components/ui/IconUpload.vue', 'error label'],
   ['src/components/ui/ItemField.vue', 'error label'],
-  ['src/components/views/RegisterView.vue', 'error object; revisited by G8/G9']
+  ['src/components/views/RegisterView.vue', 'error object; revisited by G8/G9'],
+  ['src/types/errors.ts', 'dev-only unknown error code diagnostic; code only']
 ]);
 
 export const checks = [

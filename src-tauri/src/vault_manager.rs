@@ -15,9 +15,9 @@ use crate::icon::{icon_for_write, sanitize_icon};
 use crate::search;
 use crate::validation;
 use crate::{
-    ItemFilter, CURRENT_SCHEMA_VERSION, IntoSafe, ItemId, ItemKind, ItemSecrets,
-    LegacyVault, NewItemData, SecretInput, SECRET_FIELD_PASSWORD, SafeItem, SafeVault, Vault,
-    VaultError, VaultId, VaultItem, allowed_secret_keys, item_to_safe,
+    allowed_secret_keys, item_to_safe, IntoSafe, ItemFilter, ItemId, ItemKind, ItemSecrets,
+    LegacyVault, NewItemData, SafeItem, SafeVault, SecretInput, ValidationError, Vault, VaultError,
+    VaultId, VaultItem, CURRENT_SCHEMA_VERSION, SECRET_FIELD_PASSWORD,
 };
 
 /// Normalizes an optional text field: empty strings mean "not set".
@@ -227,7 +227,7 @@ impl VaultManager {
         let path = self.vault_path(vault_id);
 
         if !path.exists() {
-            return Err(VaultError::NotFound(vault_id.to_string()));
+            return Err(VaultError::VaultNotFound);
         }
 
         let encrypted_string = std::fs::read_to_string(&path)?;
@@ -410,12 +410,12 @@ impl VaultManager {
         // dirty. A rejected update must leave the vault clean and unchanged.
         validation::optional_text(
             name.as_deref(),
-            "Vault name",
+            "vault_name",
             validation::MAX_VAULT_NAME_LENGTH,
         )?;
         validation::optional_text(
             color.as_deref(),
-            "Vault colour",
+            "vault_colour",
             validation::MAX_COLOR_LENGTH,
         )?;
 
@@ -450,12 +450,12 @@ impl VaultManager {
             if tombstone.exists() {
                 return Ok(());
             }
-            return Err(VaultError::NotFound(vault_id.to_string()));
+            return Err(VaultError::VaultNotFound);
         }
 
         if tombstone.exists() {
             return Err(VaultError::Validation(
-                "A deleted copy of this vault already exists".to_string(),
+                ValidationError::VaultTombstoneExists,
             ));
         }
 
@@ -473,7 +473,7 @@ impl VaultManager {
             let vault = self.get_vault_mut(vault_id)?;
             let exists = vault.items.iter().any(|i| i.id == item_id);
             if !exists {
-                return Err(VaultError::ItemNotFound(item_id.to_string()));
+                return Err(VaultError::ItemNotFound);
             }
             vault.items.retain(|i| i.id != item_id);
             vault.secrets.retain(|s| s.item_id != item_id);
@@ -508,10 +508,11 @@ impl VaultManager {
             NewItemData::Note(note) => ItemKind::Note(note),
             NewItemData::Card(card) => {
                 if !(1..=12).contains(&card.expiry_month) {
-                    return Err(VaultError::Validation(format!(
-                        "Card expiry month must be between 1 and 12, got {}",
-                        card.expiry_month
-                    )));
+                    return Err(VaultError::Validation(ValidationError::CardExpiryRange {
+                        min: 1,
+                        max: 12,
+                        value: i64::from(card.expiry_month),
+                    }));
                 }
                 ItemKind::Card(card)
             }
@@ -524,18 +525,17 @@ impl VaultManager {
             match &secrets {
                 Some(inputs) if !inputs.is_empty() => {
                     if allowed.is_empty() {
-                        return Err(VaultError::Validation(
-                            "This kind of item has no secret fields".to_string(),
-                        ));
+                        return Err(VaultError::Validation(ValidationError::NoSecretFields));
                     }
 
                     let mut fields = Vec::with_capacity(inputs.len());
                     for input in inputs {
                         if !allowed.contains(&input.key.as_str()) {
-                            return Err(VaultError::Validation(format!(
-                                "Unknown secret field '{}' for this kind of item",
-                                input.key
-                            )));
+                            return Err(VaultError::Validation(
+                                ValidationError::UnknownSecretField {
+                                    field: input.key.clone(),
+                                },
+                            ));
                         }
                         fields.push(crate::SecretField {
                             key: input.key.clone(),
@@ -591,7 +591,7 @@ impl VaultManager {
             .items
             .iter()
             .find(|i| i.id == item_id)
-            .ok_or(VaultError::ItemNotFound(item_id.to_string()))?;
+            .ok_or(VaultError::ItemNotFound)?;
         Ok(item_to_safe(item, &vault.secrets))
     }
 
@@ -631,7 +631,7 @@ impl VaultManager {
                 .items
                 .iter_mut()
                 .find(|i| i.id == item_id)
-                .ok_or(VaultError::ItemNotFound(item_id.to_string()))?;
+                .ok_or(VaultError::ItemNotFound)?;
 
             if let Some(fav) = favourite {
                 item.favourite = fav;
@@ -658,15 +658,9 @@ impl VaultManager {
                         *current = new;
                     }
                     (ItemKind::Note(current), NewItemData::Note(new)) => *current = new,
-                    (ItemKind::Identity(current), NewItemData::Identity(new)) => {
-                        *current = new
-                    }
+                    (ItemKind::Identity(current), NewItemData::Identity(new)) => *current = new,
                     (ItemKind::Card(current), NewItemData::Card(new)) => *current = new,
-                    (_, _) => {
-                        return Err(VaultError::Validation(
-                            "Changing an item's kind is not supported".to_string(),
-                        ))
-                    }
+                    (_, _) => return Err(VaultError::Validation(ValidationError::KindImmutable)),
                 }
             }
 
@@ -689,7 +683,7 @@ impl VaultManager {
             }
         }
 
-        Err(VaultError::ItemNotFound(item_id.to_string()))
+        Err(VaultError::ItemNotFound)
     }
 
     /// Move an item of any kind (and its secret entry, if any) to another
@@ -701,9 +695,7 @@ impl VaultManager {
         target_vault_id: VaultId,
     ) -> Result<SafeItem, VaultError> {
         if vault_id == target_vault_id {
-            return Err(VaultError::Validation(
-                "Item is already in this vault".to_string(),
-            ));
+            return Err(VaultError::Validation(ValidationError::AlreadyInVault));
         }
 
         // Both vaults must be unlocked before anything is mutated
@@ -717,7 +709,7 @@ impl VaultManager {
                 .items
                 .iter()
                 .position(|i| i.id == item_id)
-                .ok_or(VaultError::ItemNotFound(item_id.to_string()))?;
+                .ok_or(VaultError::ItemNotFound)?;
             let mut item = source.items.remove(idx);
 
             let secret = source
@@ -833,18 +825,18 @@ impl VaultManager {
             .items
             .iter()
             .find(|i| i.id == item_id)
-            .ok_or(VaultError::ItemNotFound(item_id.to_string()))?;
+            .ok_or(VaultError::ItemNotFound)?;
 
         let allowed = allowed_secret_keys(&item.kind);
         if allowed.is_empty() {
-            return Err(VaultError::Validation(
-                "This kind of item has no secret fields".to_string(),
-            ));
+            return Err(VaultError::Validation(ValidationError::NoSecretFields));
         }
         if !allowed.contains(&field_key) {
-            return Err(VaultError::Validation(format!(
-                "Unknown secret field '{field_key}' for this kind of item"
-            )));
+            return Err(VaultError::Validation(
+                ValidationError::UnknownSecretField {
+                    field: field_key.to_string(),
+                },
+            ));
         }
 
         // No secrets entry at all, or an entry without this field, simply
@@ -875,18 +867,18 @@ impl VaultManager {
                 .items
                 .iter()
                 .find(|i| i.id == item_id)
-                .ok_or(VaultError::ItemNotFound(item_id.to_string()))?;
+                .ok_or(VaultError::ItemNotFound)?;
 
             let allowed = allowed_secret_keys(&item.kind);
             if allowed.is_empty() {
-                return Err(VaultError::Validation(
-                    "This kind of item has no secret fields".to_string(),
-                ));
+                return Err(VaultError::Validation(ValidationError::NoSecretFields));
             }
             if !allowed.contains(&field_key) {
-                return Err(VaultError::Validation(format!(
-                    "Unknown secret field '{field_key}' for this kind of item",
-                )));
+                return Err(VaultError::Validation(
+                    ValidationError::UnknownSecretField {
+                        field: field_key.to_string(),
+                    },
+                ));
             }
 
             // Clearing a field the item doesn't even have is a no-op
@@ -948,7 +940,7 @@ impl VaultManager {
                 validation::secret_value(&pw)?;
                 Ok(zxcvbn(&pw, &[]))
             }
-            None => Err(VaultError::Validation("Item has no password".to_string())),
+            None => Err(VaultError::Validation(ValidationError::NoPassword)),
         }
     }
 
@@ -999,8 +991,7 @@ fn replace_file_atomically(
 mod tests {
     use super::*;
     use crate::{
-        SECRET_FIELD_CARD_NUMBER, SECRET_FIELD_PIN, SECRET_FIELD_SECURITY_CODE,
-        card_number_last4,
+        card_number_last4, SECRET_FIELD_CARD_NUMBER, SECRET_FIELD_PIN, SECRET_FIELD_SECURITY_CODE,
     };
 
     fn setup() -> PathBuf {
@@ -1105,12 +1096,13 @@ mod tests {
 
         // Vault is stamped with the current schema version
         assert_eq!(migrated.schema_version, CURRENT_SCHEMA_VERSION);
-        assert!(manager.is_dirty(vault_id), "Migrated vault must be flagged dirty");
+        assert!(
+            manager.is_dirty(vault_id),
+            "Migrated vault must be flagged dirty"
+        );
 
         // Every account migrated with identical metadata
-        let all = manager
-            .get_all_items(ItemFilter::default())
-            .unwrap();
+        let all = manager.get_all_items(ItemFilter::default()).unwrap();
         assert_eq!(all.len(), 2);
         for legacy in &accounts {
             let view = match all
@@ -1143,7 +1135,8 @@ mod tests {
 
         // Raw unmodified file is backed up beside the vault
         assert!(backup_path.exists());
-        let raw = std::fs::read(temp_dir.join("vaults").join(format!("{}.vault", vault_id))).unwrap();
+        let raw =
+            std::fs::read(temp_dir.join("vaults").join(format!("{}.vault", vault_id))).unwrap();
         assert_eq!(
             std::fs::read(&backup_path).unwrap(),
             raw,
@@ -1220,7 +1213,10 @@ mod tests {
 
         match result {
             Err(VaultError::Serialization(_)) => {}
-            other => panic!("Expected serialization error, got: {:?}", other.map(|v| v.id)),
+            other => panic!(
+                "Expected serialization error, got: {:?}",
+                other.map(|v| v.id)
+            ),
         }
 
         // Original file untouched, no backup created
@@ -1503,12 +1499,12 @@ mod tests {
         manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
 
         assert_eq!(
-            manager.get_vault(vault.id).unwrap().items[0].icon.as_deref(),
+            manager.get_vault(vault.id).unwrap().items[0]
+                .icon
+                .as_deref(),
             Some(PNG_ICON)
         );
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
-            .unwrap();
+        let items = manager.get_all_items(crate::ItemFilter::default()).unwrap();
         let crate::SafeItem::Note(view) = &items[0] else {
             panic!("expected note view");
         };
@@ -1564,9 +1560,7 @@ mod tests {
             "icon sanitisation must not overwrite the migration backup"
         );
 
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
-            .unwrap();
+        let items = manager.get_all_items(crate::ItemFilter::default()).unwrap();
         let crate::SafeItem::Note(view) = &items[0] else {
             panic!("expected note view");
         };
@@ -1725,7 +1719,7 @@ mod tests {
         };
         assert!(matches!(
             manager.get_item_password_strength(vault.id, no_password_id),
-            Err(VaultError::Validation(ref msg)) if msg.contains("no password")
+            Err(VaultError::Validation(ValidationError::NoPassword))
         ));
     }
 
@@ -1755,11 +1749,7 @@ mod tests {
         // Lock and re-unlock — data should NOT be there (wasn't flushed)
         manager.lock_vault(Some(vault.id));
         let re_unlocked = manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
-        assert_eq!(
-            re_unlocked.items.len(),
-            0,
-            "Batch changes were not flushed"
-        );
+        assert_eq!(re_unlocked.items.len(), 0, "Batch changes were not flushed");
 
         // Re-add in batch mode
         manager.set_autosave(false);
@@ -1847,7 +1837,12 @@ mod tests {
 
     // ============ Item command surface (notes first) ============
 
-    fn add_test_note(manager: &mut VaultManager, vault_id: VaultId, title: &str, body: &str) -> SafeItem {
+    fn add_test_note(
+        manager: &mut VaultManager,
+        vault_id: VaultId,
+        title: &str,
+        body: &str,
+    ) -> SafeItem {
         manager
             .add_item(
                 vault_id,
@@ -1906,9 +1901,7 @@ mod tests {
         add_test_account_item(&mut manager, vault.id, "octocat", "pw");
         add_test_note(&mut manager, vault.id, "Recipe", "Pasta carbonara for two");
 
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
-            .unwrap();
+        let items = manager.get_all_items(crate::ItemFilter::default()).unwrap();
         assert_eq!(items.len(), 2);
         let kinds: Vec<&str> = items
             .iter()
@@ -1977,9 +1970,7 @@ mod tests {
         // Persists across unlock
         manager.lock_vault(Some(vault.id));
         manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
-            .unwrap();
+        let items = manager.get_all_items(crate::ItemFilter::default()).unwrap();
         let crate::SafeItem::Note(view) = &items[0] else {
             panic!("expected note view");
         };
@@ -2014,7 +2005,7 @@ mod tests {
         assert!(matches!(by_id, crate::SafeItem::Note(_)));
 
         let missing = manager.get_item_by_id(Uuid::new_v4());
-        assert!(matches!(missing, Err(VaultError::ItemNotFound(_))));
+        assert!(matches!(missing, Err(VaultError::ItemNotFound)));
     }
 
     #[test]
@@ -2043,7 +2034,10 @@ mod tests {
         manager.delete_item(vault.id, account_id).unwrap();
         let vault_ref = manager.get_vault(vault.id).unwrap();
         assert!(vault_ref.items.is_empty());
-        assert!(vault_ref.secrets.is_empty(), "Deleting must drop secrets too");
+        assert!(
+            vault_ref.secrets.is_empty(),
+            "Deleting must drop secrets too"
+        );
     }
 
     #[test]
@@ -2086,7 +2080,7 @@ mod tests {
         let same = manager.move_item(vault_a.id, note_id, vault_a.id);
         assert!(matches!(same, Err(VaultError::Validation(_))));
         let missing = manager.move_item(vault_a.id, Uuid::new_v4(), vault_b.id);
-        assert!(matches!(missing, Err(VaultError::ItemNotFound(_))));
+        assert!(matches!(missing, Err(VaultError::ItemNotFound)));
 
         // Move the note
         let moved_note = manager.move_item(vault_a.id, note_id, vault_b.id).unwrap();
@@ -2105,7 +2099,9 @@ mod tests {
             .all(|i| i.id != note_id));
 
         // Move the account: its secret must be remapped, not dropped
-        let moved_account = manager.move_item(vault_a.id, account_id, vault_b.id).unwrap();
+        let moved_account = manager
+            .move_item(vault_a.id, account_id, vault_b.id)
+            .unwrap();
         let account_view = match &moved_account {
             crate::SafeItem::Account(view) => view.clone(),
             _ => panic!("expected account view"),
@@ -2115,7 +2111,11 @@ mod tests {
         let secret = manager
             .get_item_secret(vault_b.id, account_view.id, SECRET_FIELD_PASSWORD)
             .unwrap();
-        assert_eq!(secret.as_deref(), Some("hunter2"), "secret entry must move with the item");
+        assert_eq!(
+            secret.as_deref(),
+            Some("hunter2"),
+            "secret entry must move with the item"
+        );
 
         let vault_ref = manager.get_vault(vault_a.id).unwrap();
         assert!(vault_ref.items.is_empty(), "source vault is emptied out");
@@ -2167,12 +2167,10 @@ mod tests {
         assert!(vault_ref.secrets.is_empty());
 
         // Tagged correctly when fetched by id
-        let by_id = match manager.get_item_by_id(
-            match &identity {
-                crate::SafeItem::Identity(i) => i.id,
-                _ => panic!("expected identity"),
-            },
-        ) {
+        let by_id = match manager.get_item_by_id(match &identity {
+            crate::SafeItem::Identity(i) => i.id,
+            _ => panic!("expected identity"),
+        }) {
             Ok(crate::SafeItem::Identity(_)) => true,
             _ => false,
         };
@@ -2218,9 +2216,7 @@ mod tests {
         manager.lock_vault(Some(vault.id));
         manager.unlock_vault(vault.id, MASTER_PW, &KEY).unwrap();
 
-        let items = manager
-            .get_all_items(crate::ItemFilter::default())
-            .unwrap();
+        let items = manager.get_all_items(crate::ItemFilter::default()).unwrap();
         let crate::SafeItem::Identity(view) = &items[0] else {
             panic!("expected identity view");
         };
@@ -2283,7 +2279,9 @@ mod tests {
             _ => panic!("expected identity"),
         };
 
-        let moved = manager.move_item(vault_a.id, identity_id, vault_b.id).unwrap();
+        let moved = manager
+            .move_item(vault_a.id, identity_id, vault_b.id)
+            .unwrap();
         assert!(matches!(moved, crate::SafeItem::Identity(_)));
         assert_eq!(manager.get_vault(vault_a.id).unwrap().items.len(), 0);
 
@@ -2687,10 +2685,7 @@ mod tests {
                         crate::SECRET_FIELD_CARD_NUMBER,
                         "4111 1111 1111 1234".to_string(),
                     ),
-                    crate::SecretInput::new(
-                        crate::SECRET_FIELD_SECURITY_CODE,
-                        "789".to_string(),
-                    ),
+                    crate::SecretInput::new(crate::SECRET_FIELD_SECURITY_CODE, "789".to_string()),
                     crate::SecretInput::new(SECRET_FIELD_PIN, "4321".to_string()),
                 ]),
             )
@@ -2799,22 +2794,13 @@ mod tests {
             search(Some(vault_a.id), None, None, Some("sharedterm")).len(),
             1
         );
-        assert_eq!(
-            search(None, Some(true), None, Some("sharedterm")).len(),
-            1
-        );
+        assert_eq!(search(None, Some(true), None, Some("sharedterm")).len(), 1);
         assert_eq!(
             search(None, None, Some(vec!["beta"]), Some("sharedterm")).len(),
             1
         );
         assert_eq!(
-            search(
-                None,
-                Some(true),
-                Some(vec!["alpha"]),
-                Some("sharedterm")
-            )
-            .len(),
+            search(None, Some(true), Some(vec!["alpha"]), Some("sharedterm")).len(),
             1
         );
         assert!(search(
@@ -2827,7 +2813,13 @@ mod tests {
 
         // An empty folded query is still subject to the other filters.
         assert_eq!(
-            search(Some(vault_a.id), Some(true), Some(vec!["alpha"]), Some("  ")).len(),
+            search(
+                Some(vault_a.id),
+                Some(true),
+                Some(vec!["alpha"]),
+                Some("  ")
+            )
+            .len(),
             1
         );
         assert!(search(None, Some(true), Some(vec!["beta"]), Some(" \u{200F} ")).is_empty());
@@ -2896,8 +2888,12 @@ mod tests {
         // budgets (10 ms for 1k typical items, 50 ms for 10k items).
         let budget_scale = if cfg!(debug_assertions) { 20.0 } else { 1.0 };
 
-        manager.unlocked_vaults.get_mut(&vault.id).unwrap().vault.items =
-            make_typical_items(1_000);
+        manager
+            .unlocked_vaults
+            .get_mut(&vault.id)
+            .unwrap()
+            .vault
+            .items = make_typical_items(1_000);
         let typical_ms = measure_median_ms(&mut manager);
         assert!(
             typical_ms < 10.0 * budget_scale,
@@ -2912,13 +2908,19 @@ mod tests {
             .cycle()
             .take(100_000)
             .collect();
-        let long_multilingual: String = "café naïve Straße ".chars().cycle().take(100_000).collect();
+        let long_multilingual: String =
+            "café naïve Straße ".chars().cycle().take(100_000).collect();
         for i in 0..5 {
             items.push(make_note(10_000 + i, long_ascii.clone()));
         }
         items.push(make_note(10_005, long_multilingual));
         assert_eq!(items.len(), 10_000);
-        manager.unlocked_vaults.get_mut(&vault.id).unwrap().vault.items = items;
+        manager
+            .unlocked_vaults
+            .get_mut(&vault.id)
+            .unwrap()
+            .vault
+            .items = items;
         let large_ms = measure_median_ms(&mut manager);
         assert!(
             large_ms < 50.0 * budget_scale,
@@ -2966,10 +2968,7 @@ mod tests {
                         crate::SECRET_FIELD_CARD_NUMBER,
                         "4111 1111 1111 1234".to_string(),
                     ),
-                    crate::SecretInput::new(
-                        crate::SECRET_FIELD_SECURITY_CODE,
-                        "123".to_string(),
-                    ),
+                    crate::SecretInput::new(crate::SECRET_FIELD_SECURITY_CODE, "123".to_string()),
                     crate::SecretInput::new(crate::SECRET_FIELD_PIN, "4321".to_string()),
                 ]),
             )
@@ -3066,8 +3065,14 @@ mod tests {
 
     #[test]
     fn test_card_number_last4_derivation() {
-        assert_eq!(card_number_last4("4111 1111 1111 1234"), Some("1234".into()));
-        assert_eq!(card_number_last4("4111-1111-1111-1234"), Some("1234".into()));
+        assert_eq!(
+            card_number_last4("4111 1111 1111 1234"),
+            Some("1234".into())
+        );
+        assert_eq!(
+            card_number_last4("4111-1111-1111-1234"),
+            Some("1234".into())
+        );
         assert_eq!(card_number_last4("4111111111111234"), Some("1234".into()));
         assert_eq!(card_number_last4("123"), None, "too short");
         assert_eq!(card_number_last4(""), None);
@@ -3109,7 +3114,12 @@ mod tests {
 
         // Adding a secret afterwards reflects in the next safe view
         manager
-            .update_item_secret(vault.id, card_id, SECRET_FIELD_PIN, Some("9999".to_string()))
+            .update_item_secret(
+                vault.id,
+                card_id,
+                SECRET_FIELD_PIN,
+                Some("9999".to_string()),
+            )
             .unwrap();
         assert!(matches!(
             manager.get_item_by_id(card_id).unwrap(),
@@ -3136,8 +3146,8 @@ mod tests {
         // Unknown key on a card
         let unknown = manager.get_item_secret(vault.id, card_id, "cvv2");
         match unknown {
-            Err(VaultError::Validation(msg)) => {
-                assert!(msg.contains("Unknown secret field 'cvv2'"))
+            Err(VaultError::Validation(ValidationError::UnknownSecretField { field })) => {
+                assert_eq!(field, "cvv2")
             }
             other => panic!("expected validation error, got {other:?}"),
         }
@@ -3163,13 +3173,16 @@ mod tests {
             .get_item_secret(vault.id, note_id, SECRET_FIELD_CARD_NUMBER)
             .unwrap_err();
         assert!(
-            matches!(secretless, VaultError::Validation(ref msg) if msg.contains("no secret fields")),
+            matches!(
+                secretless,
+                VaultError::Validation(ValidationError::NoSecretFields)
+            ),
             "got {secretless:?}"
         );
 
         // Nonexistent item
         let missing = manager.get_item_secret(vault.id, Uuid::new_v4(), SECRET_FIELD_PIN);
-        assert!(matches!(missing, Err(VaultError::ItemNotFound(_))));
+        assert!(matches!(missing, Err(VaultError::ItemNotFound)));
     }
 
     #[test]
@@ -3188,7 +3201,12 @@ mod tests {
 
         // Set replaces the value...
         manager
-            .update_item_secret(vault.id, card_id, SECRET_FIELD_PIN, Some("9999".to_string()))
+            .update_item_secret(
+                vault.id,
+                card_id,
+                SECRET_FIELD_PIN,
+                Some("9999".to_string()),
+            )
             .unwrap();
         assert_eq!(
             manager
@@ -3341,7 +3359,11 @@ mod tests {
 
         assert!(matches!(
             result,
-            Err(VaultError::Validation(ref msg)) if msg.contains("between 1 and 12")
+            Err(VaultError::Validation(ValidationError::CardExpiryRange {
+                min: 1,
+                max: 12,
+                value: 13
+            }))
         ));
         assert_eq!(manager.get_vault(vault.id).unwrap().items.len(), 0);
     }
@@ -3367,7 +3389,11 @@ mod tests {
             }),
             Some(vec![crate::SecretInput::new("cvv2", "123".to_string())]),
         );
-        assert!(matches!(bad_key, Err(VaultError::Validation(msg)) if msg.contains("Unknown secret field")));
+        assert!(matches!(
+            bad_key,
+            Err(VaultError::Validation(ValidationError::UnknownSecretField { ref field }))
+                if field == "cvv2"
+        ));
 
         // Secrets sent for a secret-less kind
         let secretless = manager.add_item(
@@ -3384,7 +3410,10 @@ mod tests {
             )]),
         );
         assert!(
-            matches!(secretless, Err(VaultError::Validation(ref msg)) if msg.contains("no secret fields")),
+            matches!(
+                secretless,
+                Err(VaultError::Validation(ValidationError::NoSecretFields))
+            ),
             "got {secretless:?}"
         );
 
@@ -3412,7 +3441,10 @@ mod tests {
         assert!(!live.exists(), "live vault file still exists");
         assert!(tombstone.exists(), "tombstone was not written");
         assert_eq!(std::fs::read(&tombstone).unwrap(), before);
-        assert!(manager.get_vault(vault.id).is_err(), "vault stayed unlocked");
+        assert!(
+            manager.get_vault(vault.id).is_err(),
+            "vault stayed unlocked"
+        );
 
         // The vaults directory now contains the tombstone and no live file.
         let entries: Vec<_> = std::fs::read_dir(&manager.vaults_dir)

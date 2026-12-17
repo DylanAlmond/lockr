@@ -14,53 +14,65 @@ use crate::user_manager::UserManager;
 use crate::validation;
 use crate::vault_manager::VaultManager;
 use crate::{
-    ItemFilter, IntoSafe, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput, UserId, VaultId,
-    VaultError,
+    ApiError, IntoSafe, ItemFilter, NewItemData, SafeItem, SafeUser, SafeVault, SecretInput,
+    UserId, VaultError, VaultId,
 };
 
-/// One user-facing message for every deletion failure: wrong password,
-/// foreign vault, missing file and filesystem errors are indistinguishable to
-/// the renderer, and no filesystem path crosses IPC (F-14, F-29 boundary).
-const DELETE_VAULT_FAILED: &str = "Could not delete the vault";
-
-/// One generic copy failure for every cause: no unlock, foreign vault, missing
-/// field, clipboard unavailable. No secret, field value or crypto detail
-/// crosses IPC (F-11, R-S4, 16.5.1 boundary).
-const COPY_SECRET_FAILED: &str = "Could not copy the secret";
+/// One generic wire error for every deletion failure: wrong password, foreign
+/// vault, missing file and filesystem errors are indistinguishable to the
+/// renderer, and no filesystem path crosses IPC (F-14, F-29 boundary).
+fn mask_failure(error: VaultError) -> ApiError {
+    if error.is_unexpected() {
+        // Keep the diagnostic detail on stderr only, never on the wire.
+        let _ = ApiError::from(error);
+    }
+    ApiError::empty("internal.unexpected")
+}
 
 /// The ACL predicate over a list already resolved from `active_vault_ids`.
-fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), String> {
+fn require_owned(owned: &[VaultId], vault_id: VaultId) -> Result<(), VaultError> {
     if owned.contains(&vault_id) {
         Ok(())
     } else {
-        Err(VaultError::NotFound(vault_id.to_string()).to_string())
+        Err(VaultError::VaultNotFound)
     }
 }
 
 /// F-17: bound a UUID-shaped IPC argument before the parser scans it. A parse
-/// failure is reported as a coded `invalid_id` error; the UUID parser's own
-/// Display can echo the offending character, so that detail stays in Debug
-/// (F-29).
-fn parse_uuid(value: &str) -> Result<Uuid, String> {
-    validation::uuid(value).map_err(|e| e.to_string())?;
-    Uuid::parse_str(value).map_err(|e| VaultError::from(e).to_string())
+/// failure is reported as `request.invalid_id` with the argument name only;
+/// the UUID parser's own Display can echo the offending character, so that
+/// detail never reaches the wire (F-29).
+fn parse_uuid(value: &str, argument: &str) -> Result<Uuid, VaultError> {
+    if validation::uuid(value).is_err() {
+        return Err(VaultError::InvalidId {
+            argument: argument.to_string(),
+        });
+    }
+    Uuid::parse_str(value).map_err(|_| VaultError::InvalidId {
+        argument: argument.to_string(),
+    })
 }
 
 /// Parse `vault_id` and prove the active User owns it, in one place. Every
 /// vault/item/secret command starts here before touching the unlocked map.
 /// This is the ACL only; the session boundary is enforced once by
 /// `with_session` in the command wrapper.
-fn owned_vault(state: &ManagerState, vault_id: &str) -> Result<VaultId, String> {
-    let id = parse_uuid(vault_id)?;
-    let owned = state
-        .user_manager
-        .active_vault_ids()
-        .map_err(|e| e.to_string())?;
-    if let Err(error) = require_owned(&owned, id) {
+fn owned_vault_named(
+    state: &ManagerState,
+    vault_id: &str,
+    argument: &str,
+) -> Result<VaultId, VaultError> {
+    let id = parse_uuid(vault_id, argument)?;
+    let owned = state.user_manager.active_vault_ids()?;
+    if require_owned(&owned, id).is_err() {
         state.record_denied(id);
-        return Err(error);
+        return Err(VaultError::VaultNotFound);
     }
     Ok(id)
+}
+
+fn owned_vault(state: &ManagerState, vault_id: &str) -> Result<VaultId, VaultError> {
+    owned_vault_named(state, vault_id, "vault_id")
 }
 
 /// Explicit named fields `update_item` accepts. Identity, timestamps and the
@@ -103,24 +115,25 @@ impl ManagerState {
     /// Validate the active session and record the command as activity. On
     /// expiry the session is torn down, not merely hidden: vaults lock and
     /// cached credentials are zeroized before the error returns.
-    fn require_session(&mut self) -> Result<(), String> {
+    fn require_session(&mut self) -> Result<(), VaultError> {
         if self.session.activity(SessionNow::now()).is_err() {
             self.end_session();
-            return Err(VaultError::SessionExpired.to_string());
+            return Err(VaultError::SessionExpired);
         }
 
         Ok(())
     }
 
-    /// Record an unexpected error class at the command boundary. The UI-facing
-    /// message is already coded and generic (`<code>: <message>`), so only the
-    /// code is kept - never the message, which may name a field or an id
+    /// Record an unexpected error class at the command boundary. Only the
+    /// stable code is kept - never detail, which may name a field, path or id
     /// (F-27 / 16.3.4). Expected outcomes (authentication, validation,
     /// ownership) are not "unexpected errors" and are logged as their own
     /// events.
-    fn record_error_message(&self, message: &str) {
-        if let Some(class) = VaultError::unexpected_code(message) {
-            self.security_log.record(SecurityEvent::Error { class });
+    fn record_error(&self, error: &VaultError) {
+        if error.is_unexpected() {
+            self.security_log.record(SecurityEvent::Error {
+                class: error.code(),
+            });
         }
     }
 
@@ -130,11 +143,11 @@ impl ManagerState {
     /// registration path cannot drift apart.
     fn recording_errors<T>(
         &mut self,
-        body: impl FnOnce(&mut Self) -> Result<T, String>,
-    ) -> Result<T, String> {
+        body: impl FnOnce(&mut Self) -> Result<T, VaultError>,
+    ) -> Result<T, VaultError> {
         let result = body(self);
-        if let Err(message) = &result {
-            self.record_error_message(message);
+        if let Err(error) = &result {
+            self.record_error(error);
         }
         result
     }
@@ -190,7 +203,8 @@ impl ManagerState {
         // recording (F-27 / 16.3.4).
         if let Ok(owned) = self.user_manager.active_vault_ids() {
             if self.vault_manager.flush_vaults(&owned).is_err() {
-                self.security_log.record(SecurityEvent::Error { class: "flush" });
+                self.security_log
+                    .record(SecurityEvent::Error { class: "flush" });
             }
         }
 
@@ -206,8 +220,8 @@ impl ManagerState {
 /// repeating the guard.
 fn with_session<T>(
     state: &mut ManagerState,
-    body: impl FnOnce(&mut ManagerState) -> Result<T, String>,
-) -> Result<T, String> {
+    body: impl FnOnce(&mut ManagerState) -> Result<T, VaultError>,
+) -> Result<T, VaultError> {
     state.require_session()?;
     state.recording_errors(body)
 }
@@ -217,16 +231,16 @@ pub fn register_user(
     state: AppState,
     name: String,
     master_password: String,
-) -> Result<Vec<SafeVault>, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    register_user_impl(&mut state, name, master_password)
+) -> Result<Vec<SafeVault>, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    register_user_impl(&mut state, name, master_password).map_err(ApiError::from)
 }
 
 fn register_user_impl(
     state: &mut ManagerState,
     name: String,
     master_password: String,
-) -> Result<Vec<SafeVault>, String> {
+) -> Result<Vec<SafeVault>, VaultError> {
     // Registration is unauthenticated, so it does not pass `with_session`.
     // Record only the unexpected classes here; a policy or bounds rejection is
     // an expected outcome (F-27 / 16.3.4).
@@ -237,15 +251,10 @@ fn register_user_body(
     state: &mut ManagerState,
     name: String,
     master_password: String,
-) -> Result<Vec<SafeVault>, String> {
+) -> Result<Vec<SafeVault>, VaultError> {
     // F-17: reject an oversize profile name before the teardown, so an
     // invalid registration cannot log out the active User.
-    validation::text(
-        &name,
-        "Profile name",
-        validation::MAX_PROFILE_NAME_LENGTH,
-    )
-    .map_err(|e| e.to_string())?;
+    validation::text(&name, "profile_name", validation::MAX_PROFILE_NAME_LENGTH)?;
 
     // F-18: reject a weak candidate before the teardown. A policy failure
     // must not log out the User who is currently active.
@@ -264,32 +273,21 @@ fn register_user_body(
             ..
         } = state;
 
-        let user = user_manager
-            .register(name, &master_password)
-            .map_err(|e| e.to_string())?;
+        let user = user_manager.register(name, &master_password)?;
 
-        let sk = user_manager
-            .login(&user.id, &master_password)
-            .map_err(|e| e.to_string())?;
+        let sk = user_manager.login(&user.id, &master_password)?;
 
         *mp_state = Some(master_password);
         *sk_state = Some(sk);
 
-        let mp = mp_state
-            .as_ref()
-            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
-        let sk = sk_state
-            .as_ref()
-            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+        let mp = mp_state.as_ref().ok_or(VaultError::SessionNone)?;
+        let sk = sk_state.as_ref().ok_or(VaultError::SessionNone)?;
 
         // Create default vault
-        let new_vault = vault_manager
-            .create_vault("Personal".to_string(), "#6240BF".to_string(), mp, sk)
-            .map_err(|e| e.to_string())?;
+        let new_vault =
+            vault_manager.create_vault("Personal".to_string(), "#6240BF".to_string(), mp, sk)?;
 
-        user_manager
-            .add_vault_to_user(new_vault.id)
-            .map_err(|e| e.to_string())?;
+        user_manager.add_vault_to_user(new_vault.id)?;
     }
 
     // The teardown above locked every prior vault, so this is exactly the
@@ -299,70 +297,58 @@ fn register_user_body(
 }
 
 #[tauri::command]
-pub fn get_users(state: AppState) -> Result<Vec<SafeUser>, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
-    get_users_impl(&state)
+pub fn get_users(state: AppState) -> Result<Vec<SafeUser>, ApiError> {
+    let state = state.lock().map_err(|_| VaultError::Internal)?;
+    get_users_impl(&state).map_err(ApiError::from)
 }
 
 /// The profile picker is reachable before login, so an unreadable profile file
 /// is an unexpected error class rather than an authentication event (F-27 /
 /// 16.3.4). A skipped corrupt profile is recorded once per call, with no path
 /// or parser detail.
-fn get_users_impl(state: &ManagerState) -> Result<Vec<SafeUser>, String> {
+fn get_users_impl(state: &ManagerState) -> Result<Vec<SafeUser>, VaultError> {
     match state.user_manager.get_users_with_failures() {
         Ok((users, failures)) => {
             if failures > 0 {
-                state
-                    .security_log
-                    .record(SecurityEvent::Error { class: "profile_parse" });
+                state.security_log.record(SecurityEvent::Error {
+                    class: "profile_parse",
+                });
             }
             Ok(users.iter().map(SafeUser::from).collect())
         }
         Err(error) => {
-            state.record_error_message(&error.to_string());
-            Err(error.to_string())
+            state.record_error(&error);
+            Err(error)
         }
     }
 }
 
 #[tauri::command]
-pub fn get_user(state: AppState) -> Result<SafeUser, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        get_user_impl(state)
-    })
+pub fn get_user(state: AppState) -> Result<SafeUser, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| get_user_impl(state)).map_err(ApiError::from)
 }
 
-fn get_user_impl(state: &ManagerState) -> Result<SafeUser, String> {
+fn get_user_impl(state: &ManagerState) -> Result<SafeUser, VaultError> {
     let user_id = state
         .user_manager
         .active_user_id
         .as_ref()
-        .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+        .ok_or(VaultError::SessionNone)?;
 
-    Ok(SafeUser::from(
-        &state
-            .user_manager
-            .get_user(user_id)
-            .map_err(|e| e.to_string())?,
-    ))
+    Ok(SafeUser::from(&state.user_manager.get_user(user_id)?))
 }
 
 #[tauri::command]
-pub fn get_user_by_id(state: AppState, id: String) -> Result<SafeUser, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
-    get_user_by_id_impl(&state, &id)
+pub fn get_user_by_id(state: AppState, id: String) -> Result<SafeUser, ApiError> {
+    let state = state.lock().map_err(|_| VaultError::Internal)?;
+    get_user_by_id_impl(&state, &id).map_err(ApiError::from)
 }
 
-fn get_user_by_id_impl(state: &ManagerState, id: &str) -> Result<SafeUser, String> {
-    let user_id: UserId = parse_uuid(id)?;
+fn get_user_by_id_impl(state: &ManagerState, id: &str) -> Result<SafeUser, VaultError> {
+    let user_id: UserId = parse_uuid(id, "id")?;
 
-    Ok(SafeUser::from(
-        &state
-            .user_manager
-            .get_user(&user_id)
-            .map_err(|e| e.to_string())?,
-    ))
+    Ok(SafeUser::from(&state.user_manager.get_user(&user_id)?))
 }
 
 #[tauri::command]
@@ -371,14 +357,12 @@ pub fn update_profile(
     name: Option<String>,
     color: Option<String>,
     icon: Option<String>,
-) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
-        state
-            .user_manager
-            .update_profile(name, color, icon)
-            .map_err(|e| e.to_string())
+        state.user_manager.update_profile(name, color, icon)
     })
+    .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -386,23 +370,23 @@ pub fn login_user(
     state: AppState,
     id: String,
     master_password: String,
-) -> Result<Vec<SafeVault>, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    login_user_impl(&mut state, &id, master_password)
+) -> Result<Vec<SafeVault>, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    login_user_impl(&mut state, &id, master_password).map_err(ApiError::from)
 }
 
 fn login_user_impl(
     state: &mut ManagerState,
     id: &str,
     master_password: String,
-) -> Result<Vec<SafeVault>, String> {
+) -> Result<Vec<SafeVault>, VaultError> {
     // F-13: end the prior session before adopting new credentials. A failed
     // login leaves no session rather than the previous User's unlocked vaults.
     // This also applies to a throttled attempt: a profile switch that does not
     // succeed must not leave the prior User unlocked.
     state.end_session();
 
-    let user_id: UserId = parse_uuid(id)?;
+    let user_id: UserId = parse_uuid(id, "id")?;
 
     // Do not grow the throttle file for random UUIDs; a profile that does not
     // exist cannot be locked and has no verifier to run. The attempt itself is
@@ -411,7 +395,7 @@ fn login_user_impl(
         state
             .security_log
             .record(SecurityEvent::LoginFailure { user: user_id });
-        return Err(VaultError::UserNotFound("User not registered".into()).to_string());
+        return Err(VaultError::UserNotRegistered);
     }
 
     // F-15: the throttle owns the order - it checks the lock before the
@@ -432,7 +416,9 @@ fn login_user_impl(
                 match error {
                     // A failed verification, including a profile that vanished
                     // after the existence check, is an authentication failure.
-                    VaultError::AuthenticationFailed | VaultError::UserNotFound(_) => {
+                    VaultError::AuthenticationFailed
+                    | VaultError::UserNotRegistered
+                    | VaultError::UserNotFound => {
                         security_log.record(SecurityEvent::LoginFailure { user: user_id })
                     }
                     // Only an unexpected class is an "error"; the code is
@@ -456,12 +442,10 @@ fn login_user_impl(
             state.security_log.record(SecurityEvent::LoginLockout {
                 retry_after_secs: status.retry_after_secs,
             });
-            return Err(login_throttle::throttled_message(
-                status.retry_after_secs,
-            ));
+            return Err(VaultError::Throttled);
         }
         Err(login_throttle::AdmitError::Verifier(error)) => {
-            return Err(error.to_string());
+            return Err(error);
         }
     };
 
@@ -478,12 +462,8 @@ fn login_user_impl(
         *mp_state = Some(master_password);
         *sk_state = Some(sk);
 
-        let mp = mp_state
-            .as_ref()
-            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
-        let sk = sk_state
-            .as_ref()
-            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+        let mp = mp_state.as_ref().ok_or(VaultError::SessionNone)?;
+        let sk = sk_state.as_ref().ok_or(VaultError::SessionNone)?;
 
         let user = match user_manager.get_user(&user_id) {
             Ok(user) => user,
@@ -492,9 +472,11 @@ fn login_user_impl(
                 // verifier and the read is a control failure, not a login
                 // failure; record its class only (F-27 / 16.3.4).
                 if error.is_unexpected() {
-                    security_log.record(SecurityEvent::Error { class: error.code() });
+                    security_log.record(SecurityEvent::Error {
+                        class: error.code(),
+                    });
                 }
-                return Err(error.to_string());
+                return Err(error);
             }
         };
 
@@ -517,8 +499,8 @@ fn login_user_impl(
 }
 
 #[tauri::command]
-pub fn logout(state: AppState) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+pub fn logout(state: AppState) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     logout_impl(&mut state);
     Ok(())
 }
@@ -534,8 +516,8 @@ fn logout_impl(state: &mut ManagerState) {
 /// The idle and absolute lifetimes, in seconds, so the renderer drives its
 /// timer from the core's policy instead of a second hard-coded copy.
 #[tauri::command]
-pub fn get_session_policy() -> crate::session::SessionPolicy {
-    crate::session::policy()
+pub fn get_session_policy() -> Result<crate::session::SessionPolicy, ApiError> {
+    Ok(crate::session::policy())
 }
 
 /// Record renderer interaction as activity so the core's idle clock follows a
@@ -544,14 +526,14 @@ pub fn get_session_policy() -> crate::session::SessionPolicy {
 /// not the idle clock — is the hard cap. An expired session is not revived:
 /// `require_session` tears it down and returns `session expired`.
 #[tauri::command]
-pub fn touch_session(state: AppState) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    state.require_session()
+pub fn touch_session(state: AppState) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    state.require_session().map_err(ApiError::from)
 }
 
 #[tauri::command]
-pub fn delete_user(state: AppState) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+pub fn delete_user(state: AppState) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         // No flush here by design: the profile and its vault records are being
         // removed, so persisting pending changes would write data the User just
@@ -567,23 +549,21 @@ pub fn delete_user(state: AppState) -> Result<(), String> {
             // Do not leave a half-torn-down active User if removal failed.
             state.end_session();
         }
-        deleted.map_err(|e| e.to_string())
+        deleted
     })
+    .map_err(ApiError::from)
 }
 
 #[tauri::command]
-pub fn list_vault_ids(state: AppState) -> Result<Vec<String>, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        list_vault_ids_impl(state)
-    })
+pub fn list_vault_ids(state: AppState) -> Result<Vec<String>, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| list_vault_ids_impl(state)).map_err(ApiError::from)
 }
 
-fn list_vault_ids_impl(state: &ManagerState) -> Result<Vec<String>, String> {
+fn list_vault_ids_impl(state: &ManagerState) -> Result<Vec<String>, VaultError> {
     Ok(state
         .user_manager
-        .active_vault_ids()
-        .map_err(|e| e.to_string())?
+        .active_vault_ids()?
         .into_iter()
         .map(|id| id.to_string())
         .collect())
@@ -592,18 +572,13 @@ fn list_vault_ids_impl(state: &ManagerState) -> Result<Vec<String>, String> {
 /// Returns metadata for all vaults currently sitting in RAM that belong to
 /// the active User.
 #[tauri::command]
-pub fn get_unlocked_vaults(state: AppState) -> Result<Vec<SafeVault>, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        get_unlocked_vaults_impl(state)
-    })
+pub fn get_unlocked_vaults(state: AppState) -> Result<Vec<SafeVault>, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| get_unlocked_vaults_impl(state)).map_err(ApiError::from)
 }
 
-fn get_unlocked_vaults_impl(state: &ManagerState) -> Result<Vec<SafeVault>, String> {
-    let owned = state
-        .user_manager
-        .active_vault_ids()
-        .map_err(|e| e.to_string())?;
+fn get_unlocked_vaults_impl(state: &ManagerState) -> Result<Vec<SafeVault>, VaultError> {
+    let owned = state.user_manager.active_vault_ids()?;
 
     Ok(state
         .vault_manager
@@ -614,15 +589,12 @@ fn get_unlocked_vaults_impl(state: &ManagerState) -> Result<Vec<SafeVault>, Stri
 }
 
 #[tauri::command]
-pub fn create_vault(state: AppState, name: String, color: String) -> Result<SafeVault, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+pub fn create_vault(state: AppState, name: String, color: String) -> Result<SafeVault, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         // Fail before creating a file if no User is active: the new vault would
         // otherwise be orphaned on disk.
-        state
-            .user_manager
-            .active_vault_ids()
-            .map_err(|e| e.to_string())?;
+        state.user_manager.active_vault_ids()?;
 
         let ManagerState {
             vault_manager,
@@ -632,53 +604,39 @@ pub fn create_vault(state: AppState, name: String, color: String) -> Result<Safe
             ..
         } = &mut *state;
 
-        let mp = master_password
-            .as_ref()
-            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
-        let sk = secret_key
-            .as_ref()
-            .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+        let mp = master_password.as_ref().ok_or(VaultError::SessionNone)?;
+        let sk = secret_key.as_ref().ok_or(VaultError::SessionNone)?;
 
-        let vault = vault_manager
-            .create_vault(name, color, mp, sk)
-            .map_err(|e| e.to_string())?;
+        let vault = vault_manager.create_vault(name, color, mp, sk)?;
 
-        user_manager
-            .add_vault_to_user(vault.id)
-            .map_err(|e| e.to_string())?;
+        user_manager.add_vault_to_user(vault.id)?;
 
         Ok(vault.into_safe())
     })
+    .map_err(ApiError::from)
 }
 
 #[tauri::command]
-pub fn get_vault_by_id(state: AppState, vault_id: String) -> Result<SafeVault, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        get_vault_by_id_impl(state, &vault_id)
-    })
+pub fn get_vault_by_id(state: AppState, vault_id: String) -> Result<SafeVault, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| get_vault_by_id_impl(state, &vault_id)).map_err(ApiError::from)
 }
 
-fn get_vault_by_id_impl(state: &ManagerState, vault_id: &str) -> Result<SafeVault, String> {
+fn get_vault_by_id_impl(state: &ManagerState, vault_id: &str) -> Result<SafeVault, VaultError> {
     let id = owned_vault(state, vault_id)?;
 
-    let vault = state
-        .vault_manager
-        .get_vault(id)
-        .map_err(|e| e.to_string())?;
+    let vault = state.vault_manager.get_vault(id)?;
 
     Ok(vault.into_safe())
 }
 
 #[tauri::command]
-pub fn unlock_vault(state: AppState, vault_id: String) -> Result<SafeVault, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        unlock_vault_impl(state, &vault_id)
-    })
+pub fn unlock_vault(state: AppState, vault_id: String) -> Result<SafeVault, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| unlock_vault_impl(state, &vault_id)).map_err(ApiError::from)
 }
 
-fn unlock_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<SafeVault, String> {
+fn unlock_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<SafeVault, VaultError> {
     // Vue sends a string but Rust needs a Uuid
     let id = owned_vault(state, vault_id)?;
 
@@ -689,29 +647,21 @@ fn unlock_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<SafeVau
         ..
     } = state;
 
-    let mp = master_password
-        .as_ref()
-        .ok_or_else(|| VaultError::SessionExpired.to_string())?;
-    let sk = secret_key
-        .as_ref()
-        .ok_or_else(|| VaultError::SessionExpired.to_string())?;
+    let mp = master_password.as_ref().ok_or(VaultError::SessionNone)?;
+    let sk = secret_key.as_ref().ok_or(VaultError::SessionNone)?;
 
-    let vault = vault_manager
-        .unlock_vault(id, mp, sk)
-        .map_err(|e| e.to_string())?;
+    let vault = vault_manager.unlock_vault(id, mp, sk)?;
 
     Ok(vault.into_safe())
 }
 
 #[tauri::command]
-pub fn lock_vault(state: AppState, vault_id: Option<String>) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        lock_vault_impl(state, vault_id)
-    })
+pub fn lock_vault(state: AppState, vault_id: Option<String>) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| lock_vault_impl(state, vault_id)).map_err(ApiError::from)
 }
 
-fn lock_vault_impl(state: &mut ManagerState, vault_id: Option<String>) -> Result<(), String> {
+fn lock_vault_impl(state: &mut ManagerState, vault_id: Option<String>) -> Result<(), VaultError> {
     let id = match vault_id {
         Some(vid) => Some(owned_vault(state, &vid)?),
         None => None,
@@ -727,11 +677,12 @@ pub fn update_vault(
     vault_id: String,
     name: Option<String>,
     color: Option<String>,
-) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         update_vault_impl(state, &vault_id, name, color)
     })
+    .map_err(ApiError::from)
 }
 
 fn update_vault_impl(
@@ -739,13 +690,10 @@ fn update_vault_impl(
     vault_id: &str,
     name: Option<String>,
     color: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), VaultError> {
     let id = owned_vault(state, vault_id)?;
 
-    state
-        .vault_manager
-        .update_vault(id, name, color)
-        .map_err(|e| e.to_string())
+    state.vault_manager.update_vault(id, name, color)
 }
 
 /// Delete a vault after proving ownership and re-authenticating. The file is
@@ -757,37 +705,37 @@ pub fn delete_vault(
     state: AppState,
     vault_id: String,
     master_password: String,
-) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<(), ApiError> {
+    let mut state = state
+        .lock()
+        .map_err(|_| ApiError::from(VaultError::Internal))?;
     with_session(&mut state, |state| {
         delete_vault_impl(state, &vault_id, &master_password)
     })
+    .map_err(mask_failure)
 }
 
 fn delete_vault_impl(
     state: &mut ManagerState,
     vault_id: &str,
     master_password: &str,
-) -> Result<(), String> {
-    let failed = || DELETE_VAULT_FAILED.to_string();
+) -> Result<(), VaultError> {
+    let id = owned_vault(state, vault_id)?;
 
-    let id = owned_vault(state, vault_id).map_err(|_| failed())?;
-
-    let user_id = state.user_manager.active_user_id.ok_or_else(failed)?;
+    let user_id = state
+        .user_manager
+        .active_user_id
+        .ok_or(VaultError::SessionNone)?;
 
     // Fresh verification, with no session mutation: decrypt and zeroize the
     // profile's secret key, leaving active_user_id/active_path untouched.
     state
         .user_manager
-        .verify_master_password(&user_id, master_password)
-        .map_err(|_| failed())?;
+        .verify_master_password(&user_id, master_password)?;
 
-    state.vault_manager.delete_vault(id).map_err(|_| failed())?;
+    state.vault_manager.delete_vault(id)?;
 
-    state
-        .user_manager
-        .remove_vault_from_user(id)
-        .map_err(|_| failed())?;
+    state.user_manager.remove_vault_from_user(id)?;
 
     Ok(())
 }
@@ -797,32 +745,30 @@ pub fn get_item_password_strength(
     state: AppState,
     vault_id: String,
     item_id: String,
-) -> Result<Entropy, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<Entropy, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         get_item_password_strength_impl(state, &vault_id, &item_id)
     })
+    .map_err(ApiError::from)
 }
 
 fn get_item_password_strength_impl(
     state: &ManagerState,
     vault_id: &str,
     item_id: &str,
-) -> Result<Entropy, String> {
+) -> Result<Entropy, VaultError> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = parse_uuid(item_id)?;
+    let iid = parse_uuid(item_id, "item_id")?;
 
-    state
-        .vault_manager
-        .get_item_password_strength(vid, iid)
-        .map_err(|e| e.to_string())
+    state.vault_manager.get_item_password_strength(vid, iid)
 }
 
 #[tauri::command]
-pub fn get_password_strength(password: String) -> Result<Entropy, String> {
+pub fn get_password_strength(password: String) -> Result<Entropy, ApiError> {
     // F-17: the meter is reachable without a session, so bound its input
     // before zxcvbn sees it.
-    validation::password_input(&password).map_err(|e| e.to_string())?;
+    validation::password_input(&password)?;
     Ok(zxcvbn(&password, &[]).into())
 }
 
@@ -830,82 +776,71 @@ pub fn get_password_strength(password: String) -> Result<Entropy, String> {
 /// candidate against the same policy the core enforces and returns no secret;
 /// it needs no session and is advisory - `register_user` is authoritative.
 #[tauri::command]
-pub fn check_master_password(name: String, password: String) -> MasterPasswordEvaluation {
-    password_policy::evaluate(&name, &password)
+pub fn check_master_password(
+    name: String,
+    password: String,
+) -> Result<MasterPasswordEvaluation, ApiError> {
+    Ok(password_policy::evaluate(&name, &password))
 }
 
 /// Pre-auth throttle status, so the login screen can disable submit and show
 /// the retry window before a doomed attempt. The throttle is installation-wide,
 /// so the status is the same for every profile.
 #[tauri::command]
-pub fn get_login_throttle(state: AppState) -> Result<LoginThrottleView, String> {
-    let state = state.lock().map_err(|e| e.to_string())?;
+pub fn get_login_throttle(state: AppState) -> Result<LoginThrottleView, ApiError> {
+    let state = state.lock().map_err(|_| VaultError::Internal)?;
     Ok(state.login_throttle.status())
 }
 
 /// Flush a specific vault's unsaved changes to disk.
 /// Call this after batch operations when autosave is off.
 #[tauri::command]
-pub fn flush_vault(state: AppState, vault_id: String) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        flush_vault_impl(state, &vault_id)
-    })
+pub fn flush_vault(state: AppState, vault_id: String) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| flush_vault_impl(state, &vault_id)).map_err(ApiError::from)
 }
 
-fn flush_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<(), String> {
+fn flush_vault_impl(state: &mut ManagerState, vault_id: &str) -> Result<(), VaultError> {
     let id = owned_vault(state, vault_id)?;
 
-    state
-        .vault_manager
-        .flush_vault(id)
-        .map_err(|e| e.to_string())
+    state.vault_manager.flush_vault(id)
 }
 
 /// Flush every dirty vault owned by the active User. Call this before
 /// backgrounding, navigating away, or periodically as a safety net.
 #[tauri::command]
-pub fn flush_all(state: AppState) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        flush_all_impl(state)
-    })
+pub fn flush_all(state: AppState) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| flush_all_impl(state)).map_err(ApiError::from)
 }
 
-fn flush_all_impl(state: &mut ManagerState) -> Result<(), String> {
-    let owned = state
-        .user_manager
-        .active_vault_ids()
-        .map_err(|e| e.to_string())?;
+fn flush_all_impl(state: &mut ManagerState) -> Result<(), VaultError> {
+    let owned = state.user_manager.active_vault_ids()?;
 
-    state
-        .vault_manager
-        .flush_vaults(&owned)
-        .map_err(|e| e.to_string())
+    state.vault_manager.flush_vaults(&owned)
 }
 
 /// Toggle autosave on/off.
 /// When off, mutations only mark vaults dirty — you must call
 /// flush_vault / flush_all to persist.
 #[tauri::command]
-pub fn set_autosave(state: AppState, enabled: bool) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+pub fn set_autosave(state: AppState, enabled: bool) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         state.vault_manager.set_autosave(enabled);
         Ok(())
     })
+    .map_err(ApiError::from)
 }
 
 /// Check if a vault has unsaved changes.
 #[tauri::command]
-pub fn is_vault_dirty(state: AppState, vault_id: String) -> Result<bool, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        is_vault_dirty_impl(state, &vault_id)
-    })
+pub fn is_vault_dirty(state: AppState, vault_id: String) -> Result<bool, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| is_vault_dirty_impl(state, &vault_id)).map_err(ApiError::from)
 }
 
-fn is_vault_dirty_impl(state: &ManagerState, vault_id: &str) -> Result<bool, String> {
+fn is_vault_dirty_impl(state: &ManagerState, vault_id: &str) -> Result<bool, VaultError> {
     let id = owned_vault(state, vault_id)?;
 
     Ok(state.vault_manager.is_dirty(id))
@@ -921,18 +856,12 @@ pub fn add_item(
     icon: Option<String>,
     data: NewItemData,
     secrets: Option<Vec<SecretInput>>,
-) -> Result<SafeItem, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<SafeItem, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
-        add_item_impl(
-            state,
-            &vault_id,
-            display_name,
-            icon,
-            data,
-            secrets,
-        )
+        add_item_impl(state, &vault_id, display_name, icon, data, secrets)
     })
+    .map_err(ApiError::from)
 }
 
 fn add_item_impl(
@@ -942,13 +871,12 @@ fn add_item_impl(
     icon: Option<String>,
     data: NewItemData,
     secrets: Option<Vec<SecretInput>>,
-) -> Result<SafeItem, String> {
+) -> Result<SafeItem, VaultError> {
     let id = owned_vault(state, vault_id)?;
 
     state
         .vault_manager
         .add_item(id, display_name, icon, data, secrets)
-        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -962,8 +890,8 @@ pub fn update_item(
     tags: Option<Vec<String>>,
     color: Option<String>,
     data: Option<NewItemData>,
-) -> Result<SafeItem, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<SafeItem, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         update_item_impl(
             state,
@@ -979,6 +907,7 @@ pub fn update_item(
             },
         )
     })
+    .map_err(ApiError::from)
 }
 
 fn update_item_impl(
@@ -986,45 +915,40 @@ fn update_item_impl(
     vault_id: &str,
     item_id: &str,
     input: UpdateItemInput,
-) -> Result<SafeItem, String> {
+) -> Result<SafeItem, VaultError> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = parse_uuid(item_id)?;
+    let iid = parse_uuid(item_id, "item_id")?;
 
-    state
-        .vault_manager
-        .update_item(
-            vid,
-            iid,
-            input.display_name,
-            input.icon,
-            input.favourite,
-            input.tags,
-            input.color,
-            input.data,
-        )
-        .map_err(|e| e.to_string())
+    state.vault_manager.update_item(
+        vid,
+        iid,
+        input.display_name,
+        input.icon,
+        input.favourite,
+        input.tags,
+        input.color,
+        input.data,
+    )
 }
 
 #[tauri::command]
-pub fn delete_item(state: AppState, vault_id: String, item_id: String) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+pub fn delete_item(state: AppState, vault_id: String, item_id: String) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         delete_item_impl(state, &vault_id, &item_id)
     })
+    .map_err(ApiError::from)
 }
 
 fn delete_item_impl(
     state: &mut ManagerState,
     vault_id: &str,
     item_id: &str,
-) -> Result<(), String> {
+) -> Result<(), VaultError> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = parse_uuid(item_id)?;
+    let iid = parse_uuid(item_id, "item_id")?;
 
-    state
-        .vault_manager
-        .delete_item(vid, iid)
-        .map_err(|e| e.to_string())
+    state.vault_manager.delete_item(vid, iid)
 }
 
 #[tauri::command]
@@ -1033,11 +957,12 @@ pub fn move_item(
     vault_id: String,
     item_id: String,
     target_vault_id: String,
-) -> Result<SafeItem, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<SafeItem, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         move_item_impl(state, &vault_id, &item_id, &target_vault_id)
     })
+    .map_err(ApiError::from)
 }
 
 fn move_item_impl(
@@ -1045,66 +970,50 @@ fn move_item_impl(
     vault_id: &str,
     item_id: &str,
     target_vault_id: &str,
-) -> Result<SafeItem, String> {
+) -> Result<SafeItem, VaultError> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = parse_uuid(item_id)?;
-    let tid = owned_vault(state, target_vault_id)?;
+    let iid = parse_uuid(item_id, "item_id")?;
+    let tid = owned_vault_named(state, target_vault_id, "target_vault_id")?;
 
-    state
-        .vault_manager
-        .move_item(vid, iid, tid)
-        .map_err(|e| e.to_string())
+    state.vault_manager.move_item(vid, iid, tid)
 }
 
 #[tauri::command]
-pub fn get_item_by_id(state: AppState, item_id: String) -> Result<SafeItem, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        get_item_by_id_impl(state, &item_id)
-    })
+pub fn get_item_by_id(state: AppState, item_id: String) -> Result<SafeItem, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| get_item_by_id_impl(state, &item_id)).map_err(ApiError::from)
 }
 
-fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, String> {
-    let id = parse_uuid(item_id)?;
+fn get_item_by_id_impl(state: &ManagerState, item_id: &str) -> Result<SafeItem, VaultError> {
+    let id = parse_uuid(item_id, "item_id")?;
 
     // Resolve the item's vault first, then prove the active User owns it.
     let vault_id = state
         .vault_manager
         .item_vault_id(id)
-        .ok_or_else(|| VaultError::ItemNotFound(id.to_string()).to_string())?;
+        .ok_or(VaultError::ItemNotFound)?;
 
-    let owned = state
-        .user_manager
-        .active_vault_ids()
-        .map_err(|e| e.to_string())?;
+    let owned = state.user_manager.active_vault_ids()?;
 
     if require_owned(&owned, vault_id).is_err() {
         state.record_denied(vault_id);
-        return Err(VaultError::ItemNotFound(id.to_string()).to_string());
+        return Err(VaultError::ItemNotFound);
     }
 
-    state
-        .vault_manager
-        .get_item_by_id(id)
-        .map_err(|e| e.to_string())
+    state.vault_manager.get_item_by_id(id)
 }
 
 #[tauri::command]
-pub fn get_all_items(state: AppState, filter: ItemFilter) -> Result<Vec<SafeItem>, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
-    with_session(&mut state, |state| {
-        get_all_items_impl(state, filter)
-    })
+pub fn get_all_items(state: AppState, filter: ItemFilter) -> Result<Vec<SafeItem>, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
+    with_session(&mut state, |state| get_all_items_impl(state, filter)).map_err(ApiError::from)
 }
 
 fn get_all_items_impl(
     state: &ManagerState,
     filter: ItemFilter,
-) -> Result<Vec<SafeItem>, String> {
-    let owned = state
-        .user_manager
-        .active_vault_ids()
-        .map_err(|e| e.to_string())?;
+) -> Result<Vec<SafeItem>, VaultError> {
+    let owned = state.user_manager.active_vault_ids()?;
 
     if let Some(vault_id) = filter.vault_id {
         if let Err(error) = require_owned(&owned, vault_id) {
@@ -1113,10 +1022,7 @@ fn get_all_items_impl(
         }
     }
 
-    let mut items = state
-        .vault_manager
-        .get_all_items(filter)
-        .map_err(|e| e.to_string())?;
+    let mut items = state.vault_manager.get_all_items(filter)?;
 
     items.retain(|item| owned.contains(&item.vault_id()));
 
@@ -1131,11 +1037,12 @@ pub fn get_item_secret(
     vault_id: String,
     item_id: String,
     field_key: String,
-) -> Result<Option<String>, String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<Option<String>, ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         get_item_secret_impl(state, &vault_id, &item_id, &field_key)
     })
+    .map_err(ApiError::from)
 }
 
 fn get_item_secret_impl(
@@ -1143,14 +1050,11 @@ fn get_item_secret_impl(
     vault_id: &str,
     item_id: &str,
     field_key: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, VaultError> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = parse_uuid(item_id)?;
+    let iid = parse_uuid(item_id, "item_id")?;
 
-    state
-        .vault_manager
-        .get_item_secret(vid, iid, field_key)
-        .map_err(|e| e.to_string())
+    state.vault_manager.get_item_secret(vid, iid, field_key)
 }
 
 /// Core-owned copy: read the secret in Rust, write the OS clipboard and return
@@ -1161,18 +1065,21 @@ pub fn copy_item_secret(
     vault_id: String,
     item_id: String,
     field_key: String,
-) -> Result<(), String> {
-    let mut state = state.lock().map_err(|_| COPY_SECRET_FAILED.to_string())?;
-    with_session(&mut state, |state| {
+) -> Result<(), ApiError> {
+    let mut state = state
+        .lock()
+        .map_err(|_| ApiError::from(VaultError::Internal))?;
+    let result = (|| -> Result<(), VaultError> {
+        state.require_session()?;
         copy_item_secret_with(
-            state,
+            &state,
             &vault_id,
             &item_id,
             &field_key,
             clipboard::copy_secret,
         )
-    })
-    .map_err(|_| COPY_SECRET_FAILED.to_string())
+    })();
+    result.map_err(mask_failure)
 }
 
 /// The command body with an injected clipboard writer, so ownership,
@@ -1184,20 +1091,23 @@ fn copy_item_secret_with(
     item_id: &str,
     field_key: &str,
     write: impl FnOnce(&str) -> Result<(), String>,
-) -> Result<(), String> {
+) -> Result<(), VaultError> {
     let secret = match get_item_secret_impl(state, vault_id, item_id, field_key) {
         Ok(Some(secret)) => secret,
-        Ok(None) => return Err(COPY_SECRET_FAILED.to_string()),
-        Err(message) => {
-            // The renderer still receives the one generic message; an
-            // unexpected class is recorded before the detail is masked
-            // (F-27 / 16.3.4).
-            state.record_error_message(&message);
-            return Err(COPY_SECRET_FAILED.to_string());
+        Ok(None) => return Err(VaultError::Internal),
+        Err(error) => {
+            // The renderer still receives the one generic error; an
+            // unexpected class is recorded (and its detail logged to stderr)
+            // before the error is masked (F-27 / 16.3.4).
+            state.record_error(&error);
+            if error.is_unexpected() {
+                let _ = ApiError::from(error);
+            }
+            return Err(VaultError::Internal);
         }
     };
 
-    write(&secret).map_err(|_| COPY_SECRET_FAILED.to_string())
+    write(&secret).map_err(|_| VaultError::Internal)
 }
 
 #[tauri::command]
@@ -1207,11 +1117,12 @@ pub fn update_item_secret(
     item_id: String,
     field_key: String,
     value: Option<String>,
-) -> Result<(), String> {
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+) -> Result<(), ApiError> {
+    let mut state = state.lock().map_err(|_| VaultError::Internal)?;
     with_session(&mut state, |state| {
         update_item_secret_impl(state, &vault_id, &item_id, &field_key, value)
     })
+    .map_err(ApiError::from)
 }
 
 fn update_item_secret_impl(
@@ -1220,14 +1131,13 @@ fn update_item_secret_impl(
     item_id: &str,
     field_key: &str,
     value: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), VaultError> {
     let vid = owned_vault(state, vault_id)?;
-    let iid = parse_uuid(item_id)?;
+    let iid = parse_uuid(item_id, "item_id")?;
 
     state
         .vault_manager
         .update_item_secret(vid, iid, field_key, value)
-        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -1242,13 +1152,11 @@ mod tests {
     //! under `src-tauri/tests/`.
 
     use super::*;
-    use crate::{
-        AccountData, ItemId, NoteData, SECRET_FIELD_PASSWORD, VaultId,
-    };
-    use crate::session::{SessionError, ABSOLUTE_LIFETIME, IDLE_TIMEOUT};
     use crate::login_throttle::LoginThrottle;
+    use crate::session::{SessionError, ABSOLUTE_LIFETIME, IDLE_TIMEOUT};
     use crate::user_manager::UserManager;
     use crate::vault_manager::VaultManager;
+    use crate::{AccountData, ItemId, NoteData, VaultId, SECRET_FIELD_PASSWORD};
     use std::path::PathBuf;
     use std::time::Duration;
 
@@ -1274,10 +1182,7 @@ mod tests {
     }
 
     fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "lockr_commands_test_{}",
-            Uuid::new_v4()
-        ));
+        let dir = std::env::temp_dir().join(format!("lockr_commands_test_{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -1301,7 +1206,12 @@ mod tests {
         let alice = users.register("Alice".into(), ALICE_PW).unwrap();
         let alice_key = users.login(&alice.id, ALICE_PW).unwrap();
         let alice_vault = vaults
-            .create_vault("Alice's vault".into(), "#111111".into(), ALICE_PW, &alice_key)
+            .create_vault(
+                "Alice's vault".into(),
+                "#111111".into(),
+                ALICE_PW,
+                &alice_key,
+            )
             .unwrap();
         users.add_vault_to_user(alice_vault.id).unwrap();
         let item = vaults
@@ -1402,7 +1312,10 @@ mod tests {
             Some("stolen".into()),
             None,
         );
-        assert!(update.is_err(), "metadata write on a foreign vault succeeded");
+        assert!(
+            update.is_err(),
+            "metadata write on a foreign vault succeeded"
+        );
         assert_eq!(
             fixture
                 .state
@@ -1449,7 +1362,10 @@ mod tests {
             &fixture.foreign_item.to_string(),
             SECRET_FIELD_PASSWORD,
         );
-        assert!(secret.is_err(), "secret fetch from a foreign vault succeeded");
+        assert!(
+            secret.is_err(),
+            "secret fetch from a foreign vault succeeded"
+        );
 
         let by_id = get_item_by_id_impl(&fixture.state, &fixture.foreign_item.to_string());
         assert!(by_id.is_err(), "foreign item resolved by id alone");
@@ -1475,6 +1391,22 @@ mod tests {
         .unwrap();
         assert_eq!(copied.as_deref(), Some("bob-secret"));
 
+        let assert_generic = |error: VaultError| {
+            let wire = serde_json::to_string(&ApiError::from(error)).expect("serializes");
+            assert_eq!(wire, r#"{"code":"internal.unexpected","params":{}}"#);
+            for leaked in [
+                "alice-secret",
+                "card_number",
+                "implementation detail",
+                "password",
+            ] {
+                assert!(
+                    !wire.contains(leaked),
+                    "generic error leaked {leaked}: {wire}"
+                );
+            }
+        };
+
         // A foreign vault is rejected even though it is unlocked in RAM.
         let foreign = copy_item_secret_with(
             &fixture.state,
@@ -1484,8 +1416,8 @@ mod tests {
             |_| panic!("a foreign secret must never reach the clipboard writer"),
         )
         .unwrap_err();
-        assert_eq!(foreign, COPY_SECRET_FAILED);
-        assert!(!foreign.contains("alice-secret"));
+        assert!(matches!(foreign, VaultError::Internal));
+        assert_generic(foreign);
 
         // A field key that is illegal for the kind is also generic.
         let invalid_field = copy_item_secret_with(
@@ -1496,8 +1428,8 @@ mod tests {
             |_| panic!("an invalid field must never reach the clipboard writer"),
         )
         .unwrap_err();
-        assert_eq!(invalid_field, COPY_SECRET_FAILED);
-        assert!(!invalid_field.contains("card_number"));
+        assert!(matches!(invalid_field, VaultError::Internal));
+        assert_generic(invalid_field);
 
         // A clipboard write failure is indistinguishable from any other.
         let write_failure = copy_item_secret_with(
@@ -1508,8 +1440,8 @@ mod tests {
             |_| Err("clipboard implementation detail".into()),
         )
         .unwrap_err();
-        assert_eq!(write_failure, COPY_SECRET_FAILED);
-        assert!(!write_failure.contains("implementation detail"));
+        assert!(matches!(write_failure, VaultError::Internal));
+        assert_generic(write_failure);
     }
 
     /// rust:copy-item-secret — logout and any other session teardown drop the
@@ -1558,7 +1490,8 @@ mod tests {
 
         let all = get_all_items_impl(&fixture.state, ItemFilter::default()).unwrap();
         assert!(
-            all.iter().all(|item| item.vault_id() != fixture.alice_vault),
+            all.iter()
+                .all(|item| item.vault_id() != fixture.alice_vault),
             "bulk read leaked a foreign vault item"
         );
 
@@ -1569,7 +1502,10 @@ mod tests {
                 ..ItemFilter::default()
             },
         );
-        assert!(filtered.is_err(), "bulk read accepted a foreign vault filter");
+        assert!(
+            filtered.is_err(),
+            "bulk read accepted a foreign vault filter"
+        );
     }
 
     /// rust:profile-switch-lock — logging in as another User ends Bob's
@@ -1620,10 +1556,7 @@ mod tests {
         );
 
         // Credentials were replaced, not merely shadowed.
-        assert_eq!(
-            fixture.state.master_password.as_deref(),
-            Some(ALICE_PW)
-        );
+        assert_eq!(fixture.state.master_password.as_deref(), Some(ALICE_PW));
         assert_ne!(fixture.state.secret_key.as_ref(), Some(&bob_key));
         assert_eq!(
             fixture.state.user_manager.active_user_id,
@@ -1650,10 +1583,7 @@ mod tests {
         let carol = fixture.state.user_manager.get_user(&carol_id).unwrap();
         assert_eq!(carol_vaults.len(), 1);
         assert!(carol_vaults.iter().all(|v| carol.vault_ids.contains(&v.id)));
-        assert_eq!(
-            fixture.state.master_password.as_deref(),
-            Some(CAROL_PW)
-        );
+        assert_eq!(fixture.state.master_password.as_deref(), Some(CAROL_PW));
         assert_eq!(get_unlocked_vaults_impl(&fixture.state).unwrap().len(), 1);
     }
 
@@ -1715,15 +1645,15 @@ mod tests {
     #[test]
     fn rust_session_termination_rejects_after_idle_expiry() {
         let mut fixture = build_fixture();
-        fixture.state.session.age(
-            IDLE_TIMEOUT,
-            IDLE_TIMEOUT + Duration::from_secs(1),
-        );
+        fixture
+            .state
+            .session
+            .age(IDLE_TIMEOUT, IDLE_TIMEOUT + Duration::from_secs(1));
 
-        assert_eq!(
+        assert!(matches!(
             fixture.state.require_session().unwrap_err(),
-            "session_expired: session expired"
-        );
+            VaultError::SessionExpired
+        ));
         assert!(fixture.state.master_password.is_none());
         assert!(fixture.state.secret_key.is_none());
         assert!(fixture.state.user_manager.active_user_id.is_none());
@@ -1748,10 +1678,10 @@ mod tests {
             Duration::from_secs(1),
         );
 
-        assert_eq!(
+        assert!(matches!(
             fixture.state.require_session().unwrap_err(),
-            "session_expired: session expired"
-        );
+            VaultError::SessionExpired
+        ));
         assert!(fixture.state.user_manager.active_user_id.is_none());
 
         let secret = get_item_secret_impl(
@@ -1772,14 +1702,18 @@ mod tests {
 
         fixture.state.expire_if_due();
         assert!(
-            fixture.state.vault_manager.get_vault(fixture.bob_vault).is_ok(),
+            fixture
+                .state
+                .vault_manager
+                .get_vault(fixture.bob_vault)
+                .is_ok(),
             "the monitor expired a fresh session"
         );
 
-        fixture.state.session.age(
-            IDLE_TIMEOUT,
-            IDLE_TIMEOUT + Duration::from_secs(1),
-        );
+        fixture
+            .state
+            .session
+            .age(IDLE_TIMEOUT, IDLE_TIMEOUT + Duration::from_secs(1));
         fixture.state.expire_if_due();
 
         assert!(fixture.state.master_password.is_none());
@@ -1797,18 +1731,14 @@ mod tests {
     #[test]
     fn rust_session_expired_cannot_be_refreshed() {
         let mut fixture = build_fixture();
-        fixture.state.session.age(
-            IDLE_TIMEOUT,
-            IDLE_TIMEOUT + Duration::from_secs(1),
-        );
+        fixture
+            .state
+            .session
+            .age(IDLE_TIMEOUT, IDLE_TIMEOUT + Duration::from_secs(1));
 
         assert!(fixture.state.require_session().is_err());
         assert!(fixture.state.require_session().is_err());
-        assert!(fixture
-            .state
-            .session
-            .activity(SessionNow::now())
-            .is_err());
+        assert!(fixture.state.session.activity(SessionNow::now()).is_err());
 
         // Only a fresh login starts a usable session.
         login_user_impl(
@@ -1890,12 +1820,11 @@ mod tests {
             "failed re-auth changed the active profile path"
         );
 
-        let correct = delete_vault_impl(
-            &mut fixture.state,
-            &fixture.bob_vault.to_string(),
-            BOB_PW,
+        let correct = delete_vault_impl(&mut fixture.state, &fixture.bob_vault.to_string(), BOB_PW);
+        assert!(
+            correct.is_ok(),
+            "correct master password refused: {correct:?}"
         );
-        assert!(correct.is_ok(), "correct master password refused: {correct:?}");
         assert!(!live.exists(), "live vault file was not moved");
         assert!(tombstone.exists(), "tombstone was not written");
         assert_eq!(
@@ -1926,24 +1855,34 @@ mod tests {
 
         let parse_failure = get_vault_by_id_impl(&fixture.state, "../x").unwrap_err();
         assert!(
-            parse_failure.starts_with("invalid_id: "),
-            "the id rejection has no code: {parse_failure}"
+            matches!(
+                &parse_failure,
+                VaultError::InvalidId { argument } if argument == "vault_id"
+            ),
+            "the id rejection has the wrong shape: {parse_failure:?}"
         );
+        let wire = serde_json::to_value(ApiError::from(parse_failure)).expect("serializes");
+        assert_eq!(
+            wire,
+            serde_json::json!({
+                "code": "request.invalid_id",
+                "params": { "argument": "vault_id" }
+            })
+        );
+        let wire_text = wire.to_string();
         assert!(
-            !parse_failure.contains("invalid character") && !parse_failure.contains("found"),
-            "the UUID parser detail crossed IPC: {parse_failure}"
+            !wire_text.contains("invalid character") && !wire_text.contains("found"),
+            "the UUID parser detail crossed IPC: {wire_text}"
         );
 
         assert!(get_item_by_id_impl(&fixture.state, "..%2f").is_err());
         assert!(delete_vault_impl(&mut fixture.state, "../../x", BOB_PW).is_err());
-        assert!(
-            !fixture
-                .dir
-                .join("vaults")
-                .read_dir()
-                .unwrap()
-                .any(|entry| entry.unwrap().file_name() == "x")
-        );
+        assert!(!fixture
+            .dir
+            .join("vaults")
+            .read_dir()
+            .unwrap()
+            .any(|entry| entry.unwrap().file_name() == "x"));
     }
 
     /// rust:password-policy - a short or guessable registration is rejected
@@ -1957,8 +1896,14 @@ mod tests {
         let password_before = fixture.state.master_password.clone();
 
         let short = register_user_impl(&mut fixture.state, "Weak".into(), "short7!".into());
-        let message = short.expect_err("a seven-character password was accepted");
-        assert!(message.contains("at least 12"), "unexpected error: {message}");
+        let error = short.expect_err("a seven-character password was accepted");
+        assert!(
+            matches!(
+                error,
+                VaultError::Validation(crate::ValidationError::PasswordTooShort { min: 12 })
+            ),
+            "unexpected error: {error:?}"
+        );
 
         let common =
             register_user_impl(&mut fixture.state, "Weak".into(), "lockrlockrlockr".into());
@@ -2075,8 +2020,8 @@ mod tests {
             )
             .expect_err("a wrong password unlocked the vault");
             assert!(
-                !error.contains("Too many"),
-                "attempt {attempt} locked before the threshold"
+                matches!(error, VaultError::AuthenticationFailed),
+                "attempt {attempt} did not fail with the authentication error: {error:?}"
             );
         }
 
@@ -2086,22 +2031,13 @@ mod tests {
             wrong.into(),
         )
         .expect_err("the threshold attempt unexpectedly succeeded");
-        assert_eq!(
-            threshold,
-            crate::login_throttle::throttled_message(
-                crate::login_throttle::BASE_LOCKOUT_SECS
-            ),
-            "the fifth failure did not return the exact throttle message"
+        assert!(
+            matches!(threshold, VaultError::Throttled),
+            "the fifth failure did not return the throttle error: {threshold:?}"
         );
 
         let now = crate::login_throttle::now_epoch_secs();
-        assert!(
-            fixture
-                .state
-                .login_throttle
-                .status_at(now)
-                .locked
-        );
+        assert!(fixture.state.login_throttle.status_at(now).locked);
 
         let locked_even_with_correct = login_user_impl(
             &mut fixture.state,
@@ -2110,8 +2046,8 @@ mod tests {
         )
         .expect_err("a locked User logged in");
         assert!(
-            locked_even_with_correct.contains("Too many"),
-            "a locked attempt did not fail with the throttle error: {locked_even_with_correct}"
+            matches!(locked_even_with_correct, VaultError::Throttled),
+            "a locked attempt did not fail with the throttle error: {locked_even_with_correct:?}"
         );
         assert!(
             fixture.state.master_password.is_none(),
@@ -2143,13 +2079,7 @@ mod tests {
         assert_eq!(vaults.len(), 1);
 
         let now = crate::login_throttle::now_epoch_secs();
-        assert!(
-            !fixture
-                .state
-                .login_throttle
-                .status_at(now)
-                .locked
-        );
+        assert!(!fixture.state.login_throttle.status_at(now).locked);
 
         // Four fresh failures stay below the threshold: the counter really
         // was reset rather than merely unlocked.
@@ -2161,11 +2091,7 @@ mod tests {
             );
         }
         assert!(
-            !fixture
-                .state
-                .login_throttle
-                .status_at(now)
-                .locked,
+            !fixture.state.login_throttle.status_at(now).locked,
             "the failure counter survived a successful login"
         );
     }
@@ -2200,8 +2126,8 @@ mod tests {
         )
         .expect_err("another profile logged in while the installation was locked");
         assert!(
-            alice.contains("Too many"),
-            "the other profile did not receive the throttle error: {alice}"
+            matches!(alice, VaultError::Throttled),
+            "the other profile did not receive the throttle error: {alice:?}"
         );
     }
 
@@ -2231,7 +2157,10 @@ mod tests {
             log.contains(&format!("event=login_success user={}", fixture.alice_id)),
             "rust:auth-logging: a successful login was not recorded: {log}"
         );
-        assert!(!log.contains(ALICE_PW), "the master password reached the log");
+        assert!(
+            !log.contains(ALICE_PW),
+            "the master password reached the log"
+        );
 
         let wrong = "Totally-Wrong-Password-7";
         assert!(login_user_impl(
@@ -2246,7 +2175,10 @@ mod tests {
             log.contains(&format!("event=login_failure user={}", fixture.alice_id)),
             "a failed login was not recorded: {log}"
         );
-        assert!(!log.contains(wrong), "the attempted password reached the log");
+        assert!(
+            !log.contains(wrong),
+            "the attempted password reached the log"
+        );
     }
 
     /// rust:auth-logging — five failures record five failures and one lockout
@@ -2337,14 +2269,14 @@ mod tests {
     fn rust_auth_logging_records_unexpected_error_classes() {
         let mut fixture = build_fixture();
 
-        let io_failure: Result<(), String> = with_session(&mut fixture.state, |_| {
-            Err(VaultError::Io(std::io::Error::other("disk detail")).to_string())
+        let io_failure: Result<(), VaultError> = with_session(&mut fixture.state, |_| {
+            Err(VaultError::Io(std::io::Error::other("disk detail")))
         });
         assert!(io_failure.is_err());
 
         let log = read_log(&fixture.dir);
         assert_eq!(
-            occurrences(&log, "event=error class=io_error"),
+            occurrences(&log, "event=error class=storage.io_failed"),
             1,
             "rust:auth-logging: an I/O failure was not recorded as an error class: {log}"
         );
@@ -2353,8 +2285,13 @@ mod tests {
             "the io detail crossed into the log: {log}"
         );
 
-        let validation: Result<(), String> = with_session(&mut fixture.state, |_| {
-            Err(VaultError::Validation("field too long".into()).to_string())
+        let validation: Result<(), VaultError> = with_session(&mut fixture.state, |_| {
+            Err(VaultError::Validation(
+                crate::ValidationError::TextTooLong {
+                    field: "field".into(),
+                    max: 1,
+                },
+            ))
         });
         assert!(validation.is_err());
         assert_eq!(
@@ -2406,8 +2343,8 @@ mod tests {
         )
         .expect_err("a wrong password was accepted");
         assert!(
-            wrong.contains("authentication_failed"),
-            "the auth failure changed shape: {wrong}"
+            matches!(wrong, VaultError::AuthenticationFailed),
+            "the auth failure changed shape: {wrong:?}"
         );
 
         let right = login_user_impl(

@@ -250,7 +250,11 @@ function collectErrorMessageKeys(path) {
   const visit = (node) => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'ERROR_MESSAGES') {
       found = true;
-      const initializer = unwrapExpression(node.initializer);
+      let initializer = unwrapExpression(node.initializer);
+      // `ERROR_MESSAGES = defineMessages({ ... })`: inspect the descriptor map.
+      if (initializer && ts.isCallExpression(initializer) && initializer.arguments.length === 1) {
+        initializer = unwrapExpression(initializer.arguments[0]);
+      }
       if (initializer && ts.isObjectLiteralExpression(initializer)) {
         keys = [];
         for (const property of initializer.properties) {

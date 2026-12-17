@@ -361,13 +361,12 @@ mod tests {
         assert_eq!(json["absoluteLifetimeSecs"], 8 * 60 * 60);
     }
 
-    /// `renderer:idle-lock` and `isSessionExpiredError` match the generic
-    /// message by substring, so the expiry phrase must survive the coded
-    /// Display (F-29).
+    /// `renderer:idle-lock` and `isSessionExpiredError` match the structured
+    /// `session.expired` code, so the wire shape stays stable (F-29).
     #[test]
-    fn session_expired_wire_message_is_stable() {
-        let json = serde_json::to_string(&crate::VaultError::SessionExpired)
-            .expect("the error serializes");
-        assert_eq!(json, "\"session_expired: session expired\"");
+    fn session_expired_wire_error_is_stable() {
+        let api = crate::ApiError::from(crate::VaultError::SessionExpired);
+        let json = serde_json::to_string(&api).expect("the error serializes");
+        assert_eq!(json, r#"{"code":"session.expired","params":{}}"#);
     }
 }
