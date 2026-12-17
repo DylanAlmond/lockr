@@ -145,6 +145,10 @@ manual. Playwright is not used; see [ADR-0003](docs/adr/0003-native-e2e-harness.
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
 
+For translation contributions, read the [translation guide](docs/i18n/README.md), follow the
+[translation glossary](docs/i18n/translation-glossary.md), and propose a new language with the
+[locale issue form](.github/ISSUE_TEMPLATE/i18n-locale.yml).
+
 ## License
 
 Copyright (c) 2026 Dylan Almond All rights reserved.

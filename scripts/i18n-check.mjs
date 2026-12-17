@@ -153,6 +153,9 @@ function parseRegistry(root, failures) {
     if (!VALID_STATUSES.has(entry.status)) {
       failures.push(`registry ${entry.tag} has invalid status ${entry.status}`);
     }
+    if (entry.status === 'source' && entry.tag !== SOURCE_TAG) {
+      failures.push(`only ${SOURCE_TAG} may have status source (found ${entry.tag})`);
+    }
     if (entry.status === 'reviewed') {
       if (!entry.reviewedBy || entry.reviewedBy.length === 0) {
         failures.push(`reviewed locale ${entry.tag} is missing reviewedBy`);
