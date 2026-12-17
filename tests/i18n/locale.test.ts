@@ -49,6 +49,13 @@ describe('locale detection', () => {
   it('ignores invalid detector preferences and continues to the next entry', () => {
     expect(detectLocale(['%%%', 'de-DE'], launchLocales)).toBe('de');
   });
+
+  it('detects the launch beta locales from the live registry', () => {
+    expect(detectLocale(['de-AT'])).toBe('de');
+    expect(detectLocale(['es-MX'])).toBe('es');
+    expect(detectLocale(['ar-EG'])).toBe('ar');
+    expect(detectLocale(['fr-FR'])).toBe('en-GB');
+  });
 });
 
 describe('locale storage', () => {

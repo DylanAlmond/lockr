@@ -15,7 +15,10 @@ export const DEFAULT_LOCALE = 'en-GB';
 export const PSEUDO_LOCALE_TAG = 'en-XA';
 
 const BASE_LOCALES: readonly LocaleEntry[] = [
-  { tag: 'en-GB', dir: 'ltr', status: 'source' }
+  { tag: 'en-GB', dir: 'ltr', status: 'source' },
+  { tag: 'de', dir: 'ltr', status: 'beta' },
+  { tag: 'es', dir: 'ltr', status: 'beta' },
+  { tag: 'ar', dir: 'rtl', status: 'beta' }
 ];
 
 const PSEUDO_LOCALE: LocaleEntry = {

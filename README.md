@@ -141,6 +141,14 @@ manual. Playwright is not used; see [ADR-0003](docs/adr/0003-native-e2e-harness.
     └── Cargo.toml
 ```
 
+## Languages
+
+The interface ships in British English (`en-GB`) with German (`de`), Spanish (`es`) and Arabic
+(`ar`, right-to-left) available as Beta languages on the auth screen and in Settings. Beta
+catalogues are complete for launch but await human review; see the
+[translation guide](docs/i18n/README.md) and
+[translation glossary](docs/i18n/translation-glossary.md).
+
 ## Contributing
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.

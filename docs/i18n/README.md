@@ -36,11 +36,15 @@ switcher and loader).
 | `beta` | yes | visible **Beta** label | Every critical key present; non-critical gaps fall back to English and are reported by CI, not failed; machine-drafted copy allowed | absent |
 | `draft` | no | none | In progress; may have missing keys (reported as notes, not failures); extra keys still fail; file must still parse and obey parity/format rules | absent |
 
-The launch target is `en-GB` (`source`), `de` (`beta`, ltr), `es` (`beta`, ltr) and `ar` (`beta`,
-rtl). A draft locale may exist as a registry entry plus catalogue file excluded from the runtime, or
-live only on a PR branch. Beta locales ship unreviewed behind the visible Beta label; the first
-review effort for each beta locale prioritises critical keys. Promotion is
-`draft -> beta -> reviewed`.
+The launch set ships `en-GB` (`source`, ltr), `de` (`beta`, ltr), `es` (`beta`, ltr) and `ar`
+(`beta`, rtl). Their committed catalogues in `src/i18n/locales/` are complete for every key at
+launch, so no launch locale has missing or extra keys; the registry entries leave `reviewedBy` and
+`reviewedAt` unset until a human review promotes them to `reviewed`. The switcher lists the
+selectable entries in registry order by autonym and shows a visible translated Beta label for
+`beta` locales. Arabic (`ar`) is the launch right-to-left locale. A draft locale may exist as a
+registry entry plus catalogue file excluded from the runtime, or live only on a PR branch. Beta
+locales ship unreviewed behind the visible Beta label; the first review effort for each beta locale
+prioritises critical keys. Promotion is `draft -> beta -> reviewed`.
 
 ## Critical keys
 
