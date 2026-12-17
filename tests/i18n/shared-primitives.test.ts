@@ -187,7 +187,7 @@ describe('migrated shared UI primitives render from descriptors', () => {
     const wrapper = mount(AboutAppModal);
     await settle();
 
-    expect(wrapper.get('.version').text()).toBe(`Version Beta ${isolate('0.1.0')}`);
+    expect(wrapper.get('.version').text()).toBe(`Version ${isolate('0.1.0')}`);
     expect(wrapper.get('.copyright').text()).toBe(
       `© ${new Date().getFullYear()} Dylan Almond`
     );
@@ -527,7 +527,7 @@ describe('migrated shared files have no hardcoded user-facing copy', () => {
       'Add tag',
       'Violet',
       'Very Weak',
-      'Version Beta',
+      'Version {version}',
       'A desktop application built with',
       'Hide details',
       'Show details',

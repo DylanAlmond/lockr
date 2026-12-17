@@ -1,7 +1,7 @@
 {
   "about.copyright": "© {year} Dylan Almond",
   "about.description": "Una aplicación de escritorio creada con <strong>Tauri</strong>, <strong>Vue</strong> y <strong>TypeScript</strong>.",
-  "about.version": "Versión Beta {version}",
+  "about.version": "Versión {version}",
   "action.copyField": "Copiar {field}",
   "action.deleteKind": "Eliminar {kind}",
   "action.favourite": "Favorito",

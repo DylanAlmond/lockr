@@ -195,7 +195,7 @@ export const checks = [
       );
       assert(/\bgetVersion\s*\(\s*\)/.test(text), `${path} imports getVersion but never calls it`);
       assert(
-        !/Version Beta\s+\d+\.\d+\.\d+/.test(text),
+        !/Version\s+\d+\.\d+\.\d+/.test(text),
         `${path} hardcodes a version literal; the version must come from getVersion()`
       );
     }

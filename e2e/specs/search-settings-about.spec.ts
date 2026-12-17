@@ -217,12 +217,12 @@ describe('search, settings and about', () => {
     await aboutDialog.waitForDisplayed();
 
     const version = await aboutDialog.$('.version');
-    const expectedVersion = `Version Beta ${isolate(APP_VERSION)}`;
+    const expectedVersion = `Version ${isolate(APP_VERSION)}`;
     await browser.waitUntil(
       async () => (await version.getText()).trim() === expectedVersion,
       {
         timeout: 15_000,
-        timeoutMsg: `About never showed "Version Beta ${APP_VERSION}"`
+        timeoutMsg: `About never showed "Version ${APP_VERSION}"`
       }
     );
     await expect(version).toHaveText(expectedVersion);

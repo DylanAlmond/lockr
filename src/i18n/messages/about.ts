@@ -7,7 +7,7 @@ export const aboutMessages = defineMessages<{
 }>({
   version: {
     id: 'about.version',
-    defaultMessage: 'Version Beta {version}',
+    defaultMessage: 'Version {version}',
     description:
       'Version label in the About modal; version is the build version supplied by the Tauri app API'
   },

@@ -1,7 +1,7 @@
 {
   "about.copyright": "© {year} Dylan Almond",
   "about.description": "تطبيق سطح مكتب مبني باستخدام <strong>Tauri</strong> و<strong>Vue</strong> و<strong>TypeScript</strong>.",
-  "about.version": "الإصدار Beta {version}",
+  "about.version": "الإصدار {version}",
   "action.copyField": "نسخ {field}",
   "action.deleteKind": "حذف {kind}",
   "action.favourite": "إضافة إلى المفضلة",
