@@ -1,18 +1,25 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Button from '../../components/ui/Button.vue';
 import Input from '../../components/ui/Input.vue';
 import { useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { Check, Circle, LockOpen } from '@lucide/vue';
-import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import {
   MAX_MASTER_PASSWORD_LENGTH,
   MAX_PROFILE_NAME_LENGTH
 } from '../../util/limits.ts';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
 import { apiError, parseAppError, type ApiError } from '../../types/errors.ts';
-import { t, tError } from '../../i18n/index.ts';
+import {
+  authMessages,
+  commonMessages,
+  masterPasswordRuleText,
+  masterPasswordWarningText,
+  passwordStrengthLabel,
+  tError,
+  t
+} from '../../i18n/index.ts';
 import { useErrorStore } from '../../stores/errorStore.ts';
 
 const { register, checkMasterPassword } = useUser();
@@ -24,6 +31,19 @@ const masterPassword = ref('');
 const error = ref<ApiError | null>(null);
 const isLoading = ref(false);
 const passwordCheck = ref<MasterPasswordEvaluation | null>(null);
+
+const policyRules = computed(() => {
+  const evaluation = passwordCheck.value;
+  if (!evaluation) return [];
+  return evaluation.rules.flatMap((rule) => {
+    const text = masterPasswordRuleText(rule, evaluation);
+    return text === null ? [] : [{ code: rule.code, met: rule.met, text }];
+  });
+});
+
+const warningText = computed(() =>
+  masterPasswordWarningText(passwordCheck.value?.warning)
+);
 
 // The evaluator is advisory and needs the name for its user-input list. A
 // request sequence stops a slow response from overwriting a newer result.
@@ -88,7 +108,7 @@ async function handleRegister() {
     <Input
       v-model="name"
       type="text"
-      placeholder="Enter a new user name..."
+      :placeholder="t(authMessages.registerNamePlaceholder)"
       name="name"
       :maxlength="MAX_PROFILE_NAME_LENGTH"
       autofocus
@@ -97,19 +117,15 @@ async function handleRegister() {
     <Input
       v-model="masterPassword"
       type="password"
-      placeholder="Enter a new master password..."
+      :placeholder="t(authMessages.registerMasterPasswordPlaceholder)"
       name="master_password"
       :maxlength="MAX_MASTER_PASSWORD_LENGTH"
     />
 
     <div v-if="passwordCheck" class="password-policy" aria-live="polite">
-      <p class="password-policy__title">Master password rules</p>
+      <p class="password-policy__title">{{ t(authMessages.passwordRulesTitle) }}</p>
       <ul class="password-policy__rules">
-        <li
-          v-for="rule in passwordCheck.rules"
-          :key="rule.text"
-          :class="{ met: rule.met }"
-        >
+        <li v-for="rule in policyRules" :key="rule.code" :class="{ met: rule.met }">
           <Check
             v-if="rule.met"
             :size="14"
@@ -130,14 +146,11 @@ async function handleRegister() {
         class="password-strength"
         :class="`password-strength--${passwordCheck.score}`"
       >
-        Strength: {{ t(PASSWORDSTRENGTHS[passwordCheck.score]) }}
+        {{ t(authMessages.passwordStrength, { strength: passwordStrengthLabel(passwordCheck.score) }) }}
       </p>
 
-      <p
-        v-if="!passwordCheck.acceptable && passwordCheck.warning"
-        class="password-hint"
-      >
-        {{ passwordCheck.warning }}
+      <p v-if="!passwordCheck.acceptable && warningText" class="password-hint">
+        {{ warningText }}
       </p>
     </div>
 
@@ -153,8 +166,8 @@ async function handleRegister() {
       "
       fill
     >
-      <span v-if="isLoading">Creating...</span>
-      <span v-else>Create &amp; Unlock</span>
+      <span v-if="isLoading">{{ t(commonMessages.creating) }}</span>
+      <span v-else>{{ t(authMessages.createAndUnlock) }}</span>
     </Button>
   </form>
 

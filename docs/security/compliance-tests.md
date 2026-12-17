@@ -160,8 +160,8 @@ time-based.
 | `renderer:input-limits` | representative form controls | the registration name/master-password inputs, the shared `ItemField` and the tag input carry the `maxlength` values from `src/util/limits.ts`; the tag add control disappears at the tag count |
 | `renderer:upload-rasterisation` | upload an SVG or oversize file | rejected before decode; an accepted PNG/JPEG/WebP re-encodes to a 128×128 PNG `data:` URL |
 | `renderer:icon-scheme` | the guarded `IconUpload` binding mounted with an `https://` value | no `<img>`/`src` is bound; a safe data URL passes through |
-| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend `rules` with a per-rule met indicator; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
-| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit throttle message and natural-language countdown are shown immediately, including on the user picker because the lock is installation-wide; the label and button read one remaining-seconds source and stay equal at the initial state, after 1 s and after 2 s, across second/minute/hour/plural cases; the backend's static `message` never drives the live label; submit is disabled while locked; the countdown clears the lock; a rejected login displays the derived throttle text, not the core error; a stale response after a rapid profile switch is ignored; returning to the user list clears the failure and a late in-flight result does not repopulate it; a profile switch clears the previous failure; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
+| `renderer:password-policy` | the registration form with weak and strong candidates | the rules are hidden until the backend evaluation loads, then rendered from the backend rule identifiers, thresholds and strength/feedback codes through localized descriptors with a per-rule met indicator; unknown codes are ignored and no backend prose is shown; the strength line uses the same labels as vault-entry passwords; submit is disabled for an unacceptable password and `register_user` is not called; a strong candidate enables submit; a policy rejection is surfaced but an arbitrary core error is not |
+| `renderer:login-throttle` | a selected profile with a mocked locked throttle state | the pre-submit throttle message and natural-language countdown are shown immediately, including on the user picker because the lock is installation-wide; the label and button read one remaining-seconds source and stay equal at the initial state, after 1 s and after 2 s, across second/minute/hour/plural cases; the payload carries only timing and an extra legacy `message` field never drives the live label; submit is disabled while locked; the countdown clears the lock; a rejected login displays the derived throttle text, not the core error; a stale response after a rapid profile switch is ignored; returning to the user list clears the failure and a late in-flight result does not repopulate it; a profile switch clears the previous failure; unmount clears the timer. The Rust threshold tests, not this display test, prove the lockout semantics |
 
 ## 6. Manual checks (not automatable)
 
@@ -282,11 +282,11 @@ served-lockout reset, quiet-window reset, escalation decay, persistence and the 
 boundary; `renderer:login-throttle` only proves the display/countdown/sequence-guard path with a
 mocked lock. The registration/session interaction is pinned in-module in `commands.rs` (the command
 body needs `ManagerState`): a weak registration is rejected before `end_session()` and does not
-create a profile, and the fifth failure returns the exact backend throttle message.
+create a profile, and the fifth failure returns the structured throttle status with no prose.
 `tests/compliance/fixture-secret.test.ts` pins that the `static:bundle-secrets` fixture needle is
 derived from `src/seed.ts`, not a stale literal. The renderer tests mount the two auth views with a
-mocked IPC boundary; they pin backend rule text, policy-vs-generic error selection, the
-countdown/disabled-submit path, the backend message path, stale-response ordering and timer cleanup,
+mocked IPC boundary; they pin descriptor-backed rule and feedback rendering from backend codes,
+policy-vs-generic error selection, the countdown/disabled-submit path, stale-response ordering and timer cleanup,
 not real keystroke timing or the wall-clock deadline. The real desktop repeated-failure run was
 performed on 2026-12-08 and passed; see §6.
 

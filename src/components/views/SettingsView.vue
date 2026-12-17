@@ -16,9 +16,11 @@ import LocaleSwitcher from '../ui/LocaleSwitcher.vue';
 import {
   IntlText,
   commonMessages,
+  fieldMessages,
   getIntl,
   locale,
   localeDisplayName,
+  navMessages,
   settingsMessages as messages,
   t
 } from '../../i18n';
@@ -35,7 +37,7 @@ const form = ref<{ name: string; color: string; icon: string | null }>({
 });
 
 const displayInitial = computed(() => {
-  const label = form.value.name || 'U';
+  const label = form.value.name || t(commonMessages.noUser);
   return toLocaleUpperCase(label[0] ?? '', locale.value) || '?';
 });
 
@@ -65,10 +67,9 @@ async function handleSave() {
 
 function handleDeleteAccount() {
   openModal(markRaw(AlertModal), {
-    title: 'Delete Account',
-    message:
-      "Are you sure you want to continue? This will permanently delete your account profile from this device. This can't be undone.",
-    actionLabel: 'Delete',
+    title: t(messages.deleteAccount),
+    message: t(messages.deleteAccountMessage),
+    actionLabel: t(commonMessages.delete),
     confirmationValue: user.value?.name,
     onClose: () => {},
     onConfirm: async () => {
@@ -100,7 +101,7 @@ watch(
     <template #titlebar>
       <Button
         class="back-button"
-        aria-label="Back"
+        :aria-label="t(navMessages.back)"
         variant="label"
         icon-only
         :icon-component="ArrowLeft"
@@ -112,25 +113,25 @@ watch(
     <div class="settings-page thin-scrollbar">
       <div class="settings-container">
         <section class="settings-section">
-          <h2>Profile</h2>
+          <h2>{{ t(messages.profileHeading) }}</h2>
 
           <form class="profile-form" @submit.prevent="handleSave">
             <div class="profile-row">
               <IconUpload
                 v-model="form.icon"
                 :fallback-text="displayInitial"
-                aria-label="Click to upload profile picture"
+                :aria-label="t(messages.uploadProfilePicture)"
               />
 
               <ItemField
                 class="name-field"
-                label="name"
+                :label="t(fieldMessages.name)"
                 type="text"
                 required
                 input
                 v-model="form.name"
                 :maxlength="MAX_PROFILE_NAME_LENGTH"
-                placeholder="Your name"
+                :placeholder="t(fieldMessages.profileNamePlaceholder)"
               />
             </div>
 
@@ -138,7 +139,7 @@ watch(
 
             <div class="section-footer">
               <Button type="submit" :disabled="isLoading || !hasChanges || !form.name.trim()">
-                {{ isLoading ? 'Saving…' : 'Save Changes' }}
+                {{ isLoading ? t(commonMessages.saving) : t(commonMessages.saveChanges) }}
               </Button>
             </div>
           </form>
@@ -153,39 +154,41 @@ watch(
         </section>
 
         <section class="settings-section">
-          <h2>Vault Data</h2>
+          <h2>{{ t(messages.vaultDataHeading) }}</h2>
           <p id="vault-data-hint" class="section-hint">
-            Import or export your vaults. Coming soon.
+            {{ t(messages.vaultDataHint) }}
           </p>
 
           <div class="section-actions">
             <Button
               variant="outline"
               disabled
-              title="Coming soon"
+              :title="t(messages.comingSoon)"
               aria-describedby="vault-data-hint"
             >
-              Import Vaults
+              {{ t(messages.importVaults) }}
             </Button>
             <Button
               variant="outline"
               disabled
-              title="Coming soon"
+              :title="t(messages.comingSoon)"
               aria-describedby="vault-data-hint"
             >
-              Export Vaults
+              {{ t(messages.exportVaults) }}
             </Button>
           </div>
         </section>
 
         <section class="settings-section danger-zone">
-          <h2>Danger Zone</h2>
+          <h2>{{ t(messages.dangerZoneHeading) }}</h2>
           <p class="section-hint">
-            Permanently delete your account from this device. This can't be undone.
+            {{ t(messages.dangerZoneHint) }}
           </p>
 
           <div class="section-actions">
-            <Button variant="danger" @click="handleDeleteAccount"> Delete Account </Button>
+            <Button variant="danger" @click="handleDeleteAccount">
+              {{ t(messages.deleteAccount) }}
+            </Button>
           </div>
         </section>
       </div>
