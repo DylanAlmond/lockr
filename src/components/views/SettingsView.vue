@@ -22,7 +22,7 @@ import {
   settingsMessages as messages,
   t
 } from '../../i18n';
-import { formatDateTime } from '../../util/format.ts';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 
 const router = useRouter();
 const { user, isLoading, updateProfile, deleteUser } = useUser();
@@ -34,7 +34,10 @@ const form = ref<{ name: string; color: string; icon: string | null }>({
   icon: null
 });
 
-const displayInitial = computed(() => (form.value.name || 'U')[0]?.toUpperCase() || '?');
+const displayInitial = computed(() => {
+  const label = form.value.name || 'U';
+  return toLocaleUpperCase(label[0] ?? '', locale.value) || '?';
+});
 
 const probeDate = new Date();
 const probeValues = computed(() => ({

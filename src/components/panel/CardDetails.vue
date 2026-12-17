@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, EllipsisVertical, Eye, EyeOff, Pencil, Star } from '@lucide/vue';
 import Button from '../ui/Button.vue';
 import TagList from '../ui/TagList.vue';
-import { formatTimestamp } from '../../util/timestamp.ts';
+import { getIntl, locale } from '../../i18n';
+import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import { VAULT_COLORS } from '../../util/constants.ts';
 import Dropdown, { DropdownItem } from '../ui/Dropdown.vue';
@@ -32,7 +33,13 @@ const card = computed(() => (state.activeItem?.kind === 'card' ? state.activeIte
 const displayLabel = computed(
   () => card.value?.display_name || card.value?.cardholder_name || 'Untitled'
 );
-const displayInitial = computed(() => displayLabel.value[0].toUpperCase());
+const displayInitial = computed(() =>
+  toLocaleUpperCase(displayLabel.value[0] ?? '', locale.value)
+);
+
+const lastEdited = computed(() =>
+  card.value ? formatDateTime(getIntl(), card.value.updated_at) : ''
+);
 
 interface SecretFieldView {
   key: CardSecretKey;
@@ -289,7 +296,7 @@ watch(
 
       <section class="timestamp-section">
         <ChevronRight :size="20" />
-        <span>{{ `Last edited ${formatTimestamp(card.updated_at)} ` }}</span>
+        <span>{{ `Last edited ${lastEdited} ` }}</span>
       </section>
     </main>
   </div>

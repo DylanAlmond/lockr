@@ -6,6 +6,8 @@ import ItemField from './ItemField.vue';
 import Button from './Button.vue';
 import IconUpload from './IconUpload.vue';
 import Select from './Select.vue';
+import { locale } from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 import {
   MAX_ADDRESS_LINE_LENGTH,
   MAX_CITY_LENGTH,
@@ -53,7 +55,9 @@ const form = ref<IdentityForm>({
   country: null
 });
 
-const displayInitial = computed(() => (form.value.full_name || 'I')[0].toUpperCase());
+const displayInitial = computed(() =>
+  toLocaleUpperCase((form.value.full_name || 'I')[0] ?? '', locale.value)
+);
 
 function handleSubmit() {
   const { vaultId, icon, ...fields } = form.value;

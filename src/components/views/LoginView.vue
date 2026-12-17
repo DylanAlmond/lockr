@@ -10,8 +10,9 @@ import { User, LoginThrottleStatus } from '../../types/index.ts';
 import { safeIconUrl } from '../../util/safeIcon.ts';
 import { formatDuration } from '../../util/time.ts';
 import { apiError, type ApiError } from '../../types/errors.ts';
-import { errorBannerMessages, tError, t } from '../../i18n/index.ts';
+import { errorBannerMessages, locale, tError, t } from '../../i18n/index.ts';
 import { useErrorStore } from '../../stores/errorStore.ts';
+import { toLocaleUpperCase } from '../../util/format.ts';
 
 const { login, logout, getUsers, getLoginThrottle } = useUser();
 const route = useRoute();
@@ -47,6 +48,11 @@ const visibleError = computed(() => {
 const availableUsers = ref<User[]>([]);
 const usersLoaded = ref(false);
 const selectedUser = ref<User | null>(null);
+
+function userInitial(name?: string | null): string {
+  const label = name || 'U';
+  return toLocaleUpperCase(label[0] ?? '', locale.value);
+}
 
 const hasUser = computed(() => !!selectedUser.value);
 
@@ -231,7 +237,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
           alt="User icon"
           class="icon-image"
         />
-        <span v-else class="icon-text">{{ (selectedUser?.name || 'U')[0] }}</span>
+        <span v-else class="icon-text">{{ userInitial(selectedUser?.name) }}</span>
       </div>
       <span>{{ selectedUser?.name }}</span>
     </div>
@@ -270,7 +276,7 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
         <div class="user-profile">
           <button class="user-button" @click="selectUser(user)" :aria-label="user.name">
             <img v-if="safeIconUrl(user?.icon)" :src="safeIconUrl(user?.icon) ?? undefined" alt="User icon" class="icon-image" />
-            <span v-else class="icon-text">{{ (user?.name || 'U')[0] }}</span>
+            <span v-else class="icon-text">{{ userInitial(user.name) }}</span>
           </button>
           <span>{{ user.name }}</span>
         </div>

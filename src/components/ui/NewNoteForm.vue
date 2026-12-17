@@ -5,6 +5,8 @@ import Button from './Button.vue';
 import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
 import Select from './Select.vue';
+import { locale } from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 import IconUpload from './IconUpload.vue';
 import {
   MAX_NOTE_BODY_LENGTH,
@@ -29,7 +31,9 @@ const form = ref<{
   body: ''
 });
 
-const displayInitial = computed(() => (form.value.title || 'Note')[0].toUpperCase());
+const displayInitial = computed(() =>
+  toLocaleUpperCase((form.value.title || 'Note')[0] ?? '', locale.value)
+);
 
 const emit = defineEmits<{
   (e: 'submit', data: CreateItemProps): void;
