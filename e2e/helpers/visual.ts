@@ -37,24 +37,60 @@ export const MISMATCH_THRESHOLD_PERCENT = 0.01;
  */
 const DYNAMIC_HIDE_SELECTORS = ['.item-group > h2', '.language-probe', '.copyright'];
 const DYNAMIC_REMOVE_SELECTORS = ['.timestamp-section'];
-const VISUAL_STYLE_ID = 'lockr-visual-styles';
 
 /**
- * @wdio/visual-service's `hideScrollBars` only hides the document body
- * scrollbar. Internal scrollports (the modal, panels, textareas) keep native
- * overlay scrollbars whose thumb fades on a native timer, so inject a style
- * once to hide every scrollbar in the captured state.
+ * The production CSP blocks inline <style> tags, so the visual service's own
+ * CSS injection (animations/caret) and internal scrollbar styling do not take
+ * effect. Apply the deterministic styles directly with CSSOM on the elements
+ * for the duration of the screenshot, then restore their original inline
+ * styles:
+ * - internal scrollports use `overflow: clip` (native WebKitGTK overlay
+ *   scrollbars fade on a native timer and otherwise flake);
+ * - transitions/animations and text carets are disabled everywhere.
  */
-async function installVisualStyles(): Promise<void> {
-  await browser.execute((id: string) => {
-    if (document.getElementById(id)) return;
-    const style = document.createElement('style');
-    style.id = id;
-    style.textContent =
-      '* { scrollbar-width: none !important; } ' +
-      '*::-webkit-scrollbar { display: none !important; }';
-    document.head.appendChild(style);
-  }, VISUAL_STYLE_ID);
+async function setVisualStyles(active: boolean): Promise<void> {
+  await browser.execute((enabled: boolean) => {
+    const state = window as unknown as {
+      __lockrVisualRestore?: Array<{ el: HTMLElement; style: string | null }>;
+    };
+
+    if (!enabled) {
+      const saved = state.__lockrVisualRestore;
+      if (saved) {
+        for (const { el, style } of saved) {
+          if (style === null) el.removeAttribute('style');
+          else el.setAttribute('style', style);
+        }
+        state.__lockrVisualRestore = undefined;
+      }
+      return;
+    }
+
+    if (state.__lockrVisualRestore) return;
+
+    const saved: Array<{ el: HTMLElement; style: string | null }> = [];
+    for (const element of Array.from(document.querySelectorAll('*'))) {
+      if (!(element instanceof HTMLElement)) continue;
+      saved.push({ el: element, style: element.getAttribute('style') });
+      element.style.setProperty('caret-color', 'transparent', 'important');
+      element.style.setProperty('transition-property', 'none', 'important');
+      element.style.setProperty('animation-name', 'none', 'important');
+      if (
+        element.matches(
+          '.modal, .thin-scrollbar, .login-container, .settings-page, .body-input'
+        )
+      ) {
+        element.style.setProperty('overflow', 'clip', 'important');
+        element.style.setProperty('scrollbar-width', 'none', 'important');
+        element.style.setProperty(
+          'scrollbar-color',
+          'transparent transparent',
+          'important'
+        );
+      }
+    }
+    state.__lockrVisualRestore = saved;
+  }, active);
 }
 
 const UUID_SUFFIX = new RegExp(`/${UUID_PATTERN}$`, 'i');
@@ -482,43 +518,47 @@ export async function leaveVisualSettings(): Promise<void> {
 export async function checkVisualSnapshot(
   tag: string
 ): Promise<VisualMismatch | null> {
-  await installVisualStyles();
+  await setVisualStyles(true);
 
-  const collect = async (selectors: string[]): Promise<WebdriverIO.Element[]> => {
-    const elements: WebdriverIO.Element[] = [];
-    for (const selector of selectors) {
-      const matches = await $$(selector);
-      for (const element of matches) {
-        elements.push(element);
+  try {
+    const collect = async (selectors: string[]): Promise<WebdriverIO.Element[]> => {
+      const elements: WebdriverIO.Element[] = [];
+      for (const selector of selectors) {
+        const matches = await $$(selector);
+        for (const element of matches) {
+          elements.push(element);
+        }
       }
+      return elements;
+    };
+
+    const hideElements = await collect(DYNAMIC_HIDE_SELECTORS);
+    const removeElements = await collect(DYNAMIC_REMOVE_SELECTORS);
+
+    const result = (await browser.checkScreen(tag, {
+      hideElements,
+      removeElements,
+      returnAllCompareData: true,
+      saveAboveTolerance: MISMATCH_THRESHOLD_PERCENT
+    })) as {
+      misMatchPercentage?: number;
+      folders?: { baseline: string; actual: string; diff?: string };
+    };
+
+    if (!result || typeof result.misMatchPercentage !== 'number' || !result.folders) {
+      throw new Error(`Visual comparison for "${tag}" did not return compare data`);
     }
-    return elements;
-  };
 
-  const hideElements = await collect(DYNAMIC_HIDE_SELECTORS);
-  const removeElements = await collect(DYNAMIC_REMOVE_SELECTORS);
+    if (result.misMatchPercentage <= MISMATCH_THRESHOLD_PERCENT) return null;
 
-  const result = (await browser.checkScreen(tag, {
-    hideElements,
-    removeElements,
-    returnAllCompareData: true,
-    saveAboveTolerance: MISMATCH_THRESHOLD_PERCENT
-  })) as {
-    misMatchPercentage?: number;
-    folders?: { baseline: string; actual: string; diff?: string };
-  };
-
-  if (!result || typeof result.misMatchPercentage !== 'number' || !result.folders) {
-    throw new Error(`Visual comparison for "${tag}" did not return compare data`);
+    return {
+      tag,
+      mismatchPercent: result.misMatchPercentage,
+      baseline: result.folders.baseline,
+      actual: result.folders.actual,
+      diff: result.folders.diff ?? ''
+    };
+  } finally {
+    await setVisualStyles(false);
   }
-
-  if (result.misMatchPercentage <= MISMATCH_THRESHOLD_PERCENT) return null;
-
-  return {
-    tag,
-    mismatchPercent: result.misMatchPercentage,
-    baseline: result.folders.baseline,
-    actual: result.folders.actual,
-    diff: result.folders.diff ?? ''
-  };
 }
