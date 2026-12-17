@@ -337,6 +337,19 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
   );
 }
 
+/* Physical-only layer: gradient direction reverses in RTL. */
+[dir='rtl'] .user-list-wrapper {
+  mask-image: linear-gradient(to left, transparent 0%, black 8%, black 92%, transparent 100%);
+
+  -webkit-mask-image: linear-gradient(
+    to left,
+    transparent 0%,
+    black 8%,
+    black 92%,
+    transparent 100%
+  );
+}
+
 .user-list {
   display: flex;
   list-style: none;
@@ -344,7 +357,8 @@ watch(() => route.query.user, applyRouteUser, { immediate: true });
   gap: 1.5rem;
   padding: 0 1rem;
   width: max-content;
-  margin: 0 auto;
+  margin-block: 0;
+  margin-inline: auto;
 }
 
 .user-profile {

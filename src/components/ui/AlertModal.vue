@@ -93,7 +93,7 @@ main {
   align-items: flex-start;
   gap: 0.5rem;
   margin-top: 1rem;
-  text-align: left;
+  text-align: start;
 
   > label {
     font-size: 0.875rem;

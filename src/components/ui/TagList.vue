@@ -150,7 +150,7 @@ function removeTag(index: number) {
   outline: none;
   background: transparent;
   padding: 0;
-  margin-left: 0.125rem;
+  margin-inline-start: 0.125rem;
   display: flex;
   align-items: center;
   color: var(--color-text-muted);

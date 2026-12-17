@@ -171,7 +171,12 @@ export function clearStoredLocale(): void {
   }
 }
 
-function applyDocumentLocale(entry: LocaleEntry): void {
+/**
+ * Apply one registry entry's tag and direction to the document root. Exported
+ * so the root direction ownership can be exercised with RTL entries before a
+ * beta catalogue is registered.
+ */
+export function applyDocumentLocale(entry: LocaleEntry): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   if (!root) return;

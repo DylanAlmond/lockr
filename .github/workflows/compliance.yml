@@ -53,6 +53,9 @@ jobs:
           --base "${{ github.event.pull_request.base.sha }}"
           --head "${{ github.event.pull_request.head.sha }}"
 
+      - name: Check RTL physical properties
+        run: yarn rtl:check
+
       - name: Build frontend
         run: yarn build
 

@@ -462,7 +462,7 @@ main {
   align-items: center;
   gap: 0.75rem;
   padding: 1.5rem;
-  padding-right: 0rem;
+  padding-inline-end: 0rem;
 
   @supports (text-box-trim: trim-both) {
     text-box-trim: trim-both;
