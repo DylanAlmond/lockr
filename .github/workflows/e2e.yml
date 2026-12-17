@@ -167,8 +167,9 @@ jobs:
 
       - name: Upload updated visual baselines
         # Only the `visual-baselines` label enables update mode; a maintainer
-        # downloads each per-OS artifact and commits the refreshed PNGs.
-        if: contains(github.event.pull_request.labels.*.name, 'visual-baselines')
+        # downloads each per-OS artifact and commits the refreshed PNGs. Run
+        # even if an unrelated spec failed, so captured baselines are not lost.
+        if: ${{ !cancelled() && contains(github.event.pull_request.labels.*.name, 'visual-baselines') }}
         uses: actions/upload-artifact@v4
         with:
           name: visual-baselines-${{ matrix.os }}
