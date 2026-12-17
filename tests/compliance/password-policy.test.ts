@@ -12,6 +12,7 @@ const mockedInvoke = vi.mocked(tauriInvoke);
 const STRONG = 'Marmalade-Quartz-Falcon-91';
 const RULES = [
   'At least 12 characters',
+  'At most 1024 characters',
   'Strength: Good or better',
   'Not based on your name, Lockr or "master password"'
 ];
@@ -36,6 +37,7 @@ function makeRouter(): Router {
 function evaluation(password: string) {
   const strong = password === STRONG;
   const lengthOk = password.length >= 12;
+  const maximumOk = password.length <= 1024;
   const contextOk =
     !password.toLowerCase().includes('alice') &&
     !password.toLowerCase().includes('lockr');
@@ -46,15 +48,19 @@ function evaluation(password: string) {
     contextOk,
     score: strong ? 4 : 1,
     minimumLength: 12,
+    maximumLength: 1024,
     minimumScore: 3,
-    warning: strong ? null : 'Add another word or two',
-    suggestions: [],
+    warning: strong ? null : 'common_password',
+    suggestions: strong ? [] : ['add_another_word_or_two'],
     rules: [
-      { text: RULES[0], met: lengthOk },
-      { text: RULES[1], met: strong },
-      { text: RULES[2], met: contextOk }
+      { code: 'min_length', met: lengthOk },
+      { code: 'max_length', met: maximumOk },
+      { code: 'minimum_strength', met: strong },
+      { code: 'context', met: contextOk }
     ],
-    errorMessage: strong ? '' : 'Master password must be at least 12 characters long.'
+    error: strong
+      ? null
+      : { code: 'validation.password_too_short', params: { min: 12 } }
   };
 }
 
@@ -90,7 +96,7 @@ describe('renderer:password-policy', () => {
     vi.useRealTimers();
   });
 
-  it('hides the rules until the evaluation loads, then renders backend rule text', async () => {
+  it('hides the rules until the evaluation loads, then renders localized rule text from backend codes', async () => {
     const { wrapper } = await mountRegister();
 
     expect(wrapper.text()).not.toContain('Master password rules');
@@ -107,7 +113,8 @@ describe('renderer:password-policy', () => {
       expect(wrapper.text()).toContain(rule);
     }
     expect(wrapper.text()).toContain('Strength: Weak');
-    expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(1);
+    expect(wrapper.get('.password-hint').text()).toBe('This is a very common password.');
+    expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(2);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();
   });
 
@@ -117,9 +124,15 @@ describe('renderer:password-policy', () => {
       if (command === 'check_master_password') {
         return {
           ...evaluation(String(args?.password ?? '')),
+          minimumLength: 15,
+          maximumLength: 64,
+          minimumScore: 2,
           rules: [
-            { text: 'Backend rule A', met: true },
-            { text: 'Backend rule B', met: false }
+            { code: 'min_length', met: false },
+            { code: 'max_length', met: true },
+            { code: 'minimum_strength', met: false },
+            { code: 'context', met: true },
+            { code: 'future_rule_code', met: true }
           ]
         };
       }
@@ -130,9 +143,11 @@ describe('renderer:password-policy', () => {
     await wrapper.find('input[name="master_password"]').setValue('short');
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Backend rule A');
-    expect(wrapper.text()).toContain('Backend rule B');
+    expect(wrapper.text()).toContain('At least 15 characters');
+    expect(wrapper.text()).toContain('At most 64 characters');
+    expect(wrapper.text()).toContain('Strength: Fair or better');
     expect(wrapper.text()).not.toContain('At least 12 characters');
+    expect(wrapper.text()).not.toContain('future_rule_code');
   });
 
   it('enables submit and shows readiness for a strong password', async () => {
@@ -143,7 +158,7 @@ describe('renderer:password-policy', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('Strength: Excellent');
-    expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(3);
+    expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(4);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined();
   });
 

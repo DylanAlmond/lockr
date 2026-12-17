@@ -49,6 +49,13 @@ export { colorMessages } from './messages/color';
 export { strengthMessages } from './messages/strength';
 export { settingsMessages } from './messages/settings';
 export { authMessages } from './messages/auth';
+export { passwordPolicyMessages } from './messages/passwordPolicy';
+export {
+  masterPasswordRuleText,
+  masterPasswordSuggestionText,
+  masterPasswordWarningText,
+  passwordStrengthLabel
+} from './passwordPolicy';
 export { ERROR_MESSAGES, errorBannerMessages, tError } from './errors';
 
 /** Fixed allowlist of rich-text tags supported by IntlText. */
