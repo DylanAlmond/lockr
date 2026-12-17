@@ -21,6 +21,7 @@ import { useModal } from '../../composables/useModal.ts';
 import NewItemModal from '../ui/NewItemModal.vue';
 import VaultModal from '../ui/VaultModal.vue';
 import { MAX_SEARCH_QUERY_LENGTH } from '../../util/limits.ts';
+import { navMessages, t } from '../../i18n';
 
 const route = useRoute();
 const router = useRouter();
@@ -48,9 +49,9 @@ watch(
   }
 );
 
-const createMenuItems = ref<DropdownItem[]>([
+const createMenuItems = computed<DropdownItem[]>(() => [
   {
-    label: 'New Vault',
+    label: t(navMessages.newVault),
     icon: Vault,
     onSelect: () => {
       openModal(markRaw(VaultModal), {
@@ -61,7 +62,7 @@ const createMenuItems = ref<DropdownItem[]>([
     }
   },
   {
-    label: 'New Item',
+    label: t(navMessages.newItem),
     icon: KeyRound,
     onSelect: () => {
       openModal(NewItemModal, {
@@ -78,9 +79,10 @@ const createMenuItems = ref<DropdownItem[]>([
       <div class="nav-button-container">
         <Button
           name="navigate-back"
-          aria-label="Back"
+          :aria-label="t(navMessages.back)"
           variant="label"
           :icon-component="ArrowLeft"
+          :icon-props="{ class: 'dir-icon' }"
           icon-only
           :disabled="!canGoBack"
           @click="goBack"
@@ -88,9 +90,10 @@ const createMenuItems = ref<DropdownItem[]>([
 
         <Button
           name="navigate-forward"
-          aria-label="Forward"
+          :aria-label="t(navMessages.forward)"
           variant="label"
           :icon-component="ArrowRight"
+          :icon-props="{ class: 'dir-icon' }"
           icon-only
           :disabled="!canGoForward"
           @click="goForward"
@@ -102,10 +105,11 @@ const createMenuItems = ref<DropdownItem[]>([
         class="nav-search"
         name="nav-search"
         type="search"
+        dir="auto"
         v-model="searchQuery"
         :maxlength="MAX_SEARCH_QUERY_LENGTH"
         :icon-component="Search"
-        placeholder="Search..."
+        :placeholder="t(navMessages.searchPlaceholder)"
       />
 
       <Dropdown :list="createMenuItems" #trigger="{ triggerProps }">
@@ -116,7 +120,7 @@ const createMenuItems = ref<DropdownItem[]>([
           :disabled="isEditing"
           v-bind="triggerProps"
         >
-          Add
+          {{ t(navMessages.add) }}
         </Button>
       </Dropdown>
     </template>
@@ -137,9 +141,10 @@ const createMenuItems = ref<DropdownItem[]>([
           v-if="hasSelectedItem"
           class="panel-toggle"
           name="toggle-panel"
-          :aria-label="isPanelOpen ? 'Hide details' : 'Show details'"
+          :aria-label="isPanelOpen ? t(navMessages.hideDetails) : t(navMessages.showDetails)"
           variant="outline"
           :icon-component="isPanelOpen ? ChevronRight : ChevronLeft"
+          :icon-props="{ class: 'dir-icon' }"
           icon-only
           @click="togglePanel"
         />
@@ -181,7 +186,7 @@ const createMenuItems = ref<DropdownItem[]>([
   min-height: 0;
 
   background: var(--color-bg);
-  border-left: 1px solid var(--color-border);
+  border-inline-start: 1px solid var(--color-border);
 }
 
 .panel-content {
@@ -197,7 +202,7 @@ const createMenuItems = ref<DropdownItem[]>([
 
   position: absolute;
   top: 50%;
-  left: 0;
+  inset-inline-start: 0;
 
   width: 28px;
   height: 48px;
@@ -210,8 +215,13 @@ const createMenuItems = ref<DropdownItem[]>([
 
   background-color: var(--color-bg);
 
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+/* Physical-only layer: the horizontal transform sign has no logical form. */
+[dir='rtl'] .panel-toggle {
+  transform: translate(100%, -100%);
 }
 
 /*
@@ -238,7 +248,9 @@ const createMenuItems = ref<DropdownItem[]>([
 
   .items-content > aside {
     position: absolute;
-    inset: 0 0 0 auto;
+    inset-block: 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
 
     width: fit-content;
     height: 100%;
@@ -246,7 +258,7 @@ const createMenuItems = ref<DropdownItem[]>([
     z-index: 10;
 
     background: var(--color-bg);
-    border-left: 1px solid var(--color-border);
+    border-inline-start: 1px solid var(--color-border);
 
     box-shadow: -8px 0 24px rgb(0 0 0 / 0.12);
 
@@ -255,6 +267,16 @@ const createMenuItems = ref<DropdownItem[]>([
   }
 
   .items-content > aside.is-open {
+    transform: translateX(0);
+  }
+
+  /* Physical-only layer: shadow direction and closed/open translateX sign. */
+  [dir='rtl'] .items-content > aside {
+    box-shadow: 8px 0 24px rgb(0 0 0 / 0.12);
+    transform: translateX(-100%);
+  }
+
+  [dir='rtl'] .items-content > aside.is-open {
     transform: translateX(0);
   }
 

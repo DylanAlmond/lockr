@@ -5,7 +5,6 @@ import Button from './Button.vue';
 import ItemField from './ItemField.vue';
 import { CreateItemProps, useVault } from '../../composables/useVault.ts';
 import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
-import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import {
   MAX_ACCOUNT_USERNAME_LENGTH,
   MAX_DISPLAY_NAME_LENGTH,
@@ -14,6 +13,16 @@ import {
 } from '../../util/limits.ts';
 import Select from './Select.vue';
 import IconUpload from './IconUpload.vue';
+import {
+  actionMessages,
+  commonMessages,
+  fieldMessages,
+  formMessages,
+  locale,
+  passwordStrengthLabel,
+  t
+} from '../../i18n';
+import { toLocaleUpperCase } from '../../util/format.ts';
 
 const { getPasswordStrength, getUnlockedVaults } = useVault();
 
@@ -47,7 +56,8 @@ function secretType(key: string): 'text' | 'password' {
 }
 
 const displayInitial = computed(() => {
-  return (form.value.displayName || form.value.username || '')[0]?.toUpperCase() || '?';
+  const label = form.value.displayName || form.value.username || '';
+  return label ? toLocaleUpperCase(label[0] ?? '', locale.value) : '?';
 });
 
 const emit = defineEmits<{
@@ -114,20 +124,20 @@ onMounted(async () => {
   <form @submit.prevent="handleSubmit">
     <article class="container">
       <header>
-        <h2>New Account</h2>
+        <h2>{{ t(formMessages.newAccountTitle) }}</h2>
       </header>
 
       <IconUpload
         v-model="form.icon"
         :fallback-text="displayInitial"
-        aria-label="Click to upload account icon"
-        hint="Click icon to upload image"
+        :aria-label="t(actionMessages.uploadAccountIcon)"
+        :hint="t(actionMessages.uploadIconHint)"
       />
 
       <main>
         <section class="item-fields-section">
           <div class="select-field">
-            <h2 id="move-vault-label">vault</h2>
+            <h2 id="move-vault-label">{{ t(fieldMessages.vault) }}</h2>
             <Select
               v-model="form.vaultId"
               :options="vaults.map((v) => ({ value: v.id, label: v.name }))"
@@ -138,49 +148,53 @@ onMounted(async () => {
 
           <!-- Display Name -->
           <ItemField
-            label="display name"
+            :label="t(fieldMessages.displayName)"
             type="text"
             input
             v-model="form.displayName"
             :maxlength="MAX_DISPLAY_NAME_LENGTH"
-            placeholder="Display Name"
+            :placeholder="t(fieldMessages.displayNamePlaceholder)"
+            direction="auto"
           />
 
           <!-- Username -->
           <ItemField
-            label="username"
+            :label="t(fieldMessages.username)"
             type="text"
             required
             input
             v-model="form.username"
             :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
-            placeholder="Username"
+            :placeholder="t(fieldMessages.usernamePlaceholder)"
+            direction="ltr"
           />
 
           <!-- Email -->
           <ItemField
-            label="email"
+            :label="t(fieldMessages.email)"
             type="email"
             input
             v-model="form.email"
             :maxlength="MAX_EMAIL_LENGTH"
-            placeholder="email@example.com"
+            :placeholder="t(fieldMessages.emailPlaceholder)"
+            direction="ltr"
           />
 
           <!-- Password -->
           <ItemField
-            label="password"
+            :label="t(fieldMessages.password)"
             :type="secretType('password')"
             input
             v-model="form.password"
             :maxlength="MAX_SECRET_VALUE_LENGTH"
-            placeholder="No Value"
+            :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @focus="focusedSecret = 'password'"
             @blur="focusedSecret = null"
           >
             <template #actions>
               <span v-if="passwordEntropy !== null" class="password-strength">
-                {{ PASSWORDSTRENGTHS[passwordEntropy.score] }}
+                {{ passwordStrengthLabel(passwordEntropy.score) }}
               </span>
             </template>
           </ItemField>
@@ -188,8 +202,8 @@ onMounted(async () => {
       </main>
 
       <footer>
-        <Button variant="outline" @click="emit('close')">Cancel</Button>
-        <Button type="submit">Create</Button>
+        <Button variant="outline" @click="emit('close')">{{ t(commonMessages.cancel) }}</Button>
+        <Button type="submit">{{ t(commonMessages.create) }}</Button>
       </footer>
     </article>
   </form>
@@ -243,7 +257,7 @@ footer {
 }
 
 .password-strength {
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-green);

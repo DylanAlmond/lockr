@@ -1,22 +1,18 @@
 <script setup lang="ts">
-import { useId } from 'vue';
-import { VAULT_COLORS } from '../../util/constants.ts';
-
-interface ColorOption {
-  hex: string;
-  name: string;
-}
+import { computed, useId } from 'vue';
+import { VAULT_COLORS, type VaultColor } from '../../util/constants.ts';
+import { fieldMessages, t } from '../../i18n';
 
 interface Props {
   modelValue: string;
-  colors?: ColorOption[];
+  /** Swatches always carry their own translated colour-name descriptor. */
+  colors?: readonly VaultColor[];
   label?: string;
   disabled?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   colors: () => VAULT_COLORS,
-  label: 'color',
   disabled: false
 });
 
@@ -25,14 +21,21 @@ const emit = defineEmits<{
 }>();
 
 const labelId = useId();
+const resolvedLabel = computed(() => props.label ?? t(fieldMessages.color));
+const resolvedColors = computed(() =>
+  props.colors.map((color) => ({
+    hex: color.hex,
+    displayName: t(color.descriptor)
+  }))
+);
 </script>
 
 <template>
   <div class="color-picker">
-    <h3 :id="labelId">{{ label }}</h3>
+    <h3 :id="labelId">{{ resolvedLabel }}</h3>
     <div class="color-swatches" role="radiogroup" :aria-labelledby="labelId">
       <button
-        v-for="color in props.colors"
+        v-for="color in resolvedColors"
         :key="color.hex"
         type="button"
         class="color-swatch"
@@ -41,7 +44,7 @@ const labelId = useId();
         :class="{ active: modelValue === color.hex }"
         :style="{ backgroundColor: color.hex, color: color.hex }"
         :aria-checked="modelValue === color.hex"
-        :aria-label="color.name"
+        :aria-label="color.displayName"
         @click="emit('update:modelValue', color.hex)"
       />
     </div>

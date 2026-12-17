@@ -235,7 +235,7 @@ describe('renderer:reveal-timeout', () => {
     const { wrapper } = await mountAt(CardDetails, '/vault/vault-1/card-1');
     await flushPromises();
 
-    await wrapper.get('[aria-label="Toggle card number visibility"]').trigger('click');
+    await wrapper.get('[aria-label="Toggle \u2068card number\u2069 visibility"]').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('4111111111111111');
 

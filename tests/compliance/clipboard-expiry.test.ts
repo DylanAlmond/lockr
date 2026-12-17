@@ -45,7 +45,7 @@ describe('renderer:clipboard-expiry', () => {
     const { wrapper } = await mountAt(AccountDetails, '/vault/vault-1/item-1');
     await flushPromises();
 
-    await wrapper.get('[aria-label="Copy password"]').trigger('click');
+    await wrapper.get('[aria-label="Copy \u2068password\u2069"]').trigger('click');
     await flushPromises();
 
     expect(mockedInvoke).toHaveBeenCalledWith('copy_item_secret', {

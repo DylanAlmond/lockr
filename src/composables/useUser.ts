@@ -1,38 +1,56 @@
 import { ref } from 'vue';
 import type { LoginThrottleStatus, MasterPasswordEvaluation, User, Vault } from '../types';
+import type { ApiError } from '../types/errors';
 import { useRouter } from 'vue-router';
 import { invoke } from '../util/ipc';
 import { clearSensitiveState } from '../stores/appStore';
+import { useErrorStore } from '../stores/errorStore';
 
 const user = ref<User | null>(null);
 const isLoading = ref(false);
-const error = ref<string | null>(null);
+const error = useErrorStore().current;
 
 export function useUser() {
   const router = useRouter();
+  const store = useErrorStore();
+
+  function beginOperation(): ApiError | null {
+    store.clear();
+    return store.current.value;
+  }
+
+  function finishOperation(startedWith: ApiError | null): void {
+    // Do not clear an error set by a concurrent operation while this one ran.
+    if (store.current.value === startedWith) {
+      store.clear();
+    }
+  }
 
   async function getUsers(): Promise<User[] | null> {
+    const started = beginOperation();
     try {
       const users = await invoke<User[]>('get_users');
+      finishOperation(started);
       return users;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
 
   async function register(name: string, masterPassword: string): Promise<Vault[] | null> {
     isLoading.value = true;
-    error.value = null;
+    const started = beginOperation();
 
     try {
       const vaults = await invoke<Vault[]>('register_user', { name, masterPassword });
       // Backend handles the login, but we still need to grab the user profile data (name, color)
       await fetchUser();
 
+      finishOperation(started);
       return vaults;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     } finally {
       isLoading.value = false;
@@ -49,8 +67,9 @@ export function useUser() {
   ): Promise<MasterPasswordEvaluation | null> {
     try {
       return await invoke<MasterPasswordEvaluation>('check_master_password', { name, password });
-    } catch {
+    } catch (e) {
       // The meter is advisory; a transient failure must not block the form.
+      store.set(e);
       return null;
     }
   }
@@ -63,23 +82,25 @@ export function useUser() {
   async function getLoginThrottle(): Promise<LoginThrottleStatus | null> {
     try {
       return await invoke<LoginThrottleStatus>('get_login_throttle');
-    } catch {
+    } catch (e) {
+      store.set(e);
       return null;
     }
   }
 
   async function login(id: string, masterPassword: string): Promise<Vault[] | null> {
     isLoading.value = true;
-    error.value = null;
+    const started = beginOperation();
 
     try {
       const vaults = await invoke<Vault[]>('login_user', { id, masterPassword });
 
       await fetchUser();
 
+      finishOperation(started);
       return vaults;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       // The core ended any prior session before checking these credentials.
       // Do not leave the renderer pointing at a session that no longer exists.
       user.value = null;
@@ -98,11 +119,16 @@ export function useUser() {
 
   async function logout(): Promise<boolean> {
     let ok = true;
+    const started = beginOperation();
     try {
       await invoke('logout');
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       ok = false;
+    }
+
+    if (ok) {
+      finishOperation(started);
     }
 
     // Clear renderer state even if the backend was already torn down.
@@ -120,23 +146,27 @@ export function useUser() {
   async function handleSessionExpired(): Promise<void> {
     user.value = null;
     clearSensitiveState();
-    error.value = null;
+    store.clear();
 
     try {
       await invoke('logout');
-    } catch {
-      // The core already ended the session; nothing to recover.
+    } catch (e) {
+      // The core already ended the session; surface only via the error store.
+      store.set(e);
     }
 
     await router.replace('/auth');
   }
 
   async function fetchUser(): Promise<User | null> {
+    const started = beginOperation();
     try {
-      user.value = await invoke<User>('get_user');
-      return user.value;
+      const currentUser = await invoke<User>('get_user');
+      user.value = currentUser;
+      finishOperation(started);
+      return currentUser;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return null;
     }
   }
@@ -147,7 +177,7 @@ export function useUser() {
     icon?: string | null;
   }): Promise<boolean> {
     isLoading.value = true;
-    error.value = null;
+    const started = beginOperation();
 
     try {
       await invoke('update_profile', {
@@ -163,9 +193,10 @@ export function useUser() {
         if (data.icon) user.value.icon = data.icon;
       }
 
+      finishOperation(started);
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     } finally {
       isLoading.value = false;
@@ -173,14 +204,16 @@ export function useUser() {
   }
 
   async function deleteUser(): Promise<Boolean> {
+    const started = beginOperation();
     try {
       await invoke<User>('delete_user');
+      finishOperation(started);
       user.value = null;
       clearSensitiveState();
       router.replace('/auth');
       return true;
     } catch (e) {
-      error.value = String(e);
+      store.set(e);
       return false;
     }
   }

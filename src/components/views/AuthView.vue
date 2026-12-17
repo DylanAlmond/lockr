@@ -5,6 +5,8 @@ import Titlebar from '../layout/Titlebar.vue';
 import { ArrowLeft } from '@lucide/vue';
 import { useRouter } from 'vue-router';
 import Button from '../ui/Button.vue';
+import LocaleSwitcher from '../ui/LocaleSwitcher.vue';
+import { authMessages, navMessages, t } from '../../i18n';
 
 const router = useRouter();
 </script>
@@ -16,11 +18,17 @@ const router = useRouter();
         v-if="router.currentRoute.value.fullPath !== '/auth'"
         class="back-button"
         name="navigate-back"
-        aria-label="Back"
+        :aria-label="t(navMessages.back)"
         variant="label"
         :icon-component="ArrowLeft"
+        :icon-props="{ class: 'dir-icon' }"
         icon-only
         @click="router.replace('/auth')"
+      />
+      <LocaleSwitcher
+        compact
+        class="auth-language"
+        :title="t(authMessages.languageSwitch)"
       />
     </Titlebar>
 
@@ -38,7 +46,11 @@ const router = useRouter();
 <style scoped>
 .back-button {
   --button-icon-color: var(--color-bg);
-  margin-right: auto;
+  margin-inline-end: auto;
+}
+
+.auth-language {
+  margin-inline-end: 0.5rem;
 }
 
 .wrapper {
@@ -55,7 +67,7 @@ const router = useRouter();
   border: none;
 }
 
-.titlebar :deep(.window-button) {
+.titlebar:not([data-platform='macos']) :deep(.window-button) {
   color: var(--color-accent-hover) !important;
   background-color: transparent !important;
 }

@@ -3,6 +3,8 @@ import { checks as capabilityChecks } from './capabilities.mjs';
 import { checks as sourceChecks } from './source.mjs';
 import { checks as bundleChecks } from './bundle.mjs';
 import { checks as dependencyChecks } from './deps.mjs';
+import { checks as e2eChecks } from './e2e.mjs';
+import { checks as supportFloorChecks } from './support-floor.mjs';
 import { pendingSuites } from './pending-suites.mjs';
 
 const allChecks = [
@@ -10,7 +12,9 @@ const allChecks = [
   ...capabilityChecks,
   ...sourceChecks,
   ...bundleChecks,
-  ...dependencyChecks
+  ...dependencyChecks,
+  ...e2eChecks,
+  ...supportFloorChecks
 ];
 
 const includePending = process.argv.includes('--all');

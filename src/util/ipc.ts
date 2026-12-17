@@ -1,11 +1,5 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
-
-/**
- * The core serializes `VaultError::SessionExpired` as a coded error whose
- * generic message is this phrase; matching is by substring so the code prefix
- * does not matter. Keep it in sync with `src-tauri/src/error.rs`.
- */
-export const SESSION_EXPIRED_MESSAGE = 'session expired';
+import { parseAppError } from '../types/errors';
 
 let sessionExpiredHandler: (() => void) | null = null;
 
@@ -18,8 +12,9 @@ export function setSessionExpiredHandler(handler: (() => void) | null): void {
   sessionExpiredHandler = handler;
 }
 
+/** Session expiry is a stable structured code, never parsed prose. */
 export function isSessionExpiredError(error: unknown): boolean {
-  return String(error).toLowerCase().includes(SESSION_EXPIRED_MESSAGE);
+  return parseAppError(error).code === 'session.expired';
 }
 
 /**

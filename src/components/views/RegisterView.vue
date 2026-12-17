@@ -1,25 +1,51 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Button from '../../components/ui/Button.vue';
 import Input from '../../components/ui/Input.vue';
 import { useRouter } from 'vue-router';
 import { useUser } from '../../composables/useUser.ts';
 import { Check, Circle, LockOpen } from '@lucide/vue';
-import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import {
   MAX_MASTER_PASSWORD_LENGTH,
   MAX_PROFILE_NAME_LENGTH
 } from '../../util/limits.ts';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
+import { apiError, parseAppError } from '../../types/errors.ts';
+import {
+  authMessages,
+  commonMessages,
+  isolate,
+  masterPasswordRuleText,
+  masterPasswordWarningText,
+  passwordStrengthLabel,
+  tError,
+  t
+} from '../../i18n/index.ts';
+import { useErrorStore } from '../../stores/errorStore.ts';
 
 const { register, checkMasterPassword } = useUser();
 const router = useRouter();
+// The shared error store is the single source of truth for both the global
+// banner and the inline registration error.
+const { current: error, set: setError, clear: clearError } = useErrorStore();
 
 const name = ref('');
 const masterPassword = ref('');
-const error = ref('');
 const isLoading = ref(false);
 const passwordCheck = ref<MasterPasswordEvaluation | null>(null);
+
+const policyRules = computed(() => {
+  const evaluation = passwordCheck.value;
+  if (!evaluation) return [];
+  return evaluation.rules.flatMap((rule) => {
+    const text = masterPasswordRuleText(rule, evaluation);
+    return text === null ? [] : [{ code: rule.code, met: rule.met, text }];
+  });
+});
+
+const warningText = computed(() =>
+  masterPasswordWarningText(passwordCheck.value?.warning)
+);
 
 // The evaluator is advisory and needs the name for its user-input list. A
 // request sequence stops a slow response from overwriting a newer result.
@@ -41,35 +67,39 @@ watch([name, masterPassword], ([nextName, nextPassword]) => {
 
 async function handleRegister() {
   if (!name.value || !masterPassword.value) {
-    error.value = 'Please enter a name and a master password.';
+    setError(apiError('validation.registration_required'));
     return;
   }
 
   if (passwordCheck.value && !passwordCheck.value.acceptable) {
-    error.value = 'Choose a master password that meets the rules below.';
+    setError(apiError('validation.password_policy'));
     return;
   }
 
   isLoading.value = true;
-  error.value = '';
+  clearError();
 
   try {
     const vaults = await register(name.value, masterPassword.value);
     if (vaults && vaults.length > 0) {
       router.push('/all-items');
     } else {
-      // Re-evaluate the same policy before showing anything. Only a policy
-      // rejection gets its rule-specific message; Io/serde and other core
-      // errors stay generic so no path or identifier is echoed (F-29/G8).
-      const check = await checkMasterPassword(name.value, masterPassword.value);
-      error.value =
-        check && !check.acceptable && check.errorMessage
-          ? check.errorMessage
-          : 'Failed to create a new user.';
+      // Prefer the structured error set by the failed register call; only
+      // fall back to the generic registration failure when none is present or
+      // the rejection could not be mapped to a specific cause.
+      const current = error.value;
+      if (!current || current.code === 'internal.unexpected') {
+        setError(apiError('auth.registration_failed'));
+      }
       isLoading.value = false;
     }
-  } catch {
-    error.value = 'Failed to create a new user.';
+  } catch (e) {
+    const parsed = parseAppError(e);
+    setError(
+      parsed.code === 'internal.unexpected'
+        ? apiError('auth.registration_failed')
+        : parsed
+    );
     isLoading.value = false;
   }
 }
@@ -80,7 +110,8 @@ async function handleRegister() {
     <Input
       v-model="name"
       type="text"
-      placeholder="Enter a new user name..."
+      dir="auto"
+      :placeholder="t(authMessages.registerNamePlaceholder)"
       name="name"
       :maxlength="MAX_PROFILE_NAME_LENGTH"
       autofocus
@@ -89,19 +120,16 @@ async function handleRegister() {
     <Input
       v-model="masterPassword"
       type="password"
-      placeholder="Enter a new master password..."
+      dir="ltr"
+      :placeholder="t(authMessages.registerMasterPasswordPlaceholder)"
       name="master_password"
       :maxlength="MAX_MASTER_PASSWORD_LENGTH"
     />
 
     <div v-if="passwordCheck" class="password-policy" aria-live="polite">
-      <p class="password-policy__title">Master password rules</p>
+      <p class="password-policy__title">{{ t(authMessages.passwordRulesTitle) }}</p>
       <ul class="password-policy__rules">
-        <li
-          v-for="rule in passwordCheck.rules"
-          :key="rule.text"
-          :class="{ met: rule.met }"
-        >
+        <li v-for="rule in policyRules" :key="rule.code" :class="{ met: rule.met }">
           <Check
             v-if="rule.met"
             :size="14"
@@ -122,14 +150,11 @@ async function handleRegister() {
         class="password-strength"
         :class="`password-strength--${passwordCheck.score}`"
       >
-        Strength: {{ PASSWORDSTRENGTHS[passwordCheck.score] }}
+        {{ t(authMessages.passwordStrength, { strength: isolate(passwordStrengthLabel(passwordCheck.score)) }) }}
       </p>
 
-      <p
-        v-if="!passwordCheck.acceptable && passwordCheck.warning"
-        class="password-hint"
-      >
-        {{ passwordCheck.warning }}
+      <p v-if="!passwordCheck.acceptable && warningText" class="password-hint">
+        {{ warningText }}
       </p>
     </div>
 
@@ -145,12 +170,12 @@ async function handleRegister() {
       "
       fill
     >
-      <span v-if="isLoading">Creating...</span>
-      <span v-else>Create &amp; Unlock</span>
+      <span v-if="isLoading">{{ t(commonMessages.creating) }}</span>
+      <span v-else>{{ t(authMessages.createAndUnlock) }}</span>
     </Button>
   </form>
 
-  <p v-if="error" class="error-text">{{ error }}</p>
+  <p v-if="error" class="error-text">{{ tError(error) }}</p>
 </template>
 
 <style scoped>

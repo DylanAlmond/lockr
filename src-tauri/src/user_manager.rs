@@ -6,8 +6,7 @@ use zeroize::Zeroize;
 use crate::{
     crypto::{decrypt, encrypt},
     icon::{icon_for_write, sanitize_icon},
-    password_policy, validation,
-    User, UserId, VaultError, VaultId,
+    password_policy, validation, User, UserId, VaultError, VaultId,
 };
 
 pub struct UserManager {
@@ -96,11 +95,7 @@ impl UserManager {
     /// (F-18).
     pub fn register(&mut self, name: String, master_password: &str) -> Result<User, VaultError> {
         // F-17: bound the profile name before it is written to disk.
-        validation::text(
-            &name,
-            "Profile name",
-            validation::MAX_PROFILE_NAME_LENGTH,
-        )?;
+        validation::text(&name, "profile_name", validation::MAX_PROFILE_NAME_LENGTH)?;
 
         password_policy::ensure_master_password(&name, master_password)
             .map_err(VaultError::Validation)?;
@@ -136,15 +131,12 @@ impl UserManager {
     pub fn login(&mut self, id: &UserId, master_password: &str) -> Result<Vec<u8>, VaultError> {
         // F-17: reject an oversize candidate before the Argon2 verifier. The
         // error is the same as a wrong password, so nothing is disclosed.
-        if validation::exceeds_limit(
-            master_password,
-            validation::MAX_MASTER_PASSWORD_LENGTH,
-        ) {
+        if validation::exceeds_limit(master_password, validation::MAX_MASTER_PASSWORD_LENGTH) {
             return Err(VaultError::AuthenticationFailed);
         }
 
         if !self.is_user_registered(id) {
-            return Err(VaultError::UserNotFound("User not registered".into()));
+            return Err(VaultError::UserNotRegistered);
         }
 
         let path = self.app_data_dir.join(format!("{}.json", id.to_string()));
@@ -187,7 +179,7 @@ impl UserManager {
         let path = self.app_data_dir.join(format!("{}.json", id.to_string()));
 
         if !path.exists() {
-            return Err(VaultError::UserNotFound("User not registered".into()));
+            return Err(VaultError::UserNotFound);
         }
 
         let json: String = std::fs::read_to_string(&path)?;
@@ -210,10 +202,7 @@ impl UserManager {
         id: &UserId,
         master_password: &str,
     ) -> Result<(), VaultError> {
-        if validation::exceeds_limit(
-            master_password,
-            validation::MAX_MASTER_PASSWORD_LENGTH,
-        ) {
+        if validation::exceeds_limit(master_password, validation::MAX_MASTER_PASSWORD_LENGTH) {
             return Err(VaultError::AuthenticationFailed);
         }
 
@@ -242,7 +231,7 @@ impl UserManager {
         let user_id = self
             .active_user_id
             .as_ref()
-            .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
+            .ok_or(VaultError::SessionNone)?;
 
         Ok(self.get_user(user_id)?.vault_ids)
     }
@@ -253,7 +242,7 @@ impl UserManager {
         if self.active_vault_ids()?.contains(&vault_id) {
             Ok(())
         } else {
-            Err(VaultError::NotFound(vault_id.to_string()))
+            Err(VaultError::VaultNotFound)
         }
     }
 
@@ -271,7 +260,7 @@ impl UserManager {
         let user_id = self
             .active_user_id
             .as_ref()
-            .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
+            .ok_or(VaultError::SessionNone)?;
 
         let mut user = self.get_user(user_id)?;
 
@@ -293,7 +282,7 @@ impl UserManager {
         let user_id = self
             .active_user_id
             .as_ref()
-            .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
+            .ok_or(VaultError::SessionNone)?;
 
         let mut user = self.get_user(user_id)?;
         if !user.vault_ids.contains(&vault_id) {
@@ -308,7 +297,7 @@ impl UserManager {
         let user_id = self
             .active_user_id
             .as_ref()
-            .ok_or_else(|| VaultError::UserNotFound("No user is active".into()))?;
+            .ok_or(VaultError::SessionNone)?;
 
         let mut user = self.get_user(user_id)?;
         user.vault_ids.retain(|id| id != &vault_id);
@@ -319,13 +308,10 @@ impl UserManager {
     // Delete the current user
     pub fn delete_user(&mut self) -> Result<(), VaultError> {
         if self.active_user_id.is_none() {
-            return Err(VaultError::UserNotFound("No user is active".into()));
+            return Err(VaultError::SessionNone);
         }
 
-        let path = self
-            .active_path
-            .as_ref()
-            .ok_or(VaultError::NotFound("active_path is not set".into()))?;
+        let path = self.active_path.as_ref().ok_or(VaultError::Internal)?;
 
         std::fs::remove_file(path).map_err(VaultError::Io)?;
 
@@ -336,10 +322,7 @@ impl UserManager {
     }
 
     fn save_user(&self, user: &User) -> Result<(), VaultError> {
-        let path = self
-            .active_path
-            .as_ref()
-            .ok_or(VaultError::NotFound("active_path is not set".into()))?;
+        let path = self.active_path.as_ref().ok_or(VaultError::Internal)?;
 
         let json = serde_json::to_string_pretty(&user)?;
 
@@ -436,7 +419,9 @@ mod tests {
         let temp_dir = setup();
         let mut manager = UserManager::new(temp_dir.clone()).unwrap();
 
-        let user = manager.register("Eve".to_string(), "Marmalade-Quartz-Falcon-91").unwrap();
+        let user = manager
+            .register("Eve".to_string(), "Marmalade-Quartz-Falcon-91")
+            .unwrap();
 
         let vault_id_1 = Uuid::new_v4();
         let vault_id_2 = Uuid::new_v4();
@@ -592,7 +577,12 @@ mod tests {
             "a".repeat(validation::MAX_PROFILE_NAME_LENGTH + 1),
             "Marmalade-Quartz-Falcon-91",
         );
-        assert!(matches!(rejected_register, Err(VaultError::Validation(_))));
+        assert!(matches!(
+            rejected_register,
+            Err(VaultError::Validation(
+                crate::ValidationError::TextTooLong { .. }
+            ))
+        ));
         assert!(!manager.is_registered());
 
         let user = manager

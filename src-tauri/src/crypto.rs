@@ -127,7 +127,7 @@ pub fn decrypt_with_key(
     salt.copy_from_slice(&combined[..SALT_LEN]);
 
     let nonce = Nonce::try_from(&combined[SALT_LEN..SALT_LEN + NONCE_LEN])
-        .map_err(|e| VaultError::Encryption(e.to_string()))?;
+        .map_err(|e| VaultError::Decryption(e.to_string()))?;
     let ciphertext = &combined[SALT_LEN + NONCE_LEN..];
 
     let cipher = Aes256Gcm::new_from_slice(key.as_bytes())
@@ -187,7 +187,7 @@ pub fn encrypt(master_password: &str, plaintext: &[u8]) -> Result<String, VaultE
 pub fn decrypt(master_password: &str, encrypted_b64: &str) -> Result<Vec<u8>, VaultError> {
     let combined = BASE64
         .decode(encrypted_b64)
-        .map_err(|e| VaultError::Encryption(e.to_string()))?;
+        .map_err(|e| VaultError::Decryption(e.to_string()))?;
 
     if combined.len() < SALT_LEN + NONCE_LEN {
         return Err(VaultError::Decryption("Data too short".into()));
@@ -195,13 +195,13 @@ pub fn decrypt(master_password: &str, encrypted_b64: &str) -> Result<Vec<u8>, Va
 
     let salt = &combined[..SALT_LEN];
     let nonce = Nonce::try_from(&combined[SALT_LEN..SALT_LEN + NONCE_LEN])
-        .map_err(|e| VaultError::Encryption(e.to_string()))?;
+        .map_err(|e| VaultError::Decryption(e.to_string()))?;
     let ciphertext = &combined[SALT_LEN + NONCE_LEN..];
 
     let key = derive_key(master_password, salt)?;
 
     let cipher =
-        Aes256Gcm::new_from_slice(&key).map_err(|e| VaultError::Encryption(e.to_string()))?;
+        Aes256Gcm::new_from_slice(&key).map_err(|e| VaultError::Decryption(e.to_string()))?;
 
     let plaintext = cipher
         .decrypt(&nonce, ciphertext)

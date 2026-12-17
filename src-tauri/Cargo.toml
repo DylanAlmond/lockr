@@ -31,3 +31,14 @@ zeroize = { version = "1.9.0", features = ["derive"] }
 zxcvbn = { version = "3.1.1", features = ["ser"] }
 arboard = { version = "3", default-features = false }
 blake2 = "0.10"
+
+# Locale-independent search folding (#170 / ADR-0006). `compiled_data` bakes
+# the Unicode tables into the binary so the fold pipeline is infallible.
+icu_normalizer = { version = "~2.4.0", default-features = false, features = ["compiled_data"] }
+icu_casemap = { version = "~2.4.0", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "~2.4.0", default-features = false, features = ["compiled_data"] }
+
+# Embedded WebDriver server for the native E2E harness (#150). Kept out of the
+# release registration; `static:wdio-release-posture` pins it to this section.
+[target.'cfg(debug_assertions)'.dependencies]
+tauri-plugin-wdio-webdriver = "2.0.0-next.1"

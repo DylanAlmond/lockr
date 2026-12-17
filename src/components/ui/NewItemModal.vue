@@ -9,6 +9,7 @@ import NewIdentityForm from './NewIdentityForm.vue';
 import NewNoteForm from './NewNoteForm.vue';
 import { CreateItemProps } from '../../composables/useVault.ts';
 import useAppStore from '../../stores/appStore.ts';
+import { commonMessages, kindMessages, navMessages, t } from '../../i18n';
 
 type ItemType = 'account' | 'card' | 'note' | 'identity';
 
@@ -33,10 +34,34 @@ function selectType(type: { disabled: boolean; value: ItemType }) {
 }
 
 const types = computed(() => [
-  { value: 'account' as ItemType, label: 'Account', description: 'Logins, emails, passwords', icon: KeyRound, disabled: false },
-  { value: 'card' as ItemType, label: 'Card', description: 'Bank Cards, Credit Cards', icon: CreditCard, disabled: false },
-  { value: 'note' as ItemType, label: 'Note', description: 'Plain note with a body', icon: FileText, disabled: false },
-  { value: 'identity' as ItemType, label: 'Identity', description: 'Names, addresses, contacts', icon: IdCard, disabled: false }
+  {
+    value: 'account' as ItemType,
+    label: t(kindMessages.accountName),
+    description: t(kindMessages.accountDescription),
+    icon: KeyRound,
+    disabled: false
+  },
+  {
+    value: 'card' as ItemType,
+    label: t(kindMessages.cardName),
+    description: t(kindMessages.cardDescription),
+    icon: CreditCard,
+    disabled: false
+  },
+  {
+    value: 'note' as ItemType,
+    label: t(kindMessages.noteName),
+    description: t(kindMessages.noteDescription),
+    icon: FileText,
+    disabled: false
+  },
+  {
+    value: 'identity' as ItemType,
+    label: t(kindMessages.identityName),
+    description: t(kindMessages.identityDescription),
+    icon: IdCard,
+    disabled: false
+  }
 ]);
 
 async function handleAccountSubmit(data: CreateItemProps) {
@@ -85,7 +110,7 @@ function navigateToCreated(vaultId: string, itemId: string) {
 <template>
   <div v-if="!selectedType" class="picker-container">
     <header>
-      <h2>New Item</h2>
+      <h2>{{ t(navMessages.newItem) }}</h2>
     </header>
 
     <main>
@@ -109,7 +134,7 @@ function navigateToCreated(vaultId: string, itemId: string) {
     </main>
 
     <footer>
-      <Button variant="outline" @click="emit('close')">Cancel</Button>
+      <Button variant="outline" @click="emit('close')">{{ t(commonMessages.cancel) }}</Button>
     </footer>
   </div>
 
@@ -180,7 +205,7 @@ main {
   gap: 1rem;
   padding: 0.875rem 1.25rem;
   font: inherit;
-  text-align: left;
+  text-align: start;
   color: inherit;
   background: transparent;
   border: 1px solid var(--color-border);

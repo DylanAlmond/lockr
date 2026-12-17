@@ -5,6 +5,7 @@ import useAppStore from '../../stores/appStore';
 import Button from './Button.vue';
 import Input from './Input.vue';
 import { MAX_MASTER_PASSWORD_LENGTH } from '../../util/limits.ts';
+import { commonMessages, fieldMessages, isolate, modalMessages, t } from '../../i18n';
 
 const props = defineProps<{
   vault: Vault;
@@ -19,18 +20,16 @@ const { deleteVaultById } = useAppStore();
 
 const masterPassword = ref('');
 const isLoading = ref(false);
-const error = ref<string | null>(null);
+const failed = ref(false);
 
-/** One generic message: wrong password, foreign vault and I/O failures are
- * indistinguishable to the renderer, and the supplied password is not kept
+/** One generic failure state: wrong password, foreign vault and I/O failures
+ * are indistinguishable to the renderer, and the supplied password is not kept
  * after the request. */
-const GENERIC_FAILURE = 'Could not delete this vault. Check your master password and try again.';
-
 async function handleDelete() {
   if (!masterPassword.value || isLoading.value) return;
 
   isLoading.value = true;
-  error.value = null;
+  failed.value = false;
 
   const deleted = await deleteVaultById(props.vault.id, masterPassword.value);
 
@@ -39,7 +38,7 @@ async function handleDelete() {
   isLoading.value = false;
 
   if (!deleted) {
-    error.value = GENERIC_FAILURE;
+    failed.value = true;
     return;
   }
 
@@ -51,34 +50,36 @@ async function handleDelete() {
   <form @submit.prevent="handleDelete" :aria-busy="isLoading">
     <article class="container">
       <header>
-        <h2>Delete "{{ vault.name }}"</h2>
+        <h2 dir="auto">{{ t(modalMessages.deleteTitle, { name: isolate(vault.name) }) }}</h2>
       </header>
 
       <main>
-        <p>
-          This permanently removes the vault from your profile and moves its file aside. This
-          can't be undone from the app. Enter your master password to confirm.
-        </p>
+        <p>{{ t(modalMessages.deleteVaultBody) }}</p>
 
         <label class="password-field" for="delete-vault-password">
-          Master password
+          {{ t(fieldMessages.masterPassword) }}
           <Input
             id="delete-vault-password"
             v-model="masterPassword"
             type="password"
+            dir="ltr"
             :maxlength="MAX_MASTER_PASSWORD_LENGTH"
             autocomplete="current-password"
             :disabled="isLoading"
           />
         </label>
 
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="failed" class="error" role="alert">
+          {{ t(modalMessages.deleteVaultFailure) }}
+        </p>
       </main>
 
       <footer>
-        <Button variant="outline" :disabled="isLoading" @click="emit('close')">Cancel</Button>
+        <Button variant="outline" :disabled="isLoading" @click="emit('close')">
+          {{ t(commonMessages.cancel) }}
+        </Button>
         <Button type="submit" :disabled="isLoading || !masterPassword">
-          {{ isLoading ? 'Deleting…' : 'Delete' }}
+          {{ isLoading ? t(commonMessages.deleting) : t(commonMessages.delete) }}
         </Button>
       </footer>
     </article>
@@ -116,7 +117,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  text-align: left;
+  text-align: start;
   font-size: 0.875rem;
 }
 

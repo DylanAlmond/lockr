@@ -1,0 +1,175 @@
+name: e2e
+
+# Native end-to-end smoke suite (#156, parent #138, ADR-0003).
+#
+# This is separate from `compliance.yml`: that job runs the static controls,
+# the renderer tests, the SBOM and the Rust audits. This matrix type-checks the
+# harness, builds the real debug application, drives its actual webview and IPC
+# through the embedded WebDriver server, then builds the release profile and
+# scans the binary for the debug-only driver. It is the only place a native
+# window is launched. It adds no secrets and does not change the SBOM or audit
+# steps.
+#
+# The embedded provider covers Windows (WebView2), macOS (WKWebView) and Linux
+# (WebKitGTK). The matrix runs all three so the harness is exercised against the
+# webview each platform actually ships. Linux uses Xvfb; Windows and macOS use
+# the hosted runner's desktop session, so they run the same suite without the
+# Xvfb wrapper. `fail-fast: false` keeps the other OS results if one fails.
+#
+# Non-blocking for now. Opening this file does not make the checks required:
+# branch protection is a maintainer action outside the workflow. Make them
+# required only after they are green on repeated pull-request runs (#138 §5).
+#
+# `workflow_dispatch` exists so the stability criterion ("passes twice in a row
+# on the same commit") can run the same sha twice without an empty commit.
+# GitHub only dispatches a workflow that exists on the default branch, so
+# `gh workflow run e2e.yml --ref <branch>` becomes usable once this file is on
+# `main`; before that, repeat the same commit with `gh run rerun <run-id>`.
+# There is deliberately no `concurrency` cancellation: both of those runs must
+# be allowed to finish, and a queued (not cancelled) run is the right default.
+#
+# Cost/runtime: Ubuntu is the cheapest and fastest; Windows and macOS hosted
+# runners cost more and are slower. The release-posture step builds the release
+# profile on each OS too. All jobs share the same `src-tauri/target` cache keyed
+# per OS, so a cold cache is the expensive run and later runs reuse it.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Generous enough for a cold cache on any runner: the first run compiles
+    # every Rust dependency, the Tauri debug app, the frontend and the release
+    # profile before the suites and the scan.
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+
+    env:
+      CI: "true"
+      RUST_BACKTRACE: "1"
+      # Linux-only hints; ignored by the Windows and macOS runners.
+      GDK_BACKEND: x11
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Enable Corepack
+        run: |
+          corepack enable
+          corepack prepare yarn@4.18.1 --activate
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo and the debug target directory
+        uses: Swatinem/rust-cache@v2
+        with:
+          # The workspace lives in `src-tauri`; cache its `target` directory
+          # together with the Cargo registry and git checkouts. One cache per
+          # OS so the Linux, Windows and macOS artefacts cannot collide.
+          workspaces: src-tauri -> target
+          shared-key: e2e-${{ matrix.os }}
+        # Runtime expectation:
+        #   first run (cold cache): ~12-18 min on Ubuntu, ~15-25 min on
+        #     Windows/macOS, dominated by compiling every Rust dependency, the
+        #     debug binary and then the release profile.
+        #   later runs (warm cache): ~4-8 min on Ubuntu, ~8-15 min on
+        #     Windows/macOS. Cargo deps are reused; only the workspace crate
+        #     relinks, then the suite and release scan run.
+        # Cache keys are derived by the action from the Rust toolchain, the
+        # Cargo.toml/Cargo.lock inputs and `shared-key: e2e-<os>`; the exact
+        # primary key is visible in the step log and the Actions cache UI. A
+        # lockfile or toolchain change intentionally misses the cache.
+
+      - name: Install Tauri system dependencies
+        if: runner.os == 'Linux'
+        # The same WebKitGTK 4.1 set the passing `compliance.yml` uses (plus
+        # the X11 helpers and Xvfb this job needs), so the two jobs cannot
+        # drift apart. Windows and macOS use their preinstalled webview
+        # toolchains.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl wget file \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+            libxdo-dev libssl-dev \
+            xvfb
+
+      - name: Install frontend dependencies
+        run: yarn install --immutable
+
+      - name: Type-check the native harness
+        # `wdio.conf.ts` and every spec against `tsconfig.e2e.json`. A broken
+        # spec fails fast here, before the expensive debug build and suite run.
+        run: yarn test:e2e:typecheck
+
+      - name: Run the E2E smoke suite (Linux)
+        if: runner.os == 'Linux'
+        # `yarn test:e2e` builds the debug app itself with
+        # `tauri build --debug --no-bundle` (reusing the cache above), then
+        # runs every spec in its own process with a throwaway app data
+        # directory, leaving failure screenshots, page source and the backend
+        # log in `e2e/.artifacts`.
+        #
+        # The whole command is wrapped in Xvfb on purpose. WDIO v9's built-in
+        # Xvfb integration only wraps worker processes, but
+        # `@wdio/tauri-service` spawns the app from the launcher's `onPrepare`,
+        # before workers exist. Without an outer Xvfb the app inherits no
+        # `DISPLAY` and never opens a window. 1920x1080x24 comfortably clears
+        # Lockr's 1440x980 window, unlike xvfb-run's 1280x1024 default.
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" yarn test:e2e
+
+      - name: Run the E2E smoke suite (Windows / macOS)
+        if: runner.os != 'Linux'
+        # The hosted runners provide a desktop session, so the same command
+        # runs without the Xvfb wrapper. The app, the embedded provider and
+        # the per-spec data isolation are identical.
+        run: yarn test:e2e
+
+      - name: Scan the release binary for the debug-only driver
+        # The static checks pin the source; this pins the built artefact. It
+        # runs `cargo build --release` and fails if `target/release/lockr`
+        # (or `lockr.exe`) contains the embedded WebDriver server. No display
+        # is needed, and the existing `src-tauri/target` cache carries the
+        # release dependencies after the first run. Not a separate job: the
+        # release scan is one step in the same matrix job, so there is no
+        # second build matrix.
+        run: yarn test:e2e:release-posture
+
+      - name: Upload failure artefacts
+        # Screenshots, page source, the service's backend log and the visual
+        # diff/actual images. `include-hidden-files` is required because the
+        # artefact directory is the dot-prefixed `e2e/.artifacts`. `warn` keeps
+        # a failure before the suite started (nothing written yet) from hiding
+        # the actual test failure behind a missing-artefact error.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts-${{ matrix.os }}
+          path: e2e/.artifacts
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

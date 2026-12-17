@@ -190,9 +190,10 @@ No other destination is permitted. In particular the shipped app has:
 0 hits; `rg -n 'window\.open|:href|:action|formaction' src/` → 0 hits, the second also pinned by
 `static:source-navigation`.
 
-The bundle's only external host **literals** are `www.w3.org` (the SVG namespace on bundled assets)
-and `vuejs.org` (Vue error text). Neither is fetched; `static:bundle-external-hosts` allowlists the
-strings, not a request.
+The bundle's only external host **literals** are `www.w3.org` (the SVG namespace on bundled assets),
+`vuejs.org` (Vue error text) and `formatjs.github.io` (a non-fetched `@formatjs/intl` diagnostic
+string emitted by the i18n runtime). None is fetched; `static:bundle-external-hosts` allowlists the
+literal strings, not a request, and the CSP `connect-src` remains `ipc: http://ipc.localhost`.
 
 **Verified by:** `static:csp`, `static:csp-dev`, `static:csp-injection`, `static:headers`,
 `static:bundle-external-hosts`, `static:source-url-attrs`, `static:source-navigation`,

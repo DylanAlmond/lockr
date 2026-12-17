@@ -11,10 +11,8 @@ use lockr_lib::{VaultError, VaultId};
 use uuid::Uuid;
 
 fn temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "lockr_compliance_authorization_{}",
-        Uuid::new_v4()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("lockr_compliance_authorization_{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).expect("create temp dir");
     dir
 }
@@ -34,7 +32,9 @@ fn rust_ownership_resolves_the_active_users_acl() {
         .add_vault_to_user(alice_vault)
         .expect("alice's vault is recorded");
 
-    manager.register("Bob".into(), "Copper-Meadow-Falcon-82").expect("bob registers");
+    manager
+        .register("Bob".into(), "Copper-Meadow-Falcon-82")
+        .expect("bob registers");
     let bob_vault: VaultId = Uuid::new_v4();
     manager
         .add_vault_to_user(bob_vault)
@@ -45,7 +45,7 @@ fn rust_ownership_resolves_the_active_users_acl() {
     assert!(
         matches!(
             manager.require_vault_ownership(alice_vault),
-            Err(VaultError::NotFound(_))
+            Err(VaultError::VaultNotFound)
         ),
         "a foreign vault passed the ownership check"
     );
@@ -69,11 +69,16 @@ fn rust_update_allowlist_has_no_caller_settable_identity_fields() {
         .expect("update_item command exists");
     let tail = &COMMANDS[start..];
     let end = tail
-        .find(") -> Result<SafeItem, String>")
+        .find(") -> Result<SafeItem, ApiError>")
         .expect("update_item signature ends");
     let signature = &tail[..end];
 
-    for banned in ["created_at", "updated_at", "vault_ids", "encrypted_secret_key"] {
+    for banned in [
+        "created_at",
+        "updated_at",
+        "vault_ids",
+        "encrypted_secret_key",
+    ] {
         assert!(
             !signature.contains(banned),
             "update_item accepts caller-settable {banned}: {signature}"

@@ -14,7 +14,7 @@
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 
-use crate::VaultError;
+use crate::{ValidationError, VaultError};
 
 /// PNG file signature (`\x89PNG\r\n\x1a\n`).
 const PNG_MAGIC: &[u8] = &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -34,8 +34,8 @@ pub const MAX_ICON_LENGTH: usize = 512 * 1024;
 /// Upper bound for an app-relative icon path.
 pub const MAX_APP_RELATIVE_PATH_LENGTH: usize = 1024;
 
-fn invalid(reason: &str) -> VaultError {
-    VaultError::Validation(format!("Invalid icon: {reason}"))
+fn invalid(_reason: &str) -> VaultError {
+    VaultError::Validation(ValidationError::InvalidIcon)
 }
 
 /// Validate a stored icon value. `Ok(())` means it is safe to expose.
@@ -62,7 +62,9 @@ pub fn validate_icon(value: &str) -> Result<(), VaultError> {
     if is_safe_app_relative_path(value) {
         Ok(())
     } else {
-        Err(invalid("neither an image data URL nor an app-relative path"))
+        Err(invalid(
+            "neither an image data URL nor an app-relative path",
+        ))
     }
 }
 

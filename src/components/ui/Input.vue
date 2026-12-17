@@ -2,6 +2,7 @@
 import { Eye, EyeOff } from '@lucide/vue';
 import { computed, useAttrs, type Component } from 'vue';
 import { useSecretReveal } from '../../composables/useSecretReveal.ts';
+import { actionMessages, fieldMessages, isolate, t } from '../../i18n';
 
 interface Props {
   modelValue?: string | null;
@@ -11,6 +12,7 @@ interface Props {
   name?: string;
   id?: string;
   autocomplete?: string;
+  dir?: 'auto' | 'ltr' | 'rtl';
   iconComponent?: Component;
 }
 
@@ -55,6 +57,18 @@ const localValue = computed({
 
 const hasPasswordToggle = computed(() => props.type === 'password');
 
+// Secrets stay LTR whether masked or revealed unless a caller overrides dir.
+const resolvedDir = computed(
+  () => props.dir ?? (props.type === 'password' ? 'ltr' : undefined)
+);
+
+const passwordToggleLabel = computed(() => {
+  const field = isolate(t(fieldMessages.password));
+  return reveal.visible.value
+    ? t(actionMessages.hideField, { field })
+    : t(actionMessages.revealField, { field });
+});
+
 function togglePassword() {
   void reveal.toggle();
 }
@@ -79,6 +93,7 @@ function togglePassword() {
       :placeholder="placeholder"
       :disabled="disabled"
       :autocomplete="autocomplete"
+      :dir="resolvedDir"
       class="input__field"
     />
 
@@ -86,7 +101,7 @@ function togglePassword() {
       v-if="hasPasswordToggle"
       type="button"
       class="input__action"
-      :aria-label="reveal.visible.value ? 'Hide password' : 'Show password'"
+      :aria-label="passwordToggleLabel"
       :aria-pressed="reveal.visible.value"
       @click="togglePassword"
     >
@@ -157,7 +172,9 @@ function togglePassword() {
   font-weight: 300;
   line-height: 1;
 
-  text-box-trim: trim-both;
+  @supports (text-box-trim: trim-both) {
+    text-box-trim: trim-both;
+  }
 
   /* color: var(--color-text-tertiary); */
 }

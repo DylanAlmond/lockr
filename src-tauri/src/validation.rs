@@ -10,7 +10,7 @@
 //! and the renderer count. ASCII is one unit, so a boundary test can use
 //! `"a".repeat(MAX)` and `"a".repeat(MAX + 1)` without surprises.
 
-use crate::{ItemFilter, NewItemData, SecretInput, VaultError};
+use crate::{ItemFilter, NewItemData, SecretInput, ValidationError, VaultError};
 
 /// Item display name (`VaultItem::display_name`).
 pub const MAX_DISPLAY_NAME_LENGTH: usize = 256;
@@ -98,14 +98,16 @@ pub fn exceeds_limit(value: &str, max: usize) -> bool {
     !within_limit(value, max)
 }
 
-/// Reject a string longer than `max`, naming the field but never the value.
+/// Reject a string longer than `max`, naming the field identifier but never
+/// the value.
 pub fn text(value: &str, field: &str, max: usize) -> Result<(), VaultError> {
     if within_limit(value, max) {
         Ok(())
     } else {
-        Err(VaultError::Validation(format!(
-            "{field} must be at most {max} characters"
-        )))
+        Err(VaultError::Validation(ValidationError::TextTooLong {
+            field: field.to_string(),
+            max,
+        }))
     }
 }
 
@@ -120,42 +122,42 @@ pub fn optional_text(value: Option<&str>, field: &str, max: usize) -> Result<(),
 /// Bounds a tag list: count first, then each entry. An empty list is valid.
 pub fn tags(values: &[String]) -> Result<(), VaultError> {
     if values.len() > MAX_TAGS_PER_ITEM {
-        return Err(VaultError::Validation(format!(
-            "An item may have at most {MAX_TAGS_PER_ITEM} tags"
-        )));
+        return Err(VaultError::Validation(ValidationError::TooManyTags {
+            max: MAX_TAGS_PER_ITEM,
+        }));
     }
     for tag in values {
-        text(tag, "Tag", MAX_TAG_LENGTH)?;
+        text(tag, "tag", MAX_TAG_LENGTH)?;
     }
     Ok(())
 }
 
 /// Bounds a vault name and colour before creation or update.
 pub fn vault(name: &str, color: &str) -> Result<(), VaultError> {
-    text(name, "Vault name", MAX_VAULT_NAME_LENGTH)?;
-    text(color, "Vault colour", MAX_COLOR_LENGTH)
+    text(name, "vault_name", MAX_VAULT_NAME_LENGTH)?;
+    text(color, "vault_colour", MAX_COLOR_LENGTH)
 }
 
 /// Bounds the profile fields the renderer may set.
 pub fn profile(name: Option<&str>, color: Option<&str>) -> Result<(), VaultError> {
-    optional_text(name, "Profile name", MAX_PROFILE_NAME_LENGTH)?;
-    optional_text(color, "Profile colour", MAX_COLOR_LENGTH)
+    optional_text(name, "profile_name", MAX_PROFILE_NAME_LENGTH)?;
+    optional_text(color, "profile_colour", MAX_COLOR_LENGTH)
 }
 
 /// Bounds a secret field key before it is compared with the kind allowlist.
-/// This keeps an unknown but huge key out of the validation error message.
+/// This keeps an unknown but huge key out of the validation error params.
 pub fn field_key(value: &str) -> Result<(), VaultError> {
-    text(value, "Secret field key", MAX_FIELD_KEY_LENGTH)
+    text(value, "field_key", MAX_FIELD_KEY_LENGTH)
 }
 
 /// Bounds one secret value.
 pub fn secret_value(value: &str) -> Result<(), VaultError> {
-    text(value, "Secret value", MAX_SECRET_VALUE_LENGTH)
+    text(value, "secret_value", MAX_SECRET_VALUE_LENGTH)
 }
 
 /// Bounds a UUID-shaped argument before `Uuid::parse_str` scans it.
 pub fn uuid(value: &str) -> Result<(), VaultError> {
-    text(value, "Id", MAX_ID_LENGTH)
+    text(value, "id", MAX_ID_LENGTH)
 }
 
 /// Bounds one newly submitted secret field.
@@ -169,46 +171,46 @@ pub fn secret_input(input: &SecretInput) -> Result<(), VaultError> {
 pub fn new_item(data: &NewItemData) -> Result<(), VaultError> {
     match data {
         NewItemData::Account(account) => {
-            text(&account.username, "Username", MAX_ACCOUNT_USERNAME_LENGTH)?;
-            optional_text(account.email.as_deref(), "Email", MAX_EMAIL_LENGTH)?;
+            text(&account.username, "username", MAX_ACCOUNT_USERNAME_LENGTH)?;
+            optional_text(account.email.as_deref(), "email", MAX_EMAIL_LENGTH)?;
         }
         NewItemData::Note(note) => {
-            optional_text(note.title.as_deref(), "Note title", MAX_NOTE_TITLE_LENGTH)?;
-            text(&note.body, "Note body", MAX_NOTE_BODY_LENGTH)?;
+            optional_text(note.title.as_deref(), "note_title", MAX_NOTE_TITLE_LENGTH)?;
+            text(&note.body, "note_body", MAX_NOTE_BODY_LENGTH)?;
         }
         NewItemData::Card(card) => {
             text(
                 &card.cardholder_name,
-                "Cardholder name",
+                "cardholder_name",
                 MAX_CARDHOLDER_NAME_LENGTH,
             )?;
-            optional_text(card.brand.as_deref(), "Card brand", MAX_CARD_BRAND_LENGTH)?;
+            optional_text(card.brand.as_deref(), "card_brand", MAX_CARD_BRAND_LENGTH)?;
         }
         NewItemData::Identity(identity) => {
             text(
                 &identity.full_name,
-                "Full name",
+                "full_name",
                 MAX_IDENTITY_FULL_NAME_LENGTH,
             )?;
-            optional_text(identity.email.as_deref(), "Email", MAX_EMAIL_LENGTH)?;
-            optional_text(identity.phone.as_deref(), "Phone", MAX_PHONE_LENGTH)?;
+            optional_text(identity.email.as_deref(), "email", MAX_EMAIL_LENGTH)?;
+            optional_text(identity.phone.as_deref(), "phone", MAX_PHONE_LENGTH)?;
             optional_text(
                 identity.address_line1.as_deref(),
-                "Address line 1",
+                "address_line1",
                 MAX_ADDRESS_LINE_LENGTH,
             )?;
             optional_text(
                 identity.address_line2.as_deref(),
-                "Address line 2",
+                "address_line2",
                 MAX_ADDRESS_LINE_LENGTH,
             )?;
-            optional_text(identity.city.as_deref(), "City", MAX_CITY_LENGTH)?;
+            optional_text(identity.city.as_deref(), "city", MAX_CITY_LENGTH)?;
             optional_text(
                 identity.postal_code.as_deref(),
-                "Postal code",
+                "postal_code",
                 MAX_POSTAL_CODE_LENGTH,
             )?;
-            optional_text(identity.country.as_deref(), "Country", MAX_COUNTRY_LENGTH)?;
+            optional_text(identity.country.as_deref(), "country", MAX_COUNTRY_LENGTH)?;
         }
     }
     Ok(())
@@ -220,7 +222,7 @@ pub fn item_create(
     data: &NewItemData,
     secrets: Option<&[SecretInput]>,
 ) -> Result<(), VaultError> {
-    optional_text(display_name, "Display name", MAX_DISPLAY_NAME_LENGTH)?;
+    optional_text(display_name, "display_name", MAX_DISPLAY_NAME_LENGTH)?;
     new_item(data)?;
     if let Some(secrets) = secrets {
         for input in secrets {
@@ -237,11 +239,11 @@ pub fn item_update(
     color: Option<&str>,
     data: Option<&NewItemData>,
 ) -> Result<(), VaultError> {
-    optional_text(display_name, "Display name", MAX_DISPLAY_NAME_LENGTH)?;
+    optional_text(display_name, "display_name", MAX_DISPLAY_NAME_LENGTH)?;
     if let Some(tags) = tags {
         self::tags(tags)?;
     }
-    optional_text(color, "Colour", MAX_COLOR_LENGTH)?;
+    optional_text(color, "colour", MAX_COLOR_LENGTH)?;
     if let Some(data) = data {
         new_item(data)?;
     }
@@ -252,7 +254,7 @@ pub fn item_update(
 pub fn filter(filter: &ItemFilter) -> Result<(), VaultError> {
     optional_text(
         filter.search_query.as_deref(),
-        "Search query",
+        "search_query",
         MAX_SEARCH_QUERY_LENGTH,
     )?;
     if let Some(tags) = &filter.tags {
@@ -263,7 +265,7 @@ pub fn filter(filter: &ItemFilter) -> Result<(), VaultError> {
 
 /// Bounds a master password before it reaches a KDF or the policy evaluator.
 pub fn master_password(value: &str) -> Result<(), VaultError> {
-    text(value, "Master password", MAX_MASTER_PASSWORD_LENGTH)
+    text(value, "master_password", MAX_MASTER_PASSWORD_LENGTH)
 }
 
 /// Bounds a password-strength meter input. Item passwords share the secret
