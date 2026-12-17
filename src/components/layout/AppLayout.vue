@@ -82,6 +82,7 @@ const createMenuItems = computed<DropdownItem[]>(() => [
           :aria-label="t(navMessages.back)"
           variant="label"
           :icon-component="ArrowLeft"
+          :icon-props="{ class: 'dir-icon' }"
           icon-only
           :disabled="!canGoBack"
           @click="goBack"
@@ -92,6 +93,7 @@ const createMenuItems = computed<DropdownItem[]>(() => [
           :aria-label="t(navMessages.forward)"
           variant="label"
           :icon-component="ArrowRight"
+          :icon-props="{ class: 'dir-icon' }"
           icon-only
           :disabled="!canGoForward"
           @click="goForward"
@@ -103,6 +105,7 @@ const createMenuItems = computed<DropdownItem[]>(() => [
         class="nav-search"
         name="nav-search"
         type="search"
+        dir="auto"
         v-model="searchQuery"
         :maxlength="MAX_SEARCH_QUERY_LENGTH"
         :icon-component="Search"
@@ -141,6 +144,7 @@ const createMenuItems = computed<DropdownItem[]>(() => [
           :aria-label="isPanelOpen ? t(navMessages.hideDetails) : t(navMessages.showDetails)"
           variant="outline"
           :icon-component="isPanelOpen ? ChevronRight : ChevronLeft"
+          :icon-props="{ class: 'dir-icon' }"
           icon-only
           @click="togglePanel"
         />

@@ -21,6 +21,7 @@ const router = useRouter();
         :aria-label="t(navMessages.back)"
         variant="label"
         :icon-component="ArrowLeft"
+        :icon-props="{ class: 'dir-icon' }"
         icon-only
         @click="router.replace('/auth')"
       />

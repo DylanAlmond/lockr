@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, nextTick, useAttrs } from 'vue';
 import type { Component, CSSProperties } from 'vue';
+import { resolveDirection } from '../../util/direction.ts';
 
 export interface DropdownItem {
   id?: string | number;
@@ -13,10 +14,10 @@ export interface DropdownItem {
 const props = withDefaults(
   defineProps<{
     list: DropdownItem[];
-    align?: 'left' | 'right';
+    align?: 'start' | 'end';
   }>(),
   {
-    align: 'left'
+    align: 'start'
   }
 );
 
@@ -49,16 +50,19 @@ const updatePosition = () => {
 
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
+  const direction = resolveDirection(trigger);
+  const isRtl = direction === 'rtl';
+  const alignToInlineStart = props.align === 'start';
 
-  // 1. Calculate Left Position
-  let leftPos = rect.left;
-  if (props.align === 'right') {
-    leftPos = rect.right - menuWidth;
-  }
+  // Anchor to the logical edge: start follows inline-start and end follows
+  // inline-end in the trigger's direction, while the fixed menu still uses a
+  // physical viewport coordinate for placement.
+  const anchorToPhysicalRight = isRtl ? alignToInlineStart : !alignToInlineStart;
+  let inlinePos = anchorToPhysicalRight ? rect.right - menuWidth : rect.left;
 
-  // Clamp left position to stay within viewport (with 8px padding)
-  const maxLeft = viewportWidth - menuWidth - 8;
-  leftPos = Math.max(8, Math.min(leftPos, maxLeft));
+  // Clamp against both inline edges of the viewport (8px padding).
+  const maxInline = Math.max(8, viewportWidth - menuWidth - 8);
+  inlinePos = Math.max(8, Math.min(inlinePos, maxInline));
 
   // 2. Calculate Top Position
   const spaceBelow = viewportHeight - rect.bottom;
@@ -79,7 +83,7 @@ const updatePosition = () => {
   menuStyles.value = {
     position: 'fixed',
     top: `${topPos}px`,
-    left: `${leftPos}px`,
+    left: `${inlinePos}px`,
     minWidth: `${rect.width}px`,
     zIndex: '9999'
   };
@@ -259,7 +263,7 @@ onUnmounted(() => {
           @click="handleSelect(item)"
         >
           <component v-if="item.icon" :is="item.icon" :size="16" aria-hidden="true" />
-          <span>{{ item.label }}</span>
+          <span dir="auto">{{ item.label }}</span>
         </button>
       </li>
     </ul>
@@ -279,6 +283,7 @@ onUnmounted(() => {
   list-style: none;
   margin: 0;
   box-sizing: border-box;
+  text-align: start;
 
   width: 15rem;
   min-width: fit-content;
@@ -290,11 +295,13 @@ onUnmounted(() => {
 .dropdown-item {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 0.75rem;
   width: 100%;
   height: 2.25rem;
   padding: 0.75rem 0.5rem;
   font-size: 0.875rem;
+  text-align: start;
   border: none;
   background: none;
   cursor: pointer;

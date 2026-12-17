@@ -124,7 +124,7 @@ function handleNativeInvalid() {
             aria-hidden="true"
           />
 
-          <span class="select-trigger__label">{{ triggerLabel }}</span>
+          <span class="select-trigger__label" dir="auto">{{ triggerLabel }}</span>
 
           <ChevronDown
             class="select-trigger__chevron"

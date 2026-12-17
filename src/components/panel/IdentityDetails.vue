@@ -9,6 +9,7 @@ import {
   commonMessages,
   fieldMessages,
   getIntl,
+  isolate,
   itemsMessages,
   kindMessages,
   locale,
@@ -107,14 +108,16 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
     }
   },
   {
-    label: t(actionMessages.deleteKind, { kind: t(kindMessages.identityName) }),
+    label: t(actionMessages.deleteKind, {
+      kind: isolate(t(kindMessages.identityName))
+    }),
     onSelect: () => {
       const name = identity.value?.display_name || identity.value?.full_name;
       openModal(markRaw(AlertModal), {
         title: name
-          ? t(modalMessages.deleteTitle, { name })
+          ? t(modalMessages.deleteTitle, { name: isolate(name) })
           : t(modalMessages.deleteUnnamedTitle, {
-              kind: t(kindMessages.identityName)
+              kind: isolate(t(kindMessages.identityName))
             }),
         message: t(modalMessages.deleteMessage),
         actionLabel: t(commonMessages.delete),
@@ -153,7 +156,9 @@ watch(
           :style="{ backgroundColor: parentVault?.color || VAULT_COLORS[0].hex }"
           aria-hidden="true"
         ></span>
-        <span class="vault-name">{{ parentVault?.name || t(commonMessages.unknownVault) }}</span>
+        <span class="vault-name" dir="auto">{{
+          parentVault?.name || t(commonMessages.unknownVault)
+        }}</span>
       </div>
 
       <nav class="header-toolbar">
@@ -177,7 +182,9 @@ watch(
         <Dropdown :list="miscMenuItems" #trigger="{ triggerProps }">
           <Button
             class="menu-button"
-            :aria-label="t(itemsMessages.kindMenuLabel, { kind: t(kindMessages.identityName) })"
+            :aria-label="
+              t(itemsMessages.kindMenuLabel, { kind: isolate(t(kindMessages.identityName)) })
+            "
             icon-only
             variant="label"
             size="small"
@@ -194,7 +201,9 @@ watch(
           <img
             v-if="safeIconUrl(identity.icon)"
             :src="safeIconUrl(identity.icon) ?? undefined"
-            :alt="t(itemsMessages.kindIconAlt, { kind: t(kindMessages.identityName) })"
+            :alt="
+              t(itemsMessages.kindIconAlt, { kind: isolate(t(kindMessages.identityName)) })
+            "
             class="icon-image"
           />
           <span v-else class="icon-text">{{ displayInitial }}</span>
@@ -205,7 +214,7 @@ watch(
             color="var(--color-accent)"
           />
         </div>
-        <h1 class="display-name">{{ displayLabel }}</h1>
+        <h1 class="display-name" dir="auto">{{ displayLabel }}</h1>
       </section>
 
       <section class="fields-section">
@@ -213,6 +222,7 @@ watch(
         <ItemField
           :label="t(fieldMessages.fullName)"
           :displayValue="identity.full_name"
+          direction="auto"
         />
 
         <!-- Email -->
@@ -221,6 +231,7 @@ watch(
           type="email"
           :displayValue="identity.email"
           :copyValue="identity.email"
+          direction="ltr"
         />
 
         <!-- Phone -->
@@ -229,29 +240,38 @@ watch(
           type="tel"
           :displayValue="identity.phone"
           :copyValue="identity.phone"
+          direction="auto"
         />
 
         <!-- Address -->
         <ItemField
           :label="t(fieldMessages.addressLine1)"
           :displayValue="identity.address_line1"
+          direction="auto"
         />
 
         <ItemField
           :label="t(fieldMessages.addressLine2)"
           :displayValue="identity.address_line2"
+          direction="auto"
         />
 
-        <ItemField :label="t(fieldMessages.city)" :displayValue="identity.city" />
+        <ItemField
+          :label="t(fieldMessages.city)"
+          :displayValue="identity.city"
+          direction="auto"
+        />
 
         <ItemField
           :label="t(fieldMessages.postalCode)"
           :displayValue="identity.postal_code"
+          direction="auto"
         />
 
         <ItemField
           :label="t(fieldMessages.country)"
           :displayValue="identity.country"
+          direction="auto"
         />
       </section>
 
@@ -261,7 +281,7 @@ watch(
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
+        <ChevronRight :size="20" class="dir-icon" />
         <span>{{ lastEditedLabel }}</span>
       </section>
     </main>

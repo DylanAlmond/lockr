@@ -89,6 +89,7 @@ async function handleConfirm() {
             v-model="form.name"
             :maxlength="MAX_VAULT_NAME_LENGTH"
             :placeholder="t(fieldMessages.vaultNamePlaceholder)"
+            direction="auto"
           />
 
           <div class="color-section">

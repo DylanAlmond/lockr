@@ -136,6 +136,7 @@ async function handleSave() {
           v-model="form.title"
           :maxlength="MAX_NOTE_TITLE_LENGTH"
           :placeholder="t(commonMessages.noValue)"
+          direction="auto"
         />
 
         <!-- Body -->
@@ -144,6 +145,7 @@ async function handleSave() {
             <h2>{{ t(fieldMessages.body) }}</h2>
             <textarea
               v-model="form.body"
+              dir="auto"
               class="body-input"
               :maxlength="MAX_NOTE_BODY_LENGTH"
               rows="10"
@@ -160,7 +162,7 @@ async function handleSave() {
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
+        <ChevronRight :size="20" class="dir-icon" />
         <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
       </section>
     </main>

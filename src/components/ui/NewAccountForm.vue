@@ -154,6 +154,7 @@ onMounted(async () => {
             v-model="form.displayName"
             :maxlength="MAX_DISPLAY_NAME_LENGTH"
             :placeholder="t(fieldMessages.displayNamePlaceholder)"
+            direction="auto"
           />
 
           <!-- Username -->
@@ -165,6 +166,7 @@ onMounted(async () => {
             v-model="form.username"
             :maxlength="MAX_ACCOUNT_USERNAME_LENGTH"
             :placeholder="t(fieldMessages.usernamePlaceholder)"
+            direction="ltr"
           />
 
           <!-- Email -->
@@ -175,6 +177,7 @@ onMounted(async () => {
             v-model="form.email"
             :maxlength="MAX_EMAIL_LENGTH"
             :placeholder="t(fieldMessages.emailPlaceholder)"
+            direction="ltr"
           />
 
           <!-- Password -->
@@ -185,6 +188,7 @@ onMounted(async () => {
             v-model="form.password"
             :maxlength="MAX_SECRET_VALUE_LENGTH"
             :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @focus="focusedSecret = 'password'"
             @blur="focusedSecret = null"
           >

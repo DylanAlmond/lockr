@@ -5,7 +5,7 @@ import useAppStore from '../../stores/appStore';
 import Button from './Button.vue';
 import Input from './Input.vue';
 import { MAX_MASTER_PASSWORD_LENGTH } from '../../util/limits.ts';
-import { commonMessages, fieldMessages, modalMessages, t } from '../../i18n';
+import { commonMessages, fieldMessages, isolate, modalMessages, t } from '../../i18n';
 
 const props = defineProps<{
   vault: Vault;
@@ -50,7 +50,7 @@ async function handleDelete() {
   <form @submit.prevent="handleDelete" :aria-busy="isLoading">
     <article class="container">
       <header>
-        <h2>{{ t(modalMessages.deleteVaultTitle, { name: vault.name }) }}</h2>
+        <h2 dir="auto">{{ t(modalMessages.deleteVaultTitle, { name: isolate(vault.name) }) }}</h2>
       </header>
 
       <main>
@@ -62,6 +62,7 @@ async function handleDelete() {
             id="delete-vault-password"
             v-model="masterPassword"
             type="password"
+            dir="ltr"
             :maxlength="MAX_MASTER_PASSWORD_LENGTH"
             autocomplete="current-password"
             :disabled="isLoading"

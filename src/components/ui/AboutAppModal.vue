@@ -3,7 +3,7 @@ import Button from './Button.vue';
 import Logo from '../../assets/logo.svg';
 import { getVersion } from '@tauri-apps/api/app';
 import { onMounted, ref } from 'vue';
-import { IntlText, aboutMessages, commonMessages, t } from '../../i18n';
+import { IntlText, aboutMessages, commonMessages, isolate, t } from '../../i18n';
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -22,7 +22,9 @@ onMounted(async () => {
   <article class="container">
     <header>
       <Logo class="logo" />
-      <span class="version">{{ t(aboutMessages.version, { version: appVersion }) }}</span>
+      <span class="version">
+        {{ t(aboutMessages.version, { version: isolate(appVersion) }) }}
+      </span>
     </header>
 
     <main>

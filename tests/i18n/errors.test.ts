@@ -19,7 +19,7 @@ import {
 } from '../../src/types/errors';
 import { ERROR_MESSAGES, tError } from '../../src/i18n/errors';
 import { isSessionExpiredError } from '../../src/util/ipc';
-import { clearStoredLocale, locale, setLocale, t } from '../../src/i18n';
+import { clearStoredLocale, isolate, locale, setLocale, t } from '../../src/i18n';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -156,7 +156,7 @@ describe('tError and error catalogue coverage', () => {
       })
     ).toBe('Card expiry month must be between 1 and 12, got 13.');
     expect(tError(apiError('request.invalid_id', { argument: 'vault_id' }))).toBe(
-      'Invalid vault_id.'
+      `Invalid ${isolate('vault_id')}.`
     );
   });
 

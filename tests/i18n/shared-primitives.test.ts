@@ -23,6 +23,7 @@ import {
   colorMessages,
   commonMessages,
   fieldMessages,
+  isolate,
   itemsMessages,
   kindMessages,
   modalMessages,
@@ -169,7 +170,7 @@ describe('migrated shared UI primitives render from descriptors', () => {
     const wrapper = mount(AboutAppModal);
     await settle();
 
-    expect(wrapper.get('.version').text()).toBe('Version Beta 0.1.0');
+    expect(wrapper.get('.version').text()).toBe(`Version Beta ${isolate('0.1.0')}`);
     expect(wrapper.get('.copyright').text()).toBe(
       `© ${new Date().getFullYear()} Dylan Almond`
     );
@@ -225,7 +226,9 @@ describe('migrated shared UI primitives render from descriptors', () => {
 
     expect(wrapper.get('h2').text()).toBe('username');
     expect(wrapper.text()).toContain('No Value');
-    expect(wrapper.get('button').attributes('aria-label')).toBe('Copy username');
+    expect(wrapper.get('button').attributes('aria-label')).toBe(
+      `Copy ${isolate('username')}`
+    );
 
     await setLocale('en-XA');
     await nextTick();
@@ -244,20 +247,20 @@ describe('migrated shared UI primitives render from descriptors', () => {
     });
     const button = wrapper.get('button');
 
-    expect(button.attributes('aria-label')).toBe('Show password');
+    expect(button.attributes('aria-label')).toBe(`Show ${isolate('password')}`);
 
     await setLocale('en-XA');
     await nextTick();
     expect(button.attributes('aria-label')).toContain('[!!');
     expect(button.attributes('aria-label')).toBe(
-      t(actionMessages.revealField, { field: t(fieldMessages.password) })
+      t(actionMessages.revealField, { field: isolate(t(fieldMessages.password)) })
     );
 
     await setLocale('en-GB');
     await nextTick();
     await button.trigger('click');
     await settle();
-    expect(button.attributes('aria-label')).toBe('Hide password');
+    expect(button.attributes('aria-label')).toBe(`Hide ${isolate('password')}`);
   });
 
   it('localizes ColorPicker default label and colour swatch names', async () => {
@@ -340,7 +343,7 @@ describe('migrated shared modals render from descriptors', () => {
       props: { vault: { id: 'v1', name: 'Personal', color: '#6240BF' } }
     });
 
-    expect(wrapper.get('h2').text()).toBe('Delete "Personal"');
+    expect(wrapper.get('h2').text()).toBe(`Delete "${isolate('Personal')}"`);
     expect(wrapper.text()).toContain('Master password');
     expect(wrapper.findAll('footer button').map((button) => button.text())).toEqual([
       'Cancel',

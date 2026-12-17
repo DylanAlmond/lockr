@@ -292,6 +292,7 @@ async function handleSave() {
           v-model="form.cardholder_name"
           :maxlength="MAX_CARDHOLDER_NAME_LENGTH"
           :placeholder="t(fieldMessages.cardholderNamePlaceholder)"
+          direction="auto"
         />
 
         <!-- Brand -->
@@ -302,6 +303,7 @@ async function handleSave() {
           v-model="form.brand"
           :maxlength="MAX_CARD_BRAND_LENGTH"
           :placeholder="t(fieldMessages.brandPlaceholder)"
+          direction="auto"
         />
 
         <!-- Expiry -->
@@ -311,6 +313,7 @@ async function handleSave() {
           input
           v-model="form.expiry_month"
           :placeholder="t(fieldMessages.expiryMonthPlaceholder)"
+          direction="ltr"
         />
 
         <ItemField
@@ -319,6 +322,7 @@ async function handleSave() {
           input
           v-model="form.expiry_year"
           :placeholder="t(fieldMessages.expiryYearPlaceholder)"
+          direction="ltr"
         />
       </section>
 
@@ -332,6 +336,7 @@ async function handleSave() {
           :maxlength="MAX_SECRET_VALUE_LENGTH"
           :model-value="secretDisplay('card_number')"
           :placeholder="secretPlaceholder('card_number')"
+          direction="ltr"
           @update:model-value="(value) => (secretStates.card_number.input = value)"
           @focus="onSecretFocus('card_number')"
           @blur="onSecretBlur('card_number')"
@@ -345,6 +350,7 @@ async function handleSave() {
           :maxlength="MAX_SECRET_VALUE_LENGTH"
           :model-value="secretDisplay('security_code')"
           :placeholder="secretPlaceholder('security_code')"
+          direction="ltr"
           @update:model-value="(value) => (secretStates.security_code.input = value)"
           @focus="onSecretFocus('security_code')"
           @blur="onSecretBlur('security_code')"
@@ -358,6 +364,7 @@ async function handleSave() {
           :maxlength="MAX_SECRET_VALUE_LENGTH"
           :model-value="secretDisplay('pin')"
           :placeholder="secretPlaceholder('pin')"
+          direction="ltr"
           @update:model-value="(value) => (secretStates.pin.input = value)"
           @focus="onSecretFocus('pin')"
           @blur="onSecretBlur('pin')"
@@ -371,7 +378,7 @@ async function handleSave() {
       </section>
 
       <section class="timestamp-section">
-        <ChevronRight :size="20" />
+        <ChevronRight :size="20" class="dir-icon" />
         <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
       </section>
     </main>

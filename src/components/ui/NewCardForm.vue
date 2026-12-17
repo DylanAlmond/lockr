@@ -190,6 +190,7 @@ onMounted(async () => {
             v-model="form.cardholder_name"
             :maxlength="MAX_CARDHOLDER_NAME_LENGTH"
             :placeholder="t(fieldMessages.cardholderNamePlaceholder)"
+            direction="auto"
           />
 
           <!-- Brand -->
@@ -200,6 +201,7 @@ onMounted(async () => {
             v-model="form.brand"
             :maxlength="MAX_CARD_BRAND_LENGTH"
             :placeholder="t(fieldMessages.brandPlaceholder)"
+            direction="auto"
           />
 
           <!-- Expiry -->
@@ -210,6 +212,7 @@ onMounted(async () => {
             input
             v-model="form.expiry_month"
             :placeholder="t(fieldMessages.expiryMonthPlaceholder)"
+            direction="ltr"
           />
 
           <ItemField
@@ -219,6 +222,7 @@ onMounted(async () => {
             input
             v-model="form.expiry_year"
             :placeholder="t(fieldMessages.expiryYearPlaceholder)"
+            direction="ltr"
           />
 
           <!-- Card Number: mask as displayed value, typed value while focused -->
@@ -229,6 +233,7 @@ onMounted(async () => {
             :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('card_number')"
             :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @update:model-value="(value) => (form.card_number = value)"
             @focus="focusedSecret = 'card_number'"
             @blur="focusedSecret = null"
@@ -242,6 +247,7 @@ onMounted(async () => {
             :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('security_code')"
             :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @update:model-value="(value) => (form.security_code = value)"
             @focus="focusedSecret = 'security_code'"
             @blur="focusedSecret = null"
@@ -255,6 +261,7 @@ onMounted(async () => {
             :maxlength="MAX_SECRET_VALUE_LENGTH"
             :model-value="secretDisplay('pin')"
             :placeholder="t(commonMessages.noValue)"
+            direction="ltr"
             @update:model-value="(value) => (form.pin = value)"
             @focus="focusedSecret = 'pin'"
             @blur="focusedSecret = null"

@@ -74,7 +74,7 @@ function removeTag(index: number) {
 
       <Tag v-else :size="16" />
 
-      <span>{{ tag }}</span>
+      <span dir="auto">{{ tag }}</span>
     </li>
 
     <li v-if="editable && modelValue.length < maxTags" class="add-tag-container">
@@ -83,6 +83,7 @@ function removeTag(index: number) {
         ref="inputRef"
         v-model="newTag"
         type="text"
+        dir="auto"
         class="tag-input"
         :placeholder="t(fieldMessages.tagNamePlaceholder)"
         :maxlength="MAX_TAG_LENGTH"

@@ -218,7 +218,7 @@
   "kind.identity.name": "Identity",
   "kind.note.description": "Plain note with a body",
   "kind.note.name": "Note",
-  "modal.confirmPrompt": "Type <strong>{value}</strong> to confirm",
+  "modal.confirmPrompt": "Type <strong><bdi>{value}</bdi></strong> to confirm",
   "modal.delete.message": "Are you sure you want to continue? This can't be undone.",
   "modal.delete.title": "Delete \"{name}\"",
   "modal.delete.unnamedTitle": "Delete {kind}",

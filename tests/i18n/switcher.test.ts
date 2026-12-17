@@ -5,6 +5,7 @@ import LocaleSwitcher from '../../src/components/ui/LocaleSwitcher.vue';
 import {
   LOCALE_STORAGE_KEY,
   clearStoredLocale,
+  isolate,
   locale,
   localeDisplayName,
   selectableLocales,
@@ -50,7 +51,7 @@ describe('LocaleSwitcher', () => {
 
     // en-XA is a beta locale in the dev registry, so it carries a Beta label.
     expect(wrapper.findAll('option').map((option) => option.text())).toContain(
-      `${localeDisplayName('en-XA')} (${t(settingsMessages.languageBeta)})`
+      `${isolate(localeDisplayName('en-XA'))} (${isolate(t(settingsMessages.languageBeta))})`
     );
     expect(wrapper.find('.locale-beta').exists()).toBe(false);
 

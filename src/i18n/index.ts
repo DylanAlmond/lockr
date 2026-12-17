@@ -58,9 +58,10 @@ export {
   passwordStrengthLabel
 } from './passwordPolicy';
 export { ERROR_MESSAGES, errorBannerMessages, tError } from './errors';
+export { BIDI_ISOLATE_END, BIDI_ISOLATE_START, isolate } from './bidi';
 
 /** Fixed allowlist of rich-text tags supported by IntlText. */
-export const RICH_TEXT_TAGS = ['strong', 'b', 'em', 'code'] as const;
+export const RICH_TEXT_TAGS = ['strong', 'b', 'bdi', 'em', 'code'] as const;
 export type RichTextTag = (typeof RICH_TEXT_TAGS)[number];
 
 const richTextElements: Record<
@@ -69,6 +70,7 @@ const richTextElements: Record<
 > = {
   strong: (chunks) => h('strong', null, chunks),
   b: (chunks) => h('b', null, chunks),
+  bdi: (chunks) => h('bdi', null, chunks),
   em: (chunks) => h('em', null, chunks),
   code: (chunks) => h('code', null, chunks)
 };

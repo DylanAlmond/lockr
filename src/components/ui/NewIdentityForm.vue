@@ -133,6 +133,7 @@ onMounted(async () => {
             v-model="form.full_name"
             :maxlength="MAX_IDENTITY_FULL_NAME_LENGTH"
             :placeholder="t(fieldMessages.fullNamePlaceholder)"
+            direction="auto"
           />
 
           <!-- Email -->
@@ -143,6 +144,7 @@ onMounted(async () => {
             v-model="form.email"
             :maxlength="MAX_EMAIL_LENGTH"
             :placeholder="t(fieldMessages.emailPlaceholder)"
+            direction="ltr"
           />
 
           <!-- Phone -->
@@ -153,6 +155,7 @@ onMounted(async () => {
             v-model="form.phone"
             :maxlength="MAX_PHONE_LENGTH"
             :placeholder="t(fieldMessages.phonePlaceholder)"
+            direction="auto"
           />
 
           <!-- Address -->
@@ -163,6 +166,7 @@ onMounted(async () => {
             v-model="form.address_line1"
             :maxlength="MAX_ADDRESS_LINE_LENGTH"
             :placeholder="t(fieldMessages.addressLine1Placeholder)"
+            direction="auto"
           />
 
           <ItemField
@@ -172,6 +176,7 @@ onMounted(async () => {
             v-model="form.address_line2"
             :maxlength="MAX_ADDRESS_LINE_LENGTH"
             :placeholder="t(fieldMessages.addressLine2Placeholder)"
+            direction="auto"
           />
 
           <ItemField
@@ -181,6 +186,7 @@ onMounted(async () => {
             v-model="form.city"
             :maxlength="MAX_CITY_LENGTH"
             :placeholder="t(fieldMessages.cityPlaceholder)"
+            direction="auto"
           />
 
           <ItemField
@@ -190,6 +196,7 @@ onMounted(async () => {
             v-model="form.postal_code"
             :maxlength="MAX_POSTAL_CODE_LENGTH"
             :placeholder="t(fieldMessages.postalCodePlaceholder)"
+            direction="auto"
           />
 
           <ItemField
@@ -199,6 +206,7 @@ onMounted(async () => {
             v-model="form.country"
             :maxlength="MAX_COUNTRY_LENGTH"
             :placeholder="t(fieldMessages.countryPlaceholder)"
+            direction="auto"
           />
         </section>
       </main>

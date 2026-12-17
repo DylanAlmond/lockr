@@ -28,14 +28,14 @@ const isConfirmDisabled = computed(
 <template>
   <article class="container">
     <header>
-      <h2>{{ title }}</h2>
+      <h2 dir="auto">{{ title }}</h2>
     </header>
 
     <main>
-      <p>{{ message }}</p>
+      <p dir="auto">{{ message }}</p>
 
       <div v-if="confirmationValue" class="confirmation-field">
-        <label for="alert-confirmation-input">
+        <label for="alert-confirmation-input" dir="auto">
           <IntlText
             :message="modalMessages.confirmPrompt"
             :values="{ value: confirmationValue }"
@@ -45,6 +45,7 @@ const isConfirmDisabled = computed(
           id="alert-confirmation-input"
           v-model="confirmationInput"
           type="text"
+          dir="auto"
           :maxlength="MAX_CONFIRMATION_VALUE_LENGTH"
           autocomplete="off"
           :placeholder="confirmationValue"
