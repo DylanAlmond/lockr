@@ -3,7 +3,7 @@ import { Minus, Square, SquaresUnite, X } from '@lucide/vue';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { onMounted, onUnmounted, ref, useAttrs } from 'vue';
 import { detectPlatform } from '../../util/platform';
-import { navMessages, t } from '../../i18n';
+import { commonMessages, navMessages, t } from '../../i18n';
 
 interface Props {
   /** The app shell's sidebar owns the inline-start edge reservation. */
@@ -94,7 +94,7 @@ onUnmounted(() => {
         type="button"
         class="window-button window-button--close"
         data-window-action="close"
-        :aria-label="t(navMessages.windowClose)"
+        :aria-label="t(commonMessages.close)"
         @click="appWindow.close()"
       >
         <X :size="18" />

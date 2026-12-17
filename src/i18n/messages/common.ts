@@ -68,7 +68,8 @@ export const commonMessages = defineMessages<{
     close: {
       id: 'common.action.close',
       defaultMessage: 'Close',
-      description: 'Shared action label that closes a dialog or informational modal'
+      description:
+        'Shared action label and accessible name that closes a dialog, informational modal or the platform window'
     },
     confirm: {
       id: 'common.action.confirm',
@@ -124,7 +125,7 @@ export const commonMessages = defineMessages<{
       id: 'common.state.lastEdited',
       defaultMessage: 'Last edited {date}',
       description:
-        'Timestamp line on an item details or edit view; date is the locale-formatted last-updated date and time'
+        'Timestamp line on every item details or edit view; date is the locale-formatted last-updated date and time'
     },
     loading: {
       id: 'common.state.loading',

@@ -10,10 +10,11 @@ import {
   MAX_PROFILE_NAME_LENGTH
 } from '../../util/limits.ts';
 import type { MasterPasswordEvaluation } from '../../types/index.ts';
-import { apiError, parseAppError, type ApiError } from '../../types/errors.ts';
+import { apiError, parseAppError } from '../../types/errors.ts';
 import {
   authMessages,
   commonMessages,
+  isolate,
   masterPasswordRuleText,
   masterPasswordWarningText,
   passwordStrengthLabel,
@@ -24,11 +25,12 @@ import { useErrorStore } from '../../stores/errorStore.ts';
 
 const { register, checkMasterPassword } = useUser();
 const router = useRouter();
-const errorStore = useErrorStore();
+// The shared error store is the single source of truth for both the global
+// banner and the inline registration error.
+const { current: error, set: setError, clear: clearError } = useErrorStore();
 
 const name = ref('');
 const masterPassword = ref('');
-const error = ref<ApiError | null>(null);
 const isLoading = ref(false);
 const passwordCheck = ref<MasterPasswordEvaluation | null>(null);
 
@@ -65,18 +67,17 @@ watch([name, masterPassword], ([nextName, nextPassword]) => {
 
 async function handleRegister() {
   if (!name.value || !masterPassword.value) {
-    error.value = apiError('validation.registration_required');
+    setError(apiError('validation.registration_required'));
     return;
   }
 
   if (passwordCheck.value && !passwordCheck.value.acceptable) {
-    error.value = apiError('validation.password_policy');
+    setError(apiError('validation.password_policy'));
     return;
   }
 
   isLoading.value = true;
-  error.value = null;
-  errorStore.clear();
+  clearError();
 
   try {
     const vaults = await register(name.value, masterPassword.value);
@@ -86,18 +87,19 @@ async function handleRegister() {
       // Prefer the structured error set by the failed register call; only
       // fall back to the generic registration failure when none is present or
       // the rejection could not be mapped to a specific cause.
-      const current = errorStore.current.value;
-      error.value =
-        current && current.code !== 'internal.unexpected'
-          ? current
-          : apiError('auth.registration_failed');
+      const current = error.value;
+      if (!current || current.code === 'internal.unexpected') {
+        setError(apiError('auth.registration_failed'));
+      }
       isLoading.value = false;
     }
   } catch (e) {
-    error.value = parseAppError(e);
-    error.value = error.value.code === 'internal.unexpected'
-      ? apiError('auth.registration_failed')
-      : error.value;
+    const parsed = parseAppError(e);
+    setError(
+      parsed.code === 'internal.unexpected'
+        ? apiError('auth.registration_failed')
+        : parsed
+    );
     isLoading.value = false;
   }
 }
@@ -148,7 +150,7 @@ async function handleRegister() {
         class="password-strength"
         :class="`password-strength--${passwordCheck.score}`"
       >
-        {{ t(authMessages.passwordStrength, { strength: passwordStrengthLabel(passwordCheck.score) }) }}
+        {{ t(authMessages.passwordStrength, { strength: isolate(passwordStrengthLabel(passwordCheck.score)) }) }}
       </p>
 
       <p v-if="!passwordCheck.acceptable && warningText" class="password-hint">

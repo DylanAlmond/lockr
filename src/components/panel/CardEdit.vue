@@ -8,8 +8,9 @@ import {
   actionMessages,
   commonMessages,
   fieldMessages,
-  formMessages,
   getIntl,
+  isolate,
+  itemsMessages,
   locale,
   t
 } from '../../i18n';
@@ -258,7 +259,7 @@ async function handleSave() {
 
 <template>
   <!-- Empty -->
-  <div v-if="!card" class="wrapper">{{ t(formMessages.cardNotFound) }}</div>
+  <div v-if="!card" class="wrapper">{{ t(itemsMessages.cardNotFound) }}</div>
 
   <!-- Edit Mode -->
   <div v-else class="wrapper">
@@ -379,7 +380,7 @@ async function handleSave() {
 
       <section class="timestamp-section">
         <ChevronRight :size="20" class="dir-icon" />
-        <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
+        <span>{{ t(commonMessages.lastEdited, { date: isolate(lastEdited) }) }}</span>
       </section>
     </main>
   </div>

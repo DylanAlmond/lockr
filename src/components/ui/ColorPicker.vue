@@ -1,22 +1,12 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import { VAULT_COLORS } from '../../util/constants.ts';
-import {
-  fieldMessages,
-  t,
-  type MessageDescriptor
-} from '../../i18n';
-
-interface ColorOption {
-  hex: string;
-  /** Optional display name for a caller-supplied swatch without a descriptor. */
-  name?: string;
-  descriptor?: MessageDescriptor<Record<never, never>>;
-}
+import { VAULT_COLORS, type VaultColor } from '../../util/constants.ts';
+import { fieldMessages, t } from '../../i18n';
 
 interface Props {
   modelValue: string;
-  colors?: ColorOption[];
+  /** Swatches always carry their own translated colour-name descriptor. */
+  colors?: readonly VaultColor[];
   label?: string;
   disabled?: boolean;
 }
@@ -30,25 +20,13 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
 }>();
 
-function descriptorFor(
-  color: ColorOption
-): MessageDescriptor<Record<never, never>> | undefined {
-  if (color.descriptor) return color.descriptor;
-  return VAULT_COLORS.find(
-    (vaultColor) => vaultColor.hex.toUpperCase() === color.hex.toUpperCase()
-  )?.descriptor;
-}
-
 const labelId = useId();
 const resolvedLabel = computed(() => props.label ?? t(fieldMessages.color));
 const resolvedColors = computed(() =>
-  props.colors.map((color) => {
-    const descriptor = descriptorFor(color);
-    return {
-      ...color,
-      displayName: descriptor ? t(descriptor) : (color.name ?? color.hex)
-    };
-  })
+  props.colors.map((color) => ({
+    hex: color.hex,
+    displayName: t(color.descriptor)
+  }))
 );
 </script>
 

@@ -10,10 +10,11 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const mockedInvoke = vi.mocked(tauriInvoke);
 
 const STRONG = 'Marmalade-Quartz-Falcon-91';
+const isolate = (value: string): string => `\u2068${value}\u2069`;
 const RULES = [
   'At least 12 characters',
   'At most 1024 characters',
-  'Strength: Good or better',
+  `Strength: ${isolate('Good')} or better`,
   'Not based on your name, Lockr or "master password"'
 ];
 
@@ -112,7 +113,7 @@ describe('renderer:password-policy', () => {
     for (const rule of RULES) {
       expect(wrapper.text()).toContain(rule);
     }
-    expect(wrapper.text()).toContain('Strength: Weak');
+    expect(wrapper.text()).toContain(`Strength: ${isolate('Weak')}`);
     expect(wrapper.get('.password-hint').text()).toBe('This is a very common password.');
     expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(2);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();
@@ -145,7 +146,7 @@ describe('renderer:password-policy', () => {
 
     expect(wrapper.text()).toContain('At least 15 characters');
     expect(wrapper.text()).toContain('At most 64 characters');
-    expect(wrapper.text()).toContain('Strength: Fair or better');
+    expect(wrapper.text()).toContain(`Strength: ${isolate('Fair')} or better`);
     expect(wrapper.text()).not.toContain('At least 12 characters');
     expect(wrapper.text()).not.toContain('future_rule_code');
   });
@@ -157,7 +158,7 @@ describe('renderer:password-policy', () => {
     await wrapper.find('input[name="master_password"]').setValue(STRONG);
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Strength: Excellent');
+    expect(wrapper.text()).toContain(`Strength: ${isolate('Excellent')}`);
     expect(wrapper.findAll('.password-policy__rules li.met')).toHaveLength(4);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined();
   });

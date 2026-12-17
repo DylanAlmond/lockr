@@ -7,6 +7,7 @@ import Sidebar from '../../src/components/layout/Sidebar.vue';
 import ItemList from '../../src/components/panel/ItemList.vue';
 import {
   clearStoredLocale,
+  commonMessages,
   isolate,
   itemsMessages,
   navMessages,
@@ -148,7 +149,7 @@ describe('migrated shell copy', () => {
     expect(labels()).toEqual([
       t(navMessages.windowMinimize),
       t(navMessages.windowMaximize),
-      t(navMessages.windowClose)
+      t(commonMessages.close)
     ]);
     expect(labels().every((label) => label?.includes('[!!'))).toBe(true);
   });

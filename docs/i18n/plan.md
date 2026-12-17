@@ -190,10 +190,12 @@ Decision: [#126](https://github.com/DylanAlmond/lockr/issues/126). ADR-0005.
 
 ### Code table
 
-Backend:
+Backend (`VaultError` / `ValidationError` mapping in `src-tauri/src/error.rs`):
 
 ```
 session.none
+session.expired
+auth.throttled
 user.not_registered
 user.not_found
 auth.wrong_password
@@ -206,6 +208,14 @@ validation.unknown_secret_field
 validation.kind_immutable
 validation.already_in_vault
 validation.no_password
+validation.too_long
+validation.too_many_tags
+validation.invalid_icon
+validation.password_too_short
+validation.password_too_long
+validation.password_context
+validation.password_too_weak
+validation.vault_tombstone_exists
 request.invalid_id
 crypto.encrypt_failed
 crypto.decrypt_failed
@@ -220,13 +230,19 @@ Local (renderer-constructed, same shape):
 validation.login_required
 validation.registration_required
 validation.required
+validation.password_policy
 auth.no_vaults
 auth.registration_failed
 file.not_image
+file.empty
+file.too_large
 file.read_failed
 image.decode_failed
 image.context_unavailable
 ```
+
+All 41 codes are the `ErrorCode` union in `src/types/errors.ts` (mirrored by
+`ERROR_CODES`) and each has an `error.<code>` descriptor in `src/i18n/errors.ts`.
 
 ### Renderer
 
@@ -302,19 +318,19 @@ Rules:
 ```ts
 const m = defineMessages<{
   saveChanges: Record<never, never>;
-  deleteVault: { readonly name: string };
+  deleteNamed: { readonly name: string };
 }>({
   saveChanges: { id: 'settings.profile.saveChanges', defaultMessage: 'Save Changes', description: '...' },
-  deleteVault: { id: 'modal.deleteVault.title', defaultMessage: 'Delete "{name}"', description: '...' },
+  deleteNamed: { id: 'modal.delete.title', defaultMessage: 'Delete "{name}"', description: '...' },
 });
 
-t(m.deleteVault, { name: vaultName });
+t(m.deleteNamed, { name: vaultName });
 ```
 
 - `t` accepts a `MessageDescriptor`, never a bare string.
 - `createIntl<VNode>` is a `computed` over locale + merged catalogue; `t` delegates to `formatMessage`.
 - `IntlText` renders rich messages: `formatMessage` returns `string | VNode[]`; the component returns `h(Fragment, parts)`.
-- Rich-text tag map: `strong`, `b`, `em`, `code` only. No `v-html`. Attributes (`aria-label`, `alt`, `placeholder`, `title`) require text-only descriptors.
+- Rich-text tag map: `strong`, `b`, `bdi`, `em`, `code` only. No `v-html`. Attributes (`aria-label`, `alt`, `placeholder`, `title`) require text-only descriptors.
 - Dynamic error rendering uses `ERROR_MESSAGES` (section 5).
 - No generated `MessageId` union and no committed generated type file.
 
@@ -354,8 +370,8 @@ t(m.deleteVault, { name: vaultName });
 
 `scripts/i18n-copy-audit.mjs` (`yarn i18n:copy`, also wrapped as the
 `static:source-i18n-copy` compliance check) scans every `src/**/*.{ts,vue}` file for static
-template text, text-bearing attributes (`aria-label`, `placeholder`, `title`, `alt`, `label`,
-`hint` and descriptive ARIA text), prose-like script/template literals and `String(e)`
+template text and text-bearing attributes containing letters in any Unicode script (including
+Arabic, Hebrew and CJK), prose-like script/template literals and `String(e)`
 stringification. Only the documented exceptions are exempt: `src/seed.ts` demo content, the
 static English Linux unsupported screen in `src/support-gate.ts` (#160), descriptor modules
 (`src/i18n/messages/**`, `src/i18n/errors.ts`) and generated catalogues. `String(e)` must not
@@ -453,7 +469,7 @@ The `[dir="rtl"]` layer:
 ### Platform chrome
 
 - Window controls are platform-owned, never direction-owned:
-  - macOS: physical top-left, custom traffic-light-style controls (prerequisite on `main`);
+  - macOS: physical top-left, custom traffic-light-style controls (P0 prerequisite #159, merged into `i18n/implementation` pending the integration PR to `main`);
   - Windows/Linux: physical top-right.
 - The cluster is an LTR island so button order stays minimize/maximize/close.
 - Titlebar content around it follows `dir`.
@@ -568,7 +584,7 @@ Add the new i18n checks to `.github/workflows/compliance.yml` (as new jobs/steps
 - **web:** checkout, Node 24, Corepack/Yarn, `yarn install --immutable`, `yarn lint`, `yarn i18n:check`, `yarn build` (`vue-tsc --noEmit && vite build`), `yarn i18n:pseudo`.
 - **rust:** Rust stable, Linux WebKit packages, `cargo test --manifest-path src-tauri/Cargo.toml`.
 - **privacy/licence:** DCO trailer check on PRs touching `src/i18n/locales/**`.
-- Caches for Yarn and Cargo.
+- Caches for Yarn (`actions/cache@v4` over the Yarn cache, keyed on `yarn.lock`) and Cargo (`Swatinem/rust-cache@v2` for `src-tauri -> target`).
 - Note: `.github/workflows/e2e.yml` remains the separate, non-blocking native WebdriverIO layer; this effort does not replace, merge or duplicate it.
 
 Guardrails:
@@ -641,7 +657,7 @@ Slices are independently reviewable. Dependencies are explicit; parallel where n
 
 - Add macOS left-side custom window controls; keep Windows/Linux top-right.
 - Reserve space on the platform side.
-- Acceptance: platform-correct placement, no layout regressions; lands on `main` before P6.
+- Acceptance: platform-correct placement, no layout regressions; merged into the integration branch before P6 and lands on `main` with the integration PR (#174).
 
 ### P1 - Build foundation and CI
 
@@ -751,9 +767,9 @@ The native WebdriverIO E2E harness (`yarn test:e2e`, `.github/workflows/e2e.yml`
 QA evidence recorded 2026-12-17; manual release sign-off items are tracked in
 [qa-checklist.md](qa-checklist.md).
 
-- [x] All slices merged; P0 prerequisite on `main` (all implementation slices #159-#172 are merged
-      into `i18n/implementation`; P0 macOS chrome #159 is on `main`; integration PR #174 is pending
-      review).
+- [x] All slices merged into the integration branch `i18n/implementation` (slices #159-#172,
+      including P0 macOS chrome #159); integration PR #174 to `main` is pending review, so none of
+      these slices is claimed as merged to `main` until that PR lands.
 - [x] `en-GB` source catalogue generated and drift-gated; `de`, `es`, `ar` selectable as beta;
       Arabic RTL structure verified by jsdom invariants and `yarn rtl:check` (visual RTL
       screenshot sign-off is the pending manual item below).

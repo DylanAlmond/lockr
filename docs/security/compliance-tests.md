@@ -79,13 +79,13 @@ the first failure, printing the row id and the observed value.
 | `static:source-inline-style` | Zero literal `style="..."` / `style='...'` attributes in `src/**/*.vue` and `src/**/*.svg`; Vue `:style` bindings are CSSOM writes and are not matched |
 | `static:source-eval` | Subset of the above, reported separately for 1.3.2 |
 | `static:source-postmessage` | Zero `postMessage` and zero `addEventListener('message'` |
-| `static:source-storage` | Zero `localStorage`, `sessionStorage`, `indexedDB` |
+| `static:source-storage` | Zero `localStorage`, `sessionStorage`, `indexedDB` outside the explicit ADR-0007 exception: `src/i18n/locale.ts` is allowlisted for the device-level locale choice stored under `lockr.locale` (access is wrapped so a disabled/throwing store degrades to detection-only, and only a selectable registry tag may be stored) |
 | `static:source-navigation` | Zero `window.open`, `target="_blank"`, literal `<a `, `:href`, `:action`, `formaction` |
 | `static:source-url-attrs` | Every `:src` binding is on an `<img>` and calls `safeIconUrl(...)`; no `:href` |
 | `static:source-url-secrets` | No `password`/`secret`/`card_number` token in `src/router`, `useSearch.ts`, `useRouterHistory.ts` |
 | `static:source-zeroization` | Zero `.fill(0)`, `zeroize(`, or overwrite-then-drop patterns in `src/` |
 | `static:source-logs` | Every `console.*` call site is in the allowlist (dev fixture, error labels); none interpolates a value from a variable named `password`/`secret`/`value` |
-| `static:source-i18n-copy` | Every `src/**/*.{ts,vue}` file passes `scripts/i18n-copy-audit.mjs`: no hardcoded static template text or text-bearing attributes, no prose-like script/template literals outside the documented exempt files (`src/seed.ts`, `src/support-gate.ts`, descriptor modules), and no `String(e)` stringification |
+| `static:source-i18n-copy` | Every `src/**/*.{ts,vue}` file passes `scripts/i18n-copy-audit.mjs`: no hardcoded static template text or text-bearing attributes containing letters in any script (`\p{L}`, including Arabic, Hebrew and CJK), no prose-like script/template literals outside the documented exempt files (`src/seed.ts`, `src/support-gate.ts`, descriptor modules), and no `String(e)` stringification |
 | `static:source-password-inputs` | `LoginView` and `RegisterView` pass `type="password"` |
 | `static:about-version-source` | `src/components/ui/AboutAppModal.vue` imports `getVersion` from `@tauri-apps/api/app`, calls it, and contains no hardcoded `Version Beta <x.y.z>` literal; the native E2E spec compares the displayed text with `tauri.conf.json` |
 | `static:source-upload-accept` | `ACCEPTED_IMAGE_TYPES` is PNG/JPEG/WebP, `MAX_UPLOAD_BYTES` is 5 MiB, `input.accept` derives from the list, and **both** upload pipelines call `assertUploadAllowed` before `readAsDataURL` |
@@ -98,7 +98,7 @@ the first failure, printing the row id and the observed value.
 | `static:sourcemap-config` | `vite.config.ts` sets `build.sourcemap` to exactly `process.env.TAURI_ENV_DEBUG === 'true'` — no `!!`, `||` or other truthiness loophole |
 | `static:bundle-secrets` | `dist/` has zero hits for the `.env` token value (when present), `logo.dev`, `VITE_LOGO_API_TOKEN`, `fetchBrandLogoAsBase64`, `Dev seed data` and the fixture password derived from `MASTER_PASSWORD` in `src/seed.ts`; `src/` has zero hits for `logo.dev`, `VITE_LOGO_API_TOKEN` and `fetchBrandLogoAsBase64`; any local `.env` has zero hits for `VITE_LOGO_API_TOKEN`. The needle is read from the seed file, not hard-coded; `tests/compliance/fixture-secret.test.ts` pins that derivation |
 | `static:bundle-dead-code` | No dev-only module name appears |
-| `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org}` |
+| `static:bundle-external-hosts` | Host set ⊆ `{www.w3.org, vuejs.org, formatjs.github.io}`. `formatjs.github.io` appears only as a non-fetched `@formatjs/intl` diagnostic string literal (never network); `www.w3.org` is the SVG namespace and `vuejs.org` is Vue error text. Allowlisting the literal does not permit any request |
 
 ### `deps.mjs`
 

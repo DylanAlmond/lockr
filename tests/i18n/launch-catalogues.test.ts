@@ -67,6 +67,34 @@ describe('launch locale registry and catalogues', () => {
     }
   });
 
+  it('keeps the copyright symbol and Gregorian year placeholder in every catalogue', () => {
+    for (const tag of launchTags) {
+      const catalogue = JSON.parse(
+        readFileSync(join(process.cwd(), `src/i18n/locales/${tag}.json`), 'utf8')
+      ) as Record<string, string>;
+      expect(catalogue['about.copyright']).toBe('© {year} Dylan Almond');
+    }
+  });
+
+  it('keeps no identical-copy duplicate keys in the launch catalogues', () => {
+    const source = JSON.parse(
+      readFileSync(join(process.cwd(), 'src/i18n/locales/en-GB.json'), 'utf8')
+    ) as Record<string, string>;
+    expect(Object.keys(source)).toHaveLength(262);
+    for (const removed of [
+      'form.accountNotFound',
+      'items.detail.lastEdited',
+      'nav.windowClose',
+      'modal.deleteVault.title',
+      'modal.delete.unnamedTitle',
+      'modal.newItem.title',
+      'modal.vault.editTitle',
+      'modal.vault.newTitle'
+    ]) {
+      expect(source).not.toHaveProperty(removed);
+    }
+  });
+
   it('registers every launch tag in the expected order', () => {
     expect(launchTags.every((tag) => getLocaleEntry(tag) !== undefined)).toBe(true);
   });

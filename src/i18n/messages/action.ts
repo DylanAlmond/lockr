@@ -49,7 +49,7 @@ export const actionMessages = defineMessages<{
     id: 'action.deleteKind',
     defaultMessage: 'Delete {kind}',
     description:
-      'Destructive menu action for an item kind; kind is the translated kind name'
+      'CRITICAL: Destructive menu action and unnamed-item confirmation title; kind is the translated kind name'
   },
   favourite: {
     id: 'action.favourite',

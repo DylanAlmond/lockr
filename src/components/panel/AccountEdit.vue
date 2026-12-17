@@ -11,14 +11,16 @@ import {
   fieldMessages,
   formMessages,
   getIntl,
+  isolate,
+  itemsMessages,
   locale,
+  passwordStrengthLabel,
   t
 } from '../../i18n';
 import { formatDateTime, toLocaleUpperCase } from '../../util/format.ts';
 import ItemField from '../ui/ItemField.vue';
 import IconUpload from '../ui/IconUpload.vue';
 import useAppStore from '../../stores/appStore.ts';
-import { PASSWORDSTRENGTHS } from '../../util/constants.ts';
 import { ACCOUNT_PASSWORD_MASK, SECRET_FIELD_PASSWORD } from '../../util/secrets.ts';
 import { useVault } from '../../composables/useVault.ts';
 import { useDraftTeardown } from '../../composables/useDraftTeardown.ts';
@@ -214,7 +216,7 @@ async function handleSave() {
 
 <template>
   <!-- Empty -->
-  <div v-if="!account" class="wrapper">{{ t(formMessages.accountNotFound) }}</div>
+  <div v-if="!account" class="wrapper">{{ t(itemsMessages.accountNotFound) }}</div>
 
   <!-- Edit Mode -->
   <div v-else class="wrapper">
@@ -286,7 +288,7 @@ async function handleSave() {
         >
           <template #actions>
             <span v-if="passwordEntropy" class="password-strength">
-              {{ t(PASSWORDSTRENGTHS[passwordEntropy.score]) }}
+              {{ passwordStrengthLabel(passwordEntropy.score) }}
             </span>
           </template>
         </ItemField>
@@ -306,7 +308,7 @@ async function handleSave() {
 
       <section class="timestamp-section">
         <ChevronRight :size="20" class="dir-icon" />
-        <span>{{ t(commonMessages.lastEdited, { date: lastEdited }) }}</span>
+        <span>{{ t(commonMessages.lastEdited, { date: isolate(lastEdited) }) }}</span>
       </section>
     </main>
   </div>

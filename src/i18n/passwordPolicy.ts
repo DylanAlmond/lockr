@@ -1,7 +1,8 @@
 import type { MessageDescriptor } from './defineMessages';
-import { strengthMessages } from './messages/strength';
 import { passwordPolicyMessages } from './messages/passwordPolicy';
+import { isolate } from './bidi';
 import { t } from './index';
+import { PASSWORDSTRENGTHS } from '../util/constants';
 import type {
   MasterPasswordEvaluation,
   MasterPasswordRule,
@@ -11,18 +12,10 @@ import type {
 
 type TextDescriptor = MessageDescriptor<Record<never, never>>;
 
-const STRENGTH_DESCRIPTORS: readonly TextDescriptor[] = [
-  strengthMessages.veryWeak,
-  strengthMessages.weak,
-  strengthMessages.fair,
-  strengthMessages.good,
-  strengthMessages.excellent
-];
-
 /** Localized strength band label for a zxcvbn score (0-4). */
 export function passwordStrengthLabel(score: number): string {
   const index = Number.isFinite(score) ? Math.min(4, Math.max(0, Math.trunc(score))) : 0;
-  return t(STRENGTH_DESCRIPTORS[index] ?? strengthMessages.veryWeak);
+  return t(PASSWORDSTRENGTHS[index] ?? PASSWORDSTRENGTHS[0]);
 }
 
 type RuleEvaluation = Pick<
@@ -46,7 +39,7 @@ export function masterPasswordRuleText(
       return t(passwordPolicyMessages.ruleMaxLength, { max: evaluation.maximumLength });
     case 'minimum_strength':
       return t(passwordPolicyMessages.ruleMinimumStrength, {
-        strength: passwordStrengthLabel(evaluation.minimumScore)
+        strength: isolate(passwordStrengthLabel(evaluation.minimumScore))
       });
     case 'context':
       return t(passwordPolicyMessages.ruleContext);

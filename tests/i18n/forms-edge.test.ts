@@ -27,6 +27,8 @@ import {
   commonMessages,
   fieldMessages,
   formMessages,
+  itemsMessages,
+  passwordStrengthLabel,
   setLocale,
   strengthMessages,
   t
@@ -183,6 +185,15 @@ describe('password-strength and colour descriptors', () => {
       'Good',
       'Excellent'
     ]);
+    expect([0, 1, 2, 3, 4].map(passwordStrengthLabel)).toEqual([
+      'Very Weak',
+      'Weak',
+      'Fair',
+      'Good',
+      'Excellent'
+    ]);
+    expect(passwordStrengthLabel(-1)).toBe('Very Weak');
+    expect(passwordStrengthLabel(99)).toBe('Excellent');
 
     await setLocale('en-XA');
     const pseudo = PASSWORDSTRENGTHS.map((descriptor) => t(descriptor));
@@ -224,6 +235,17 @@ describe('password-strength and colour descriptors', () => {
 
     const picker = mount(ColorPicker, { props: { modelValue: '#6240BF' } });
     expect(picker.findAll('.color-swatch')[0]?.attributes('aria-label')).toBe('Violet');
+
+    const custom = mount(ColorPicker, {
+      props: {
+        modelValue: '#000000',
+        colors: [{ hex: '#000000', descriptor: colorMessages.slate }],
+        label: 'Custom'
+      }
+    });
+    expect(custom.get('h3').text()).toBe('Custom');
+    expect(custom.findAll('.color-swatch')).toHaveLength(1);
+    expect(custom.get('.color-swatch').attributes('aria-label')).toBe('Slate');
 
     await setLocale('en-XA');
     await nextTick();
@@ -487,6 +509,7 @@ describe('edit forms render descriptors and switch live', () => {
     expect(wrapper.get('.password-strength').text()).toBe('Good');
     expect(wrapper.get('.tags-section h2').text()).toBe('tags');
     expect(wrapper.get('.timestamp-section').text()).toContain('Last edited');
+    expect(wrapper.get('.timestamp-section').text()).toMatch(/\u2068.+\u2069/);
 
     await setLocale('en-XA');
     await nextTick();
@@ -567,6 +590,7 @@ describe('edit forms render descriptors and switch live', () => {
     }
     expect(wrapper.get('.tags-section h2').text()).toBe('tags');
     expect(wrapper.get('.timestamp-section').text()).toContain('Last edited');
+    expect(wrapper.get('.timestamp-section').text()).toMatch(/\u2068.+\u2069/);
 
     await setLocale('en-XA');
     await nextTick();
@@ -626,6 +650,7 @@ describe('edit forms render descriptors and switch live', () => {
     );
     expect(wrapper.get('.tags-section h2').text()).toBe('tags');
     expect(wrapper.get('.timestamp-section').text()).toContain('Last edited');
+    expect(wrapper.get('.timestamp-section').text()).toMatch(/\u2068.+\u2069/);
 
     await setLocale('en-XA');
     await nextTick();
@@ -667,6 +692,7 @@ describe('edit forms render descriptors and switch live', () => {
     expect(wrapper.get('textarea').attributes('placeholder')).toBe('No Value');
     expect(wrapper.get('.tags-section h2').text()).toBe('tags');
     expect(wrapper.get('.timestamp-section').text()).toContain('Last edited');
+    expect(wrapper.get('.timestamp-section').text()).toMatch(/\u2068.+\u2069/);
 
     await setLocale('en-XA');
     await nextTick();
@@ -691,10 +717,10 @@ describe('edit forms render descriptors and switch live', () => {
   it('renders localized empty-state copy for every edit form', async () => {
     useAppStore().state.activeItem = null;
     const cases = [
-      [AccountEdit, formMessages.accountNotFound, 'No account found.'],
-      [CardEdit, formMessages.cardNotFound, 'No card found.'],
-      [IdentityEdit, formMessages.identityNotFound, 'No identity found.'],
-      [NoteEdit, formMessages.noteNotFound, 'No note found.']
+      [AccountEdit, itemsMessages.accountNotFound, 'No account found.'],
+      [CardEdit, itemsMessages.cardNotFound, 'No card found.'],
+      [IdentityEdit, itemsMessages.identityNotFound, 'No identity found.'],
+      [NoteEdit, itemsMessages.noteNotFound, 'No note found.']
     ] as const;
 
     for (const [component, descriptor, english] of cases) {

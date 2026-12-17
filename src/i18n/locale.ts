@@ -3,7 +3,8 @@ import { loadLocaleCatalogue } from './catalogue';
 import {
   DEFAULT_LOCALE,
   LOCALES,
-  getLocaleEntry,
+  getSelectableLocaleEntry,
+  selectableLocales,
   type LocaleEntry
 } from './locales';
 
@@ -52,15 +53,19 @@ export function matchRegistryLocale(
   const canonical = canonicaliseLocale(preference);
   if (!canonical) return null;
 
+  // Draft locales are never candidates for detection, even by exact tag or
+  // base-language fallback.
+  const selectable = selectableLocales(entries);
+
   const lower = canonical.toLowerCase();
-  const exact = entries.find((entry) => entry.tag.toLowerCase() === lower);
+  const exact = selectable.find((entry) => entry.tag.toLowerCase() === lower);
   if (exact) return exact.tag;
 
   const parsed = localeOfTag(canonical);
   if (!parsed) return null;
 
   if (parsed.script) {
-    for (const entry of entries) {
+    for (const entry of selectable) {
       const candidate = localeOfTag(entry.tag);
       if (
         candidate?.script &&
@@ -72,14 +77,14 @@ export function matchRegistryLocale(
     }
   }
 
-  const baseMatch = entries.find((entry) => {
+  const baseMatch = selectable.find((entry) => {
     const candidate = localeOfTag(entry.tag);
     return candidate?.language.toLowerCase() === parsed.language.toLowerCase();
   });
   if (baseMatch) return baseMatch.tag;
 
   if (parsed.language.toLowerCase() === 'en') {
-    const english = entries.find((entry) => entry.tag.toLowerCase() === 'en-gb');
+    const english = selectable.find((entry) => entry.tag.toLowerCase() === 'en-gb');
     if (english) return english.tag;
   }
 
@@ -119,10 +124,10 @@ export function detectLocale(
     const matched = matchRegistryLocale(preference, entries);
     if (matched) return matched;
   }
-  return getLocaleEntry(DEFAULT_LOCALE, entries)?.tag ?? DEFAULT_LOCALE;
+  return getSelectableLocaleEntry(DEFAULT_LOCALE, entries)?.tag ?? DEFAULT_LOCALE;
 }
 
-export function readStoredLocale(): string | null {
+export function readStoredLocale(entries: readonly LocaleEntry[] = LOCALES): string | null {
   const store = storage();
   if (!store) return null;
 
@@ -135,7 +140,7 @@ export function readStoredLocale(): string | null {
   if (raw === null) return null;
 
   const canonical = canonicaliseLocale(raw);
-  const entry = canonical ? getLocaleEntry(canonical) : undefined;
+  const entry = canonical ? getSelectableLocaleEntry(canonical, entries) : undefined;
   if (!canonical || !entry || entry.tag !== canonical) {
     try {
       store.removeItem(LOCALE_STORAGE_KEY);
@@ -147,9 +152,12 @@ export function readStoredLocale(): string | null {
   return entry.tag;
 }
 
-export function writeStoredLocale(tag: string): void {
+export function writeStoredLocale(
+  tag: string,
+  entries: readonly LocaleEntry[] = LOCALES
+): void {
   const canonical = canonicaliseLocale(tag);
-  const entry = canonical ? getLocaleEntry(canonical) : undefined;
+  const entry = canonical ? getSelectableLocaleEntry(canonical, entries) : undefined;
   if (!canonical || !entry || entry.tag !== canonical) return;
 
   const store = storage();
@@ -193,12 +201,14 @@ export const locale: Ref<string> = ref(initialLocale());
 
 /** Reactive text direction derived from the same registry entry. */
 export const dir: ComputedRef<'ltr' | 'rtl'> = computed(
-  () => getLocaleEntry(locale.value)?.dir ?? 'ltr'
+  () => getSelectableLocaleEntry(locale.value)?.dir ?? 'ltr'
 );
 
 // Apply lang/dir as early as the module is loaded; initLocale() repeats this
 // before mount once the active catalogue is ready.
-const earlyEntry = getLocaleEntry(locale.value) ?? getLocaleEntry(DEFAULT_LOCALE);
+const earlyEntry =
+  getSelectableLocaleEntry(locale.value) ??
+  getSelectableLocaleEntry(DEFAULT_LOCALE);
 if (earlyEntry) applyDocumentLocale(earlyEntry);
 
 /** Incremented whenever a lazy catalogue finishes loading. */
@@ -211,7 +221,9 @@ let switchSequence = 0;
  * catalogue (if any) so the first render uses the right messages.
  */
 export async function initLocale(): Promise<void> {
-  const entry = getLocaleEntry(locale.value) ?? getLocaleEntry(DEFAULT_LOCALE);
+  const entry =
+    getSelectableLocaleEntry(locale.value) ??
+    getSelectableLocaleEntry(DEFAULT_LOCALE);
   if (!entry) return;
   locale.value = entry.tag;
   applyDocumentLocale(entry);
@@ -223,16 +235,19 @@ export async function initLocale(): Promise<void> {
  * Validate against the registry, persist the explicit choice, load its
  * catalogue, and update the reactive locale plus root lang/dir live.
  */
-export async function setLocale(tag: string): Promise<void> {
+export async function setLocale(
+  tag: string,
+  entries: readonly LocaleEntry[] = LOCALES
+): Promise<void> {
   const canonical = canonicaliseLocale(tag);
-  const entry = canonical ? getLocaleEntry(canonical) : undefined;
+  const entry = canonical ? getSelectableLocaleEntry(canonical, entries) : undefined;
   if (!canonical || !entry || entry.tag !== canonical) {
     throw new Error(`Unsupported locale: ${tag}`);
   }
 
   const sequence = ++switchSequence;
-  writeStoredLocale(entry.tag);
-  await loadLocaleCatalogue(entry.tag);
+  writeStoredLocale(entry.tag, entries);
+  await loadLocaleCatalogue(entry.tag, entries);
   if (sequence !== switchSequence) return;
 
   locale.value = entry.tag;

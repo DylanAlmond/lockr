@@ -55,7 +55,7 @@ const lastEdited = computed(() =>
   card.value ? formatDateTime(getIntl(), card.value.updated_at) : ''
 );
 const lastEditedLabel = computed(() =>
-  t(itemsMessages.lastEdited, { date: lastEdited.value })
+  t(commonMessages.lastEdited, { date: isolate(lastEdited.value) })
 );
 
 interface SecretFieldView {
@@ -175,7 +175,7 @@ const miscMenuItems = computed<DropdownItem[]>(() => [
       openModal(markRaw(AlertModal), {
         title: name
           ? t(modalMessages.deleteTitle, { name: isolate(name) })
-          : t(modalMessages.deleteUnnamedTitle, {
+          : t(actionMessages.deleteKind, {
               kind: isolate(t(kindMessages.cardName))
             }),
         message: t(modalMessages.deleteMessage),

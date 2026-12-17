@@ -16,6 +16,7 @@
 | `en-XA` pseudo-locale visual checklist and screenshots | **Pending manual release check** | Pseudo-locale generation and expansion are verified automatically; visual expansion pass has not been run |
 | Oldest platforms: macOS 14, Windows 10 22H2, Ubuntu 22.04 | **Pending manual release check** | No macOS or Ubuntu host and no native visual capture in the QA environment; nothing is claimed as passed |
 | Beta-to-reviewed translation review | **Not required for beta launch** | `de`, `es`, `ar` remain `beta`; human review remains the promotion path per [README.md](README.md) |
+| Branch status | **Integration branch pending PR #174** | All implementation slices #159-#172 (including P0 macOS chrome #159) are merged into `i18n/implementation`; nothing is claimed as merged to `main` until integration PR #174 lands |
 
 This checklist does **not** claim screenshots or visual/platform passes that were not performed.
 The automated environment was a Windows development shell without macOS/Ubuntu hosts or native
@@ -25,20 +26,21 @@ release.
 ## 1. Automated verification evidence (2026-12-17)
 
 Environment: Windows development shell, Node 24.19.0, Yarn 4.18.1, Rust stable. Commands run in
-the `i18n/173-final-qa` worktree.
+the `i18n/review-fixes` review worktree (based on `i18n/implementation`).
 
 | Command | Result | Evidence |
 | --- | --- | --- |
 | `yarn lint` | **pass** (exit 0) | All `formatjs/*` rules in `eslint.config.js` are at `error` (only `blocklist-elements` is `off`); `tests/i18n/final-qa.test.ts` asserts the severity. No source violations. |
-| `yarn i18n:check` | **pass** (exit 0) | `formatjs extract` produced no diff in `src/i18n/locales/en-GB.json`; `formatjs verify --source-locale en-GB --extra-keys --structural-equality` passed; `scripts/i18n-check.mjs` passed. All four launch catalogues (`en-GB`, `de`, `es`, `ar`) have 273 messages with identical keys. 41 `ErrorCode` values are covered by `error.<code>` descriptors and English catalogue entries; `ERROR_MESSAGES` keys and formatter checks pass; plural categories, placeholder/tag parity, registry/file agreement, critical keys and extra-key checks pass. |
-| `yarn i18n:copy` | **pass** (exit 0) | `i18n-copy-audit: ok (76 file(s), 40 SFC template(s) checked; 17 documented exempt file(s))`. No hardcoded user-facing template text, text attributes, template-expression copy or prose-like script literals; no `String(e)` stringification remains. Exempt sources: `src/seed.ts`, `src/support-gate.ts`, `src/i18n/messages/**` and `src/i18n/errors.ts`. |
-| `yarn i18n:pseudo` | **pass** | Wrote 273 pseudo messages to the gitignored dev-only `src/i18n/locales/en-XA.json`. |
+| `yarn i18n:check` | **pass** (exit 0) | `formatjs extract` produced no diff in `src/i18n/locales/en-GB.json`; `formatjs verify --source-locale en-GB --extra-keys --structural-equality` passed; `scripts/i18n-check.mjs` passed. All four launch catalogues (`en-GB`, `de`, `es`, `ar`) have 262 messages with identical keys (the 11 duplicated identical-copy keys were consolidated). 41 `ErrorCode` values are covered by `error.<code>` descriptors and English catalogue entries; `ERROR_MESSAGES` keys and formatter checks pass; plural categories, placeholder/tag parity, registry/file agreement, critical keys and extra-key checks pass. |
+| `yarn i18n:copy` | **pass** (exit 0) | `i18n-copy-audit: ok (76 file(s), 40 SFC template(s) checked; 17 documented exempt file(s))`. The audit now detects letters in any Unicode script (`\p{L}`), so non-Latin hardcoded template text and attributes are caught; fixture tests cover Arabic, Hebrew and CJK. No hardcoded user-facing template text, text attributes, template-expression copy or prose-like script literals; no `String(e)` stringification remains. Exempt sources: `src/seed.ts`, `src/support-gate.ts`, `src/i18n/messages/**` and `src/i18n/errors.ts`. |
+| `yarn i18n:pseudo` | **pass** | Wrote 262 pseudo messages to the gitignored dev-only `src/i18n/locales/en-XA.json`. |
 | `yarn rtl:check` | **pass** (exit 0) | `rtl-check: ok (41 file(s), 2168 declaration(s), 17 approved physical-only case(s))`. No `:dir()`, no physical direction declarations outside the allowlist. Icon mirroring test (`tests/i18n/icon-mirroring.test.ts`) confirms `.dir-icon` only on the five allowlisted icons and no `scaleX` mirroring. |
 | `yarn build` | **pass** (exit 0) | `vue-tsc --noEmit` and Vite production build succeeded. |
-| `yarn test` | **pass** | 42 test files, 284 tests passed (vitest + `@vue/test-utils` + jsdom). |
+| `yarn test` | **pass** | 42 test files, 293 tests passed (vitest + `@vue/test-utils` + jsdom). |
 | `yarn test:compliance` | **pass** (exit 0) | 40 active static checks passed after `yarn build`, including `static:source-i18n-copy` and the support-floor checks. |
 | `yarn test:e2e:typecheck` | **pass** (exit 0) | Native harness and specs type-checked. |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | **pass** | 182 tests passed (153 library tests + 29 integration compliance tests), 0 failed. Includes every error mapping/serialisation test, all search fold vectors, tag/multi-vault/filter/no-secrets tests and the debug-scaled performance smoke. |
+| Workflow YAML parse (`node` `yaml` and Python `yaml.safe_load`) | **pass** | `.github/workflows/compliance.yml` parses cleanly with 21 verify steps, including the added Yarn and Cargo cache steps while preserving every existing step. |
 | `cargo test --manifest-path src-tauri/Cargo.toml --release test_search_stays_within_performance_budget -- --nocapture` | **pass** | 1 passed, 152 filtered out, finished in 0.14s. Asserts the documented release budgets: <10 ms for 1,000 typical items and <50 ms for 10,000 items with 100,000-character long notes (ASCII and multilingual). |
 | `node scripts/dco-check.mjs --base origin/main --head HEAD` | prior history fails; own commit signed | The check flags the earlier integration commits in `origin/main..HEAD` that lack `Signed-off-by:` trailers; the coordinator rewrites/signs that history before integration. This branch's own commit is signed with `git commit -s` (`Signed-off-by: Dylan Almond <dylan@dylanalmond.net>`). |
 
@@ -55,10 +57,12 @@ CI coverage in `.github/workflows/compliance.yml`: `yarn lint` (i18n rules at `e
   `settings-surface`, `shell-migration`, `panel-details-migration`, `forms-edge`,
   `shared-primitives`).
 - **Catalogue:** `yarn i18n:check`; `tests/i18n/scripts.test.ts`;
-  `tests/i18n/launch-catalogues.test.ts` (273 keys per launch locale, Arabic six plural
-  categories, complete beta catalogues).
-- **Locale/formatting:** `tests/i18n/runtime.test.ts`, `locale.test.ts`, `format.test.ts`,
-  `component-formatting.test.ts`, `switcher.test.ts`, `errors.test.ts`.
+  `tests/i18n/launch-catalogues.test.ts` (262 keys per launch locale, Arabic six plural
+  categories, complete beta catalogues, copyright symbol in every catalogue).
+- **Locale/formatting:** `tests/i18n/runtime.test.ts`, `locale.test.ts` (draft entries ignored by
+  detection, storage, `setLocale` and the catalogue loader; source/reviewed/beta remain
+  selectable), `format.test.ts`, `component-formatting.test.ts`, `switcher.test.ts`,
+  `errors.test.ts`.
 - **RTL/bidi/icons/dropdown/wheel:** `tests/i18n/rtl-shell.test.ts`, `bidi-surfaces.test.ts`,
   `bidi-values.test.ts`, `icon-mirroring.test.ts`, `dropdown.test.ts`, `login-wheel.test.ts`,
   `rtl-check.test.ts`.
@@ -230,6 +234,13 @@ substitute for the visual checklist.
   `static:source-i18n-copy`) and `tests/i18n/final-qa.test.ts` to keep it enforced.
 - Verified `yarn i18n:check`, `yarn rtl:check`, `yarn build`, the JS/TS suites, `yarn test:compliance`,
   `yarn test:e2e:typecheck` and Rust debug/release performance tests as recorded in section 1.
+- Review fixes: draft locales are now rejected by detection, stored-locale read/write, `setLocale`
+  and the catalogue loader; the `©` copyright symbol is restored in `de`/`es`/`ar` and pinned by
+  tests; dynamic `{date}`, `{strength}`, `{duration}` and probe date values are bidi-isolated;
+  the copy audit detects non-Latin scripts; 11 identical-copy pairs are consolidated to one key
+  (273 -> 262 messages); component duplication/speculative props were removed; compliance,
+  rich-text allowlist, error-code table, workspace cache, and P0 branch wording were aligned with
+  the implementation.
 - No manual visual/platform defects have been recorded yet because the manual passes are pending.
 
 ## 7. Sign-off
