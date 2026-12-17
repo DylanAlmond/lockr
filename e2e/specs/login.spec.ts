@@ -21,7 +21,7 @@ import {
  * directory, so registration here is always a genuine first run.
  */
 const WRONG_PASSWORD = 'definitely-wrong-password';
-const UNLOCK_REJECTION = 'Failed to unlock vaults. Is the password correct?';
+const WRONG_PASSWORD_ERROR = 'Wrong master password.';
 
 const profileTile = () => $(`button.user-button[aria-label="${PROFILE_NAME}"]`);
 
@@ -51,7 +51,9 @@ describe('login, unlock and lock', () => {
     //    this spec never makes more than one.
     await $('input[name="master_password"]').setValue(WRONG_PASSWORD);
     await $('form.login-form button[type="submit"]').click();
-    await expect($('p.error-text')).toHaveText(UNLOCK_REJECTION);
+    await expect(
+      $('.error-banner--auth[role="alert"] .error-banner__message')
+    ).toHaveText(WRONG_PASSWORD_ERROR);
     expect(await currentPath()).toBe('/auth');
     await expect($('form.login-form')).toBeDisplayed();
 
