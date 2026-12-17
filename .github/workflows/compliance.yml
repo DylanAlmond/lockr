@@ -16,6 +16,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -43,6 +45,13 @@ jobs:
 
       - name: Check i18n catalogues
         run: yarn i18n:check
+
+      - name: Check DCO sign-off for catalogue changes
+        if: github.event_name == 'pull_request'
+        run: >-
+          node scripts/dco-check.mjs
+          --base "${{ github.event.pull_request.base.sha }}"
+          --head "${{ github.event.pull_request.head.sha }}"
 
       - name: Build frontend
         run: yarn build

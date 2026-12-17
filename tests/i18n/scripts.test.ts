@@ -122,11 +122,14 @@ function registryText(entries: Array<Record<string, unknown>>): string {
 const PLURAL_MESSAGE =
   '{count, plural, one{# item} other{# items}}';
 
-function messagesModule(entries: Record<string, string>): string {
+function messagesModule(
+  entries: Record<string, string>,
+  descriptions: Record<string, string> = {}
+): string {
   const descriptors = Object.entries(entries)
     .map(
       ([id, defaultMessage]) =>
-        `  ${JSON.stringify(id)}: { id: ${JSON.stringify(id)}, defaultMessage: ${JSON.stringify(defaultMessage)}, description: 'fixture descriptor' }`
+        `  ${JSON.stringify(id)}: { id: ${JSON.stringify(id)}, defaultMessage: ${JSON.stringify(defaultMessage)}, description: ${JSON.stringify(descriptions[id] ?? 'fixture descriptor')} }`
     )
     .join(',\n');
   return `export const messages = {\n${descriptors}\n};\n`;
@@ -237,6 +240,127 @@ describe('i18n-check script', () => {
       expect(noteText).toContain('de: missing non-critical key(s): plain.text');
       expect(failureText).toContain('es: missing non-critical key(s): plain.text');
       expect(failureText).toContain('reviewed locales must be complete');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('treats CRITICAL: descriptor descriptions as critical keys for selectable locales', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lockr-i18n-check-'));
+    try {
+      const ids = {
+        'action.copyField': 'Copy {field}',
+        'action.custom': 'Custom'
+      };
+      writeFixture(directory, {
+        'src/i18n/locales.ts': registryText([
+          { tag: 'en-GB', dir: 'ltr', status: 'source' },
+          { tag: 'fr', dir: 'ltr', status: 'beta' }
+        ]),
+        'src/i18n/messages/action.ts': messagesModule(ids, {
+          'action.copyField': 'Copy a field value',
+          'action.custom': 'CRITICAL: custom destructive action'
+        }),
+        'src/i18n/locales/en-GB.json': catalogueText(ids),
+        'src/i18n/locales/fr.json': catalogueText({
+          'action.copyField': 'Copier {field}'
+        })
+      });
+      const { failures } = checkI18n(directory);
+      expect(failures.join('\n')).toContain('fr: missing critical key(s): action.custom');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('allows an incomplete draft locale to fail only as notes and reports missing keys', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lockr-i18n-check-'));
+    try {
+      const ids = {
+        'items.count': PLURAL_MESSAGE,
+        'action.copyField': 'Copy {field}'
+      };
+      writeFixture(directory, {
+        'src/i18n/locales.ts': registryText([
+          { tag: 'en-GB', dir: 'ltr', status: 'source' },
+          { tag: 'fr', dir: 'ltr', status: 'draft' }
+        ]),
+        'src/i18n/messages/settings.ts': messagesModule(ids),
+        'src/i18n/locales/en-GB.json': catalogueText(ids),
+        'src/i18n/locales/fr.json': '{}\n'
+      });
+      const { failures, notes } = checkI18n(directory);
+      expect(failures).toEqual([]);
+      const noteText = notes.join('\n');
+      expect(noteText).toContain('fr: missing critical key(s): action.copyField');
+      expect(noteText).toContain('fr: missing non-critical key(s): items.count');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('still fails extra keys in a draft locale', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lockr-i18n-check-'));
+    try {
+      const ids = { 'plain.text': 'Plain' };
+      writeFixture(directory, {
+        'src/i18n/locales.ts': registryText([
+          { tag: 'en-GB', dir: 'ltr', status: 'source' },
+          { tag: 'fr', dir: 'ltr', status: 'draft' }
+        ]),
+        'src/i18n/messages/settings.ts': messagesModule(ids),
+        'src/i18n/locales/en-GB.json': catalogueText(ids),
+        'src/i18n/locales/fr.json': catalogueText({
+          'plain.text': 'Simple',
+          'extra.key': 'Extra'
+        })
+      });
+      const { failures } = checkI18n(directory);
+      expect(failures.join('\n')).toContain('fr: extra key extra.key');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects registry/file disagreement and invalid registry status or dir', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lockr-i18n-check-'));
+    try {
+      const ids = { 'plain.text': 'Plain' };
+      writeFixture(directory, {
+        'src/i18n/locales.ts': registryText([
+          { tag: 'en-GB', dir: 'ltr', status: 'source' },
+          { tag: 'fr', dir: 'ltr', status: 'draft' },
+          { tag: 'es', dir: 'ttb', status: 'published' }
+        ]),
+        'src/i18n/messages/settings.ts': messagesModule(ids),
+        'src/i18n/locales/en-GB.json': catalogueText(ids),
+        'src/i18n/locales/de.json': catalogueText(ids)
+      });
+      const text = checkI18n(directory).failures.join('\n');
+      expect(text).toContain('catalogue file de.json has no registry entry');
+      expect(text).toContain('registry entry fr has no catalogue file');
+      expect(text).toContain('registry es has invalid dir ttb');
+      expect(text).toContain('registry es has invalid status published');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a non-en-GB locale claiming source status', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'lockr-i18n-check-'));
+    try {
+      const ids = { 'plain.text': 'Plain' };
+      writeFixture(directory, {
+        'src/i18n/locales.ts': registryText([
+          { tag: 'en-GB', dir: 'ltr', status: 'source' },
+          { tag: 'fr', dir: 'ltr', status: 'source' }
+        ]),
+        'src/i18n/messages/settings.ts': messagesModule(ids),
+        'src/i18n/locales/en-GB.json': catalogueText(ids),
+        'src/i18n/locales/fr.json': catalogueText(ids)
+      });
+      const { failures } = checkI18n(directory);
+      expect(failures.join('\n')).toContain('only en-GB may have status source');
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

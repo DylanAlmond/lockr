@@ -1,0 +1,92 @@
+name: Locale proposal
+description: Propose a new Lockr locale or a change to an existing translation
+title: "[i18n] "
+labels:
+  - i18n
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping translate Lockr. Read the [translation guide](https://github.com/DylanAlmond/lockr/blob/main/docs/i18n/README.md) and [translation glossary](https://github.com/DylanAlmond/lockr/blob/main/docs/i18n/translation-glossary.md) first. A maintainer will review the proposal, apply the `i18n` label, confirm the direction and target status, and then the locale can be scaffolded with `yarn i18n:new <tag> --dir ltr|rtl`.
+
+  - type: input
+    id: autonym
+    attributes:
+      label: Language autonym
+      description: The language name written in that language, for example Deutsch, Español or العربية.
+      placeholder: Deutsch
+    validations:
+      required: true
+
+  - type: input
+    id: tag
+    attributes:
+      label: BCP-47 language tag
+      description: The canonical tag used in the locale registry and catalogue filename, for example de, es, ar or pt-BR.
+      placeholder: de
+    validations:
+      required: true
+
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Text direction
+      options:
+        - ltr
+        - rtl
+    validations:
+      required: true
+
+  - type: dropdown
+    id: target-status
+    attributes:
+      label: Target status
+      description: Draft locales are not selectable. Beta locales are selectable with a visible Beta label and must contain every critical key. Reviewed locales need the full checklist and a named reviewer.
+      options:
+        - draft - scaffold and translate before requesting beta
+        - beta - selectable with Beta label; all critical keys present
+        - reviewed - selectable with no label; full review checklist and named reviewer
+    validations:
+      required: true
+
+  - type: dropdown
+    id: reviewer-availability
+    attributes:
+      label: Reviewer availability
+      description: Who can review the translation line by line against the glossary, including critical copy?
+      options:
+        - I am a native or professional speaker and can review
+        - A named reviewer is available (details below)
+        - No reviewer is available yet; please help find one
+        - Unsure
+    validations:
+      required: true
+
+  - type: input
+    id: reviewer-details
+    attributes:
+      label: Reviewer name or contact (optional)
+      description: Named reviewer, native or professional speaker, or contact details if different from the proposer.
+      placeholder: Name or GitHub handle
+
+  - type: textarea
+    id: maintenance-commitment
+    attributes:
+      label: Maintenance commitment
+      description: Describe your commitment to maintaining this locale as English keys change, responding to corrections, and re-reviewing critical copy.
+      placeholder: I will keep this locale in sync with English, respond to corrections, and arrange human review of critical copy before promotion to reviewed.
+    validations:
+      required: true
+
+  - type: input
+    id: contact
+    attributes:
+      label: Contact (optional)
+      description: How maintainers can reach you; a GitHub handle is fine.
+      placeholder: "@username"
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context (optional)
+      description: Target locale variants, terminology or brand notes, or anything else maintainers should know.
